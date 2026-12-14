@@ -1,7 +1,10 @@
 {
   "sources": [
     "%USERPROFILE%\\Pictures\\PhoneSync",
-    "%USERPROFILE%\\Pictures\\PhoneSync-Captures"
+    {
+      "path": "%USERPROFILE%\\Pictures\\PhoneSync-Captures",
+      "subfolder": "Captures"
+    }
   ],
   "destination": "%USERPROFILE%\\Pictures\\Phototheque",
   "open_album": true
