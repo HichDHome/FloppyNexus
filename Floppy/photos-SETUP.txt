@@ -39,14 +39,16 @@ CAPTURES D'ECRAN DU TELEPHONE (en plus des photos) :
 
 10. Les captures sont importees par la meme disquette Photos :
     le dossier est deja declare dans photos.json ("sources").
-    Elles arrivent dans la phototheque, rangees par annee/mois,
-    melangees aux photos du meme jour. Pour les ecarter de la
-    phototheque principale, voir la note ci-dessous.
+    Elles sont rangees a part, dans la phototheque :
+      %USERPROFILE%\Pictures\Phototheque\Captures\<annee>\<annee-mois>
+    ... grace au champ "subfolder" de la source. Les photos restent
+    dans la phototheque principale ; la deduplication par hash
+    fonctionne a travers les deux dossiers.
 
-    VARIANTE : si vous preferez un dossier separe (ex.
-    %USERPROFILE%\Pictures\Phototheque-Captures), creez une
-    deuxieme paire script/config ou demandez-le : le script peut
-    etre etendu pour associer une destination a chaque source.
+    Pour separer autrement : chaque source de photos.json peut etre
+    un simple chemin, ou un objet {"path": ..., "subfolder": ...}.
+    Mettre "subfolder" a "" renvoie les fichiers de cette source a
+    la racine de la phototheque.
 
 IMPORTANT :
 - Ne pas supprimer les photos du telephone avant d'avoir verifie la copie.
