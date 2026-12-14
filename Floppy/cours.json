@@ -1,0 +1,39 @@
+{
+  "sites": [
+    {
+      "nom": "ENT",
+      "favori": "ENT",
+      "url": ""
+    },
+    {
+      "nom": "Moodle",
+      "favori": "Moodle",
+      "url": ""
+    },
+    {
+      "nom": "Zimbra",
+      "favori": "Zimbra",
+      "url": ""
+    }
+  ],
+  "navigateur": "",
+  "dossier_cours": "%USERPROFILE%\\Documents\\Cours",
+  "applications": [
+    {
+      "nom": "Zotero",
+      "chemin": "C:\\Program Files\\Zotero\\zotero.exe"
+    },
+    {
+      "nom": "Joplin",
+      "chemin": "%LOCALAPPDATA%\\Programs\\Joplin\\Joplin.exe"
+    }
+  ],
+  "pomodoro": {
+    "actif": true,
+    "travail": 25,
+    "pause": 5,
+    "longue_pause": 15,
+    "cycles": 4,
+    "lampe": true
+  }
+}

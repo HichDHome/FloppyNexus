@@ -1,0 +1,583 @@
+# ============================================================
+#  Lanceur de Disquettes (Floppy Launcher)
+# ============================================================
+#        Ouvrir le journal  /  Redemarrer  /  Quitter
+#   - clic gauche sur la disquette : affiche le menu.
+#   - double-clic sur la disquette : ouvre le journal.
+#   - sur Windows 11, l'icone peut se cacher sous la fleche "^" :
+#     fais-la glisser vers la barre pour la garder visible.
+#
+#  Le journal est ecrit dans : %TEMP%\floppy-launcher.log
+# =====================================================================
+param([switch]$Restart)
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+$script:quit = $false
+$script:busy = $false
+$script:status = "En veille"
+$script:ram_usage = "0 Mo"
+$script:lastTip = ""
+$script:Dossier = $PSScriptRoot
+$script:Chemin  = $PSCommandPath
+$script:cameraWindow = $null
+$script:cameraConfig = $null
+$script:cameraRoot = $null
+$script:cameraStarted = $false
+
+$mutex = New-Object System.Threading.Mutex($false, "Local\FloppyLauncher")
+$attente = 0
+if ($Restart) { $attente = 15000 }
+try { $obtenu = $mutex.WaitOne($attente) }
+catch [System.Threading.AbandonedMutexException] { $obtenu = $true }
+if (-not $obtenu) { exit }
+
+$seen = @{}
+$logFile = Join-Path $env:TEMP "floppy-launcher.log"
+
+function Write-Log($msg) {
+    $line = "{0:dd/MM/yyyy HH:mm:ss}  {1}" -f (Get-Date), $msg
+    Write-Host $line
+    Add-Content -Path $logFile -Value $line
+}
+
+function Update-Tip {
+    try {
+        $t = "Statut: {0} | RAM: {1}" -f $script:status, $script:ram_usage
+        if ($t.Length -gt 63) { $t = $t.Substring(0, 63) }
+        if ($t -ne $script:lastTip) {
+            $notify.Text = $t
+            $script:lastTip = $t
+        }
+    } catch {}
+}
+
+function Wait-Ms($ms) {
+    $script:status = "En attente"
+    Update-Tip
+    
+    $fin = (Get-Date).AddMilliseconds($ms)
+    while ((Get-Date) -lt $fin -and -not $script:quit) {
+        [System.Windows.Forms.Application]::DoEvents()
+        Start-Sleep -Milliseconds 50
+    }
+}
+
+function Resolve-FloppyPath($p, $root) {
+    if ([System.IO.Path]::IsPathRooted($p)) { return $p }
+    return (Join-Path $root $p)
+}
+
+function Start-Exe($exe, $arguments) {
+    $params = @{ FilePath = $exe; WorkingDirectory = (Split-Path $exe) }
+    if ($arguments) { $params.ArgumentList = $arguments }
+    Start-Process @params
+}
+
+function Quote-WindowsArgument {
+    param([Parameter(Mandatory=$true)][string]$Value)
+    $builder = New-Object System.Text.StringBuilder
+    [void]$builder.Append([char]34)
+    $slashes = 0
+    foreach ($ch in $Value.ToCharArray()) {
+        if ($ch -eq [char]92) { $slashes++; continue }
+        if ($ch -eq [char]34) {
+            if ($slashes -gt 0) { [void]$builder.Append([string]::new([char]92, (2 * $slashes) + 1)) }
+            else { [void]$builder.Append([char]92) }
+            [void]$builder.Append([char]34)
+        } else {
+            if ($slashes -gt 0) { [void]$builder.Append([string]::new([char]92, $slashes)) }
+            [void]$builder.Append($ch)
+        }
+        $slashes = 0
+    }
+    if ($slashes -gt 0) { [void]$builder.Append([string]::new([char]92, 2 * $slashes)) }
+    [void]$builder.Append([char]34)
+    return $builder.ToString()
+}
+
+function Start-CameraVlc {
+    param([Parameter(Mandatory=$true)][string]$VlcPath, [Parameter(Mandatory=$true)][string]$StreamUrl)
+
+    $arguments = New-Object 'System.Collections.Generic.List[string]'
+    $arguments.Add('--one-instance')
+    $credentialPath = Join-Path $env:APPDATA 'FloppyLauncher\camera-credentials.xml'
+    if (Test-Path -LiteralPath $credentialPath) {
+        try {
+            $credential = Import-Clixml -Path $credentialPath -ErrorAction Stop
+            if ($credential -isnot [System.Management.Automation.PSCredential]) {
+                throw 'Le fichier ne contient pas un objet PSCredential.'
+            }
+            $arguments.Add('--rtsp-user')
+            $arguments.Add($credential.UserName)
+            $arguments.Add('--rtsp-pwd')
+            $arguments.Add($credential.GetNetworkCredential().Password)
+        } catch {
+            throw "Identifiants caméra illisibles. Relance enregistrer-identifiants-camera.ps1. Détail : $($_.Exception.Message)"
+        }
+    }
+    $arguments.Add($StreamUrl)
+
+    $quotedArguments = @($arguments | ForEach-Object { Quote-WindowsArgument $_ }) -join ' '
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $VlcPath
+    $startInfo.WorkingDirectory = Split-Path -Parent $VlcPath
+    $startInfo.Arguments = $quotedArguments
+    $startInfo.UseShellExecute = $false
+    $startInfo.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Normal
+    [System.Diagnostics.Process]::Start($startInfo) | Out-Null
+}
+
+function Check-Floppies {
+
+    if ($script:quit) { return }
+    
+    $script:status = "En veille"
+    Update-Tip
+    
+    $drives  = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" | Where-Object { $_.Size })
+    $present = @($drives | ForEach-Object { "$($_.DeviceID)|$($_.VolumeSerialNumber)" })
+
+    foreach ($k in @($seen.Keys)) {
+        if ($k -notin $present) {
+            $seen.Remove($k)
+            Write-Log "Disquette retiree ($k)"
+        }
+    }
+
+    foreach ($d in $drives) {
+        $key = "$($d.DeviceID)|$($d.VolumeSerialNumber)"
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        Write-Log "Disquette detectee dans $($d.DeviceID)"
+
+        $root    = "$($d.DeviceID)\"
+        
+        # --- Recherche de launch.cfg: d'abord dans la racine, puis dans "CAM IP" ---
+        $cfgPath = Join-Path $root "launch.cfg"
+        if (-not (Test-Path $cfgPath)) {
+            $camIpPath = Join-Path $root "CAM IP\launch.cfg"
+            if (Test-Path $camIpPath) {
+                $cfgPath = $camIpPath
+                Write-Log "  -> launch.cfg trouvé dans CAM IP/$($d.DeviceID)"
+            } else {
+                Write-Log "  -> pas de launch.cfg a la racine ni dans CAM IP (verifie qu'il ne s'appelle pas launch.cfg.txt)"
+                continue
+            }
+        }
+
+        try {
+            # Lecture de launch.cfg
+            $cfg = @{}
+            Get-Content $cfgPath | ForEach-Object {
+                if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') {
+                    $cfg[$matches[1].ToLower()] = $matches[2]
+                }
+            }
+
+            # Type de disquette : "steam", "xbox", "url", "ipcamera" ou "exe" (par défaut)
+            $type = if ($cfg.type) { $cfg.type.ToLower() } else { 'exe' }
+
+            # ===========================================================
+            #  MODE STEAM : launch.cfg contient  type=steam  et  appid=...
+            # ===========================================================
+            if ($type -eq 'steam') {
+                $id = $cfg.appid
+                if ($id -notmatch '^\d+$') { Write-Log "  -> appid manquant ou invalide dans launch.cfg"; continue }
+
+                $installed = (Get-ItemProperty "HKCU:\Software\Valve\Steam\Apps\$id" -ErrorAction SilentlyContinue).Installed -eq 1
+
+                if ($installed) {
+                    Start-Process "steam://run/$id"
+                    Write-Log "  -> jeu Steam $id lance"
+                } else {
+                    if ($cfg.page -eq 'store') {
+                        Start-Process "steam://store/$id"
+                        Write-Log "  -> jeu Steam $id non installe, ouverture de la page boutique"
+                    } else {
+                        Start-Process "steam://nav/games/details/$id"
+                        Write-Log "  -> jeu Steam $id non installe, ouverture de la page bibliotheque"
+                    }
+                }
+                continue
+            }
+
+            # ===========================================================
+            #  MODE XBOX : launch.cfg contient  type=xbox
+            # ===========================================================
+            if ($type -eq 'xbox') {
+                $aumid = $cfg.aumid
+                if (-not $aumid -and $cfg.name) {
+                    $match = Get-StartApps | Where-Object { $_.Name -like "*$($cfg.name)*" -and $_.AppID -match '!' } | Select-Object -First 1
+                    if ($match) { $aumid = $match.AppID }
+                }
+
+                $installed = $false
+                if ($aumid -match '^[\w.\-]+![\w.\-]+$') {
+                    $family    = $aumid.Split('!')[0]
+                    $installed = [bool](Get-AppxPackage -PackageFamilyName $family -ErrorAction SilentlyContinue)
+                }
+
+                if ($installed) {
+                    Start-Process "explorer.exe" -ArgumentList "shell:AppsFolder\$aumid"
+                    Write-Log "  -> jeu Xbox lance ($aumid)"
+                } elseif ($cfg.productid -match '^[A-Za-z0-9]{12}$') {
+                    if ($cfg.page -eq 'store') {
+                        Start-Process "ms-windows-store://pdp/?productid=$($cfg.productid)"
+                        Write-Log "  -> jeu Xbox non installe, ouverture de sa page Microsoft Store"
+                    } else {
+                        Start-Process "msxbox://game/?productId=$($cfg.productid)"
+                        Write-Log "  -> jeu Xbox non installe, ouverture de sa page dans l'application Xbox"
+                    }
+                } elseif ($cfg.name) {
+                    Start-Process ("ms-windows-store://search/?query=" + [uri]::EscapeDataString($cfg.name))
+                    Write-Log "  -> jeu Xbox non installe, recherche dans le Store"
+                } else {
+                    Write-Log "  -> launch.cfg incomplet : ajoute name= ou aumid="
+                }
+                continue
+            }
+
+            # ===========================================================
+            #  MODE LIEN : launch.cfg contient  type=url  et  url=...
+            # ===========================================================
+            if ($type -eq 'url') {
+                if ($cfg.url -notmatch '^[A-Za-z][A-Za-z0-9+.\-]*://') { Write-Log "  -> url manquante ou invalide dans launch.cfg"; continue }
+
+                if ($cfg.launcher -and $cfg.launcher_process) {
+                    $names   = $cfg.launcher_process -split '\s*,\s*'
+                    $running = Get-Process -Name $names -ErrorAction SilentlyContinue
+
+                    if ($running) { Write-Log "  -> lanceur deja lance" }
+                    else {
+                        $lp = Resolve-FloppyPath $cfg.launcher $root
+                        if (Test-Path $lp) {
+                            Start-Process $lp
+                            $t = 0
+                            while ($t -lt 60 -and -not $script:quit -and -not (Get-Process -Name $names -ErrorAction SilentlyContinue)) {
+                                Wait-Ms 1000; $t++
+                            }
+                            $w = 20
+                            if ($cfg.wait -match '^\d+$') { $w = [int]$cfg.wait }
+                            Wait-Ms ($w * 1000)
+                        } else { Write-Log "  -> lanceur introuvable : $lp" }
+                    }
+                }
+
+                if ($script:quit) { Write-Log "  -> arret demande, lien non ouvert"; continue }
+                Start-Process $cfg.url; Write-Log "  -> lien ouvert : $($cfg.url)"
+                continue
+            }
+
+            # ===========================================================
+            #  MODE IPCAMERA : launch.cfg contient  type=ipcamera
+            #    path=C:\chemin\programme.exe
+            #    window_title=IP Camera (optionnel)
+            #    width=800 (optionnel, défaut 800)
+            #    height=600 (optionnel, défaut 600)
+            # ===========================================================
+            if ($type -eq 'ipcamera') {
+                $cameraFunctions = Join-Path $script:Dossier 'ipcamera_funcs.ipcamera_funcs.ps1'
+                if (-not (Test-Path -LiteralPath $cameraFunctions)) {
+                    throw "Fonctions IP camera introuvables : $cameraFunctions"
+                }
+                . $cameraFunctions
+
+                $title = if ($cfg.window_title) { $cfg.window_title } else { 'IP Camera' }
+                $width = 800; if ($cfg.width -match '^\d+$') { $width = [int]$cfg.width }
+                $height = 600; if ($cfg.height -match '^\d+$') { $height = [int]$cfg.height }
+                if ($width -lt 320) { $width = 320 }
+                if ($height -lt 192) { $height = 192 }
+
+                # app= est facultatif. Le fichier ipcamera.exe fourni est un script texte,
+                # pas un exécutable Windows : on ne tente donc pas de le lancer.
+                if ($cfg.app) {
+                    $cameraApp = Resolve-FloppyPath $cfg.app $root
+                    if (-not (Test-Path -LiteralPath $cameraApp -PathType Leaf)) {
+                        throw "Application caméra introuvable : $cameraApp"
+                    }
+                    if ([System.IO.Path]::GetExtension($cameraApp) -ne '.exe') {
+                        throw "app= doit pointer vers un exécutable Windows (.exe) : $cameraApp"
+                    }
+                    $startParams = @{ FilePath = $cameraApp; WorkingDirectory = (Split-Path -Parent $cameraApp) }
+                    if ($cfg.args) { $startParams.ArgumentList = $cfg.args }
+                    Start-Process @startParams
+                }
+
+                elseif ($cfg.stream_url) {
+                    if ($cfg.stream_url -notmatch '^rtsps?://[^\s]+$') {
+                        throw 'stream_url invalide : indique une adresse RTSP complète.'
+                    }
+                    $vlc = Get-Command 'vlc.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+                    $vlcPath = if ($vlc) { $vlc.Source } else { $null }
+                    if (-not $vlcPath) {
+                        $vlcCandidates = @(
+                            (Join-Path $env:ProgramFiles 'VideoLAN\VLC\vlc.exe'),
+                            (Join-Path ${env:ProgramFiles(x86)} 'VideoLAN\VLC\vlc.exe')
+                        )
+                        $vlcPath = $vlcCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+                    }
+                    if (-not $vlcPath) { throw 'VLC est introuvable. Ajoute app=chemin\vers\vlc.exe dans launch.cfg.' }
+                    Start-CameraVlc -VlcPath $vlcPath -StreamUrl $cfg.stream_url
+                }
+                $script:cameraConfig = @{ Title = $title; Width = $width; Height = $height; HasApp = [bool]($cfg.app -or $cfg.stream_url); StreamUrl = $cfg.stream_url; App = $cfg.app; Args = $cfg.args }
+                $script:cameraRoot = $root
+                $script:cameraStarted = [bool]($cfg.app -or $cfg.stream_url)
+                $itemCamera.Enabled = $true
+                if ($cfg.stream_url) {
+                    Write-Log "  -> flux RTSP transmis a VLC"
+                    continue
+                }
+                if ($script:cameraWindow -and -not $script:cameraWindow.IsDisposed) {
+                    $script:cameraWindow.WindowState = [System.Windows.Forms.FormWindowState]::Normal
+                    $script:cameraWindow.Activate()
+                } else {
+                    $windowParams = @{ Title = $script:cameraConfig.Title; Width = $script:cameraConfig.Width; Height = $script:cameraConfig.Height; HasApp = $script:cameraConfig.HasApp }; $script:cameraWindow = Start-IPCameraWindow @windowParams
+                }
+                Write-Log "  -> fenêtre caméra ouverte : $title (${width}x${height})"
+                continue
+            }
+
+            # ===========================================================
+            #  MODE EXECUTABLE (par defaut) : launch.cfg contient  path=...
+            # ===========================================================
+            if (-not $cfg.path) { Write-Log "  -> ligne 'path=' absente de launch.cfg"; continue }
+
+            $exe = Resolve-FloppyPath $cfg.path $root; Write-Log "  -> programme vise : $exe"
+
+            if (Test-Path $exe) {
+                $script:status = "Traitement"
+                Update-Tip
+                Start-Exe $exe $cfg.args
+                Write-Log "  -> lance"
+            } elseif ($cfg.installer) {
+                $inst = Resolve-FloppyPath $cfg.installer $root; Write-Log "  -> programme introuvable, installeur : $inst"
+                if (Test-Path $inst) {
+                    $r = [System.Windows.Forms.MessageBox]::Show("Ce programme n'est pas installe. Lancer l'installation ?", "Disquette detectee", "YesNo", "Question")
+                    if ($r -eq 'Yes') { Start-Process $inst -WorkingDirectory (Split-Path $inst) }
+                } else { [System.Windows.Forms.MessageBox]::Show("Installeur introuvable : $inst") | Out-Null }
+            } elseif ($cfg.fallback) {
+                Write-Log "  -> programme introuvable, ouverture de : $($cfg.fallback)"
+                if ($cfg.fallback -match '^[A-Za-z][A-Za-z0-9+.\-]*://') { Start-Process $cfg.fallback }
+                else {
+                    $fb = Resolve-FloppyPath $cfg.fallback $root
+                    if (Test-Path $fb) { Start-Process $fb -WorkingDirectory (Split-Path $fb) }
+                    else { [System.Windows.Forms.MessageBox]::Show("Introuvable : $fb") | Out-Null }
+                }
+            } else { Write-Log "  -> programme introuvable"; [System.Windows.Forms.MessageBox]::Show("Introuvable : $exe") | Out-Null }
+
+        } catch { Write-Log "  -> ERREUR : $($_.Exception.Message)" }
+    }
+}
+
+# =====================================================================
+#  ICONE DE LA ZONE DE NOTIFICATION
+# =====================================================================
+
+function New-FloppyIcon {
+    $bleu   = [System.Drawing.Color]::FromArgb(255, 40, 70, 150)
+    $metal  = [System.Drawing.Color]::FromArgb(255, 200, 205, 215)
+    $gris   = [System.Drawing.Color]::FromArgb(255, 120, 120, 130)
+    $bmp = [System.Drawing.Bitmap]::new(32, 32)
+    $g   = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.Clear([System.Drawing.Color]::Transparent)
+
+    $g.FillRectangle([System.Drawing.SolidBrush]::new($bleu), 2, 2, 28, 28)
+    $g.FillRectangle([System.Drawing.SolidBrush]::new($metal), 8, 2, 16, 10)
+    $g.FillRectangle([System.Drawing.SolidBrush]::new($bleu), 19, 4, 3, 6)
+    $g.FillRectangle([System.Drawing.SolidBrush]::new([System.Drawing.Color]::White), 6, 16, 20, 14)
+
+    $stylo = [System.Drawing.Pen]::new($gris, 1)
+    $g.DrawLine($stylo, 9, 21, 23, 21); $g.DrawLine($stylo, 9, 25, 23, 25)
+    $g.Dispose()
+
+    return [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+}
+
+$menu        = New-Object System.Windows.Forms.ContextMenuStrip
+$itemCamera = $menu.Items.Add("Cam" + [char]233 + "ra IP")
+$itemCamera.Enabled = $false  # visible toujours, sera désactivé si pas de disquette IP active
+$itemLights = $menu.Items.Add(([char]201 + "clairage..."))
+$itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
+[void]$menu.Items.Add($itemDaikin)
+[void]$menu.Items.Add("-")
+$itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
+$itemQuit    = $menu.Items.Add("Quitter")
+[void]$menu.Items.Add("-")
+$itemJournal = $menu.Items.Add("Ouvrir le journal")
+
+$notify = New-Object System.Windows.Forms.NotifyIcon
+try { $notify.Icon = New-FloppyIcon } catch { $notify.Icon = [System.Drawing.SystemIcons]::Application }
+$notify.Text = "Lanceur de disquettes"
+$notify.ContextMenuStrip = $menu
+
+# --- Menu : Ouvrir le journal ---
+$itemJournal.Add_Click({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f $logFile) })
+$itemLights.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Dossier 'lampe_gui.py'
+        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
+        if (-not (Test-Path -LiteralPath $pythonw)) {
+            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
+        }
+        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
+    } catch {
+        Write-Log "  -> ERREUR interface lumiere : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Eclairage', 'OK', 'Error') | Out-Null
+    }
+})
+$itemDaikin.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Dossier 'scripts\dashboard\daikin_controller.py'
+        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface Daikin introuvable : $guiPath" }
+        if (-not (Test-Path -LiteralPath $pythonw)) {
+            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
+        }
+        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
+    } catch {
+        Write-Log "  -> ERREUR interface Daikin : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Climatisation', 'OK', 'Error') | Out-Null
+    }
+})
+$itemCamera.Add_Click({
+    if (-not $script:cameraConfig) { return }
+    try {
+        if ($script:cameraConfig.StreamUrl) {
+            $vlc = Get-Command 'vlc.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            $vlcPath = if ($vlc) { $vlc.Source } else { $null }
+            if (-not $vlcPath) {
+                $vlcCandidates = @(
+                    (Join-Path $env:ProgramFiles 'VideoLAN\VLC\vlc.exe'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'VideoLAN\VLC\vlc.exe')
+                )
+                $vlcPath = $vlcCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+            }
+            if (-not $vlcPath) { throw 'VLC est introuvable.' }
+            Start-CameraVlc -VlcPath $vlcPath -StreamUrl $script:cameraConfig.StreamUrl
+            $script:cameraStarted = $true
+            return
+        }
+        if (-not $script:cameraStarted) {
+            if ($script:cameraConfig.App) {
+                $cameraApp = Resolve-FloppyPath $script:cameraConfig.App $script:cameraRoot
+                if (-not (Test-Path -LiteralPath $cameraApp -PathType Leaf) -or [System.IO.Path]::GetExtension($cameraApp) -ne '.exe') {
+                    throw "Application caméra introuvable ou invalide : $cameraApp"
+                }
+                $startParams = @{ FilePath = $cameraApp; WorkingDirectory = (Split-Path -Parent $cameraApp) }
+                if ($script:cameraConfig.Args) { $startParams.ArgumentList = $script:cameraConfig.Args }
+                Start-Process @startParams
+                $script:cameraStarted = $true
+            } elseif ($script:cameraConfig.StreamUrl) {
+                $vlc = Get-Command 'vlc.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+                $vlcPath = if ($vlc) { $vlc.Source } else { $null }
+                if (-not $vlcPath) {
+                    $vlcCandidates = @(
+                        (Join-Path $env:ProgramFiles 'VideoLAN\VLC\vlc.exe'),
+                        (Join-Path ${env:ProgramFiles(x86)} 'VideoLAN\VLC\vlc.exe')
+                    )
+                    $vlcPath = $vlcCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+                }
+                if (-not $vlcPath) { throw 'VLC est introuvable.' }
+                Start-CameraVlc -VlcPath $vlcPath -StreamUrl $script:cameraConfig.StreamUrl
+                $script:cameraStarted = $true
+            }
+        }
+        if (-not (Get-Command Start-IPCameraWindow -ErrorAction SilentlyContinue)) {
+            . (Join-Path $script:Dossier 'ipcamera_funcs.ipcamera_funcs.ps1')
+        }
+        if ($script:cameraWindow -and -not $script:cameraWindow.IsDisposed) {
+            $script:cameraWindow.WindowState = [System.Windows.Forms.FormWindowState]::Normal
+            $script:cameraWindow.Activate()
+        } else {
+            $windowParams = @{ Title = $script:cameraConfig.Title; Width = $script:cameraConfig.Width; Height = $script:cameraConfig.Height; HasApp = $script:cameraConfig.HasApp }; $script:cameraWindow = Start-IPCameraWindow @windowParams
+        }
+    } catch {
+        Write-Log "  -> ERREUR caméra : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Caméra IP', 'OK', 'Error') | Out-Null
+    }
+})
+
+# --- Menu : Quitter ---
+$itemQuit.Add_Click({
+    try { Write-Log "Arret demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $notify.Visible = $false }
+    catch { Write-Log "  -> ERREUR a l'arret : $($_.Exception.Message)" }
+    finally { [System.Windows.Forms.Application]::Exit() }
+})
+
+# --- Menu : Redemarrer ---
+$itemRestart.Add_Click({
+    try { Write-Log "Redemarrage demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $notify.Visible = $false; try { $mutex.ReleaseMutex() } catch {} 
+        if (Test-Path "$script:Dossier\lanceur-disquettes.vbs") { Start-Process "wscript.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur-disquettes.vbs") }
+        else { Start-Process "powershell.exe" -WindowStyle Hidden -ArgumentList ('-STA -NoProfile -ExecutionPolicy Bypass -File "{0}" -Restart' -f $script:Chemin) }
+        Write-Log "Nouvelle instance lancee"
+    } catch { Write-Log "  -> ERREUR au redemarrage : $($_.Exception.Message)" }
+    finally { [System.Windows.Forms.Application]::Exit() }
+})
+
+# --- Interactions Souris ---
+$notify.Add_MouseClick({ param($sender, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { try { $menu.Show([System.Windows.Forms.Cursor]::Position) } catch {} } })
+
+# --- Double-clic : ouvrir le journal ---
+$notify.Add_DoubleClick({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f $logFile) })
+
+# --- Minuteurs et boucle de messages ---
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 2000
+$timer.Add_Tick({ try { Check-Floppies } catch { Write-Log "  -> ERREUR scan : $($_.Exception.Message)" } })
+
+$uiTimer = New-Object System.Windows.Forms.Timer
+$uiTimer.Interval = 500
+$uiTimer.Add_Tick({
+    try {
+        $proc = [System.Diagnostics.Process]::GetCurrentProcess()
+        $script:ram_usage = ('{0:N0} Mo' -f ($proc.WorkingSet64 / 1MB))
+        Update-Tip
+    } catch {}
+})
+
+$logTimer = New-Object System.Windows.Forms.Timer
+$logTimer.Interval = 60000
+$logTimer.Add_Tick({ Write-Log ("Heartbeat | statut: {0} | RAM: {1}" -f $script:status, $script:ram_usage) })
+
+try {
+    $localConfigPath = Join-Path $script:Dossier 'launch.cfg'
+    if (Test-Path -LiteralPath $localConfigPath) {
+        $localCfg = @{}
+        Get-Content -LiteralPath $localConfigPath | ForEach-Object {
+            if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') { $localCfg[$matches[1].ToLower()] = $matches[2] }
+        }
+        if ($localCfg.type -and $localCfg.type.ToLower() -eq 'ipcamera') {
+            $localTitle = if ($localCfg.window_title) { $localCfg.window_title } else { 'IP Camera' }
+            $localWidth = 800; if ($localCfg.width -match '^\d+$') { $localWidth = [int]$localCfg.width }
+            $localHeight = 600; if ($localCfg.height -match '^\d+$') { $localHeight = [int]$localCfg.height }
+            $script:cameraConfig = @{
+                Title = $localTitle; Width = [Math]::Max(320,$localWidth); Height = [Math]::Max(192,$localHeight)
+                HasApp = [bool]($localCfg.app -or $localCfg.stream_url); StreamUrl = $localCfg.stream_url
+                App = $localCfg.app; Args = $localCfg.args
+            }
+            $script:cameraRoot = $script:Dossier
+            $script:cameraStarted = $false
+            $itemCamera.Enabled = $true
+            Write-Log 'Configuration caméra locale chargée'
+        }
+    }
+    Write-Log "Lanceur demarre"
+    $notify.Visible = $true
+    Check-Floppies
+    $timer.Start(); $uiTimer.Start(); $logTimer.Start()
+    [System.Windows.Forms.Application]::Run()
+} finally {
+    $script:quit = $true
+    $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop()
+    $notify.Visible = $false
+    $notify.Dispose(); $menu.Dispose()
+    try { $mutex.ReleaseMutex() } catch {}
+    $mutex.Dispose()
+}
+
+

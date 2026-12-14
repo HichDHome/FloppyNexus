@@ -1,0 +1,16 @@
+# C:\Floppy\ipcamera.exe (simulated)
+@{
+    # This is a PowerShell script wrapper for the IP camera test program.
+    # It's created to be used as a standalone executable in launch.cfg.
+    param($args = @())
+
+    # Load and execute the main script
+    $scriptPath = Join-Path $PSScriptRoot "ipcamera_funcs.ipcamera_test.ps1"
+
+    if (Test-Path $scriptPath) {
+        .\ipcamera_funcs.ipcamera_test.ps1
+    } else {
+        Write-Host "Erreur : le fichier principal n'est pas trouvé à $scriptPath" -ForegroundColor Red
+        exit 1
+    }
+}
