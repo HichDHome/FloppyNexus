@@ -1,0 +1,301 @@
+# =====================================================================
+#  lampe.py : controle de plusieurs lampes Tuya (Ceiling Lamp RGB, Battletron)
+#
+#  Utilisation :
+#     python lampe.py detect            -> cherche le protocole de chaque lampe
+#     python lampe.py status            -> affiche l'etat de chaque lampe
+#     python lampe.py on | off          -> allume / eteint toutes les lampes
+#     python lampe.py toggle            -> si une lampe est allumee : tout eteindre,
+#                                          sinon tout allumer
+#     python lampe.py travail | normal  -> blancs predefinis (voir WHITES)
+#     python lampe.py pause             -> couleur de pause (voir PAUSE_RGB)
+#     python lampe.py couleur R G B     -> couleur libre (0 a 255)
+#
+#  Les identifiants et cles viennent de C:\Users\<toi>\tuya\devices.json.
+#  Le protocole de chaque lampe est memorise dans tuya\lampe_proto.json.
+#  Les erreurs sont ecrites dans : %TEMP%\lampe.log
+# =====================================================================
+
+import sys
+import os
+import json
+import datetime
+import ipaddress
+from concurrent.futures import ThreadPoolExecutor
+
+import tinytuya
+
+# =====================================================================
+#  CONFIGURATION
+# =====================================================================
+# "name" = nom exact de la lampe dans devices.json ; "ip" = son adresse IP.
+# Une lampe dont l'IP n'est pas une vraie adresse (ex. 192.168.x.x) est
+# simplement ignoree : remplace-la par l'IP reelle quand tu la connais
+# (python -m tinytuya scan, dans le dossier tuya).
+LAMPS = [
+    {"name": "Ceiling Lamp RGB",                   "ip": "192.168.1.XXX"},
+    {"name": "Battletron Gaming Light Bar (2024)", "ip": "192.168.1.XXX"},
+]
+
+# Protocoles essayes par "detect" (version, type d'appareil).
+# La 3.5 est INDISPENSABLE : c'est celle de la Ceiling Lamp RGB.
+CANDIDATES = [
+    (3.5, "default"),
+    (3.4, "default"),
+    (3.3, "default"),
+    (3.3, "device22"),
+    (3.2, "default"),
+    (3.1, "default"),
+]
+
+WHITES    = {"travail": (90, 80), "normal": (100, 50)}   # (luminosite %, temperature %)
+PAUSE_RGB = (60, 200, 120)
+
+TUYA_DIR     = os.path.join(os.path.expanduser("~"), "tuya")
+DEVICES_FILE = os.path.join(TUYA_DIR, "devices.json")
+PROTO_FILE   = os.path.join(TUYA_DIR, "lampe_proto.json")
+LOG_FILE     = os.path.join(os.environ.get("TEMP", "."), "lampe.log")
+
+
+# ---------------------------------------------------------------------
+#  Journal
+# ---------------------------------------------------------------------
+def write_log(msg, level="ERREUR"):
+    try:
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write("{:%H:%M:%S}  {} : {}\n".format(datetime.datetime.now(), level, msg))
+    except Exception:
+        pass
+
+
+def valid_ip(ip):
+    """Vrai si 'ip' est une vraie adresse IP (192.168.x.x ne l'est pas)."""
+    try:
+        ipaddress.ip_address(ip)
+        return True
+    except ValueError:
+        return False
+
+
+# ---------------------------------------------------------------------
+#  Memoire des protocoles : {"192.168.1.XXX": {"version": 3.5, "dev_type": "default"}}
+# ---------------------------------------------------------------------
+def save_protocols(data):
+    with open(PROTO_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+
+
+def load_protocols():
+    if not os.path.exists(PROTO_FILE):
+        return {}
+    try:
+        with open(PROTO_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+
+    # Ancien format (une seule lampe) : {"version": 3.5, "dev_type": "default"}
+    # -> on le rattache a la premiere lampe de la liste (la Ceiling Lamp RGB).
+    if "version" in data and "dev_type" in data:
+        legacy = {"version": data.pop("version"), "dev_type": data.pop("dev_type")}
+        data.setdefault(LAMPS[0]["ip"], legacy)
+        try:
+            save_protocols(data)
+        except Exception:
+            pass
+    return data
+
+
+# ---------------------------------------------------------------------
+#  Connexion a une lampe
+# ---------------------------------------------------------------------
+def new_device(lamp, version, dev_type):
+    d = tinytuya.BulbDevice(lamp["id"], lamp["ip"], lamp["key"],
+                            dev_type=dev_type, version=version)
+    # Echecs rapides : 3 s d'attente, 1 seule tentative
+    for name, value in (("set_socketTimeout", 3), ("set_socketRetryLimit", 1)):
+        fn = getattr(d, name, None)
+        if fn:
+            fn(value)
+    return d
+
+
+def status_ok(st):
+    return isinstance(st, dict) and "dps" in st and "Error" not in st
+
+
+def find_protocol(lamp):
+    """Essaie tous les protocoles ; renvoie (appareil, protocole) ou (None, None)."""
+    for version, dev_type in CANDIDATES:
+        print("Essai pour {} : version {} - type {} ...".format(lamp["name"], version, dev_type))
+        try:
+            d = new_device(lamp, version, dev_type)
+            st = d.status()
+        except Exception as e:
+            print("  -> echec :", e)
+            continue
+        if status_ok(st):
+            print("  -> OK !")
+            return d, {"version": version, "dev_type": dev_type}
+        print("  -> echec :", st.get("Error", st) if isinstance(st, dict) else st)
+    return None, None
+
+
+def load_lamps():
+    """Lampes configurees, avec id et cle lus dans devices.json."""
+    if not os.path.exists(DEVICES_FILE):
+        raise RuntimeError("devices.json introuvable : {}".format(DEVICES_FILE))
+    with open(DEVICES_FILE, encoding="utf-8") as f:
+        all_data = json.load(f)
+
+    lamps = []
+    for cfg in LAMPS:
+        found = next((x for x in all_data if x.get("name", "").strip() == cfg["name"]), None)
+        if not found:
+            msg = "lampe '{}' absente de devices.json (relance : python -m tinytuya wizard)".format(cfg["name"])
+            print(msg); write_log(msg)
+            continue
+        if not valid_ip(cfg["ip"]):
+            msg = "IP non configuree pour '{}' ({}) : lampe ignoree".format(cfg["name"], cfg["ip"])
+            print(msg); write_log(msg, "INFO")
+            continue
+        lamp = dict(found)
+        lamp["name"] = cfg["name"]      # nom propre (devices.json peut contenir un espace en trop)
+        lamp["ip"] = cfg["ip"]
+        lamps.append(lamp)
+    return lamps
+
+
+# ---------------------------------------------------------------------
+#  Action sur UNE lampe (executee en parallele pour toutes les lampes)
+# ---------------------------------------------------------------------
+def do_action(d, action, args):
+    if action == "status":
+        return d.status()
+    if action == "on":
+        d.turn_on()
+    elif action == "off":
+        d.turn_off()
+    elif action in WHITES:
+        brightness, temperature = WHITES[action]
+        d.turn_on()
+        d.set_white_percentage(brightness, temperature)
+    elif action == "pause":
+        d.turn_on()
+        d.set_colour(*PAUSE_RGB)
+    elif action == "couleur":
+        d.turn_on()
+        d.set_colour(*args)
+    return None
+
+
+def is_on(d):
+    st = d.status()
+    if not status_ok(st):
+        raise RuntimeError(st.get("Error", st) if isinstance(st, dict) else st)
+    dps = st["dps"]
+    return bool(dps.get("20", dps.get("1", False)))   # 20 = ampoules/rubans, 1 = prises
+
+
+def run_parallel(connections, func):
+    """Execute func(lampe, appareil) sur toutes les lampes en meme temps.
+    Une lampe en erreur n'empeche pas les autres."""
+    def task(item):
+        lamp, d = item
+        try:
+            return lamp["name"], func(lamp, d), None
+        except Exception as e:
+            write_log("{} : {}".format(lamp["name"], e))
+            print("ERREUR {} : {}".format(lamp["name"], e))
+            return lamp["name"], None, e
+    with ThreadPoolExecutor(max_workers=max(1, len(connections))) as pool:
+        return list(pool.map(task, connections))
+
+
+# ---------------------------------------------------------------------
+def main():
+    if len(sys.argv) < 2:
+        print("Usage : lampe.py [detect | status | on | off | toggle | travail | normal | pause | couleur R G B]")
+        return
+
+    action = sys.argv[1].lower()
+    known = {"detect", "status", "on", "off", "toggle", "pause", "couleur"} | set(WHITES)
+    if action not in known:
+        print("Action inconnue :", action)
+        return
+
+    # Couleur libre : on verifie les arguments avant de toucher aux lampes
+    args = ()
+    if action == "couleur":
+        try:
+            args = tuple(max(0, min(255, int(v))) for v in sys.argv[2:5])
+            if len(args) != 3:
+                raise ValueError
+        except ValueError:
+            print("Usage : lampe.py couleur R G B")
+            return
+
+    lamps = load_lamps()
+    protocols = load_protocols()
+
+    # --- detect : on cherche (et on memorise) le protocole de chaque lampe ---
+    if action == "detect":
+        for lamp in lamps:
+            print("Detection de {} ...".format(lamp["name"]))
+            d, proto = find_protocol(lamp)
+            if proto:
+                protocols[lamp["ip"]] = proto
+                save_protocols(protocols)
+            else:
+                print("  -> aucun protocole n'a fonctionne pour {}".format(lamp["name"]))
+        print("Termine. Utilise : on / off / toggle / status")
+        return
+
+    # --- connexions : protocole memorise, sinon detection automatique ---
+    connections = []
+    for lamp in lamps:
+        try:
+            p = protocols.get(lamp["ip"])
+            if p:
+                d = new_device(lamp, p["version"], p["dev_type"])
+            else:
+                print("Protocole inconnu pour {} : detection...".format(lamp["name"]))
+                d, proto = find_protocol(lamp)
+                if proto:
+                    protocols[lamp["ip"]] = proto
+                    save_protocols(protocols)
+            if d:
+                connections.append((lamp, d))
+            else:
+                write_log("{} : injoignable (lance 'detect')".format(lamp["name"]))
+        except Exception as e:
+            write_log("{} : {}".format(lamp["name"], e))
+
+    if not connections:
+        print("Aucun appareil pret. Lance 'detect' d'abord.")
+        write_log("aucun appareil pret")
+        return
+
+    # --- toggle : si au moins une lampe est allumee, tout s'eteint, sinon tout s'allume ---
+    if action == "toggle":
+        etats = run_parallel(connections, lambda lamp, d: is_on(d))
+        any_on = any(r for _, r, err in etats if err is None)
+        action = "off" if any_on else "on"
+
+    # --- action sur toutes les lampes, en parallele ---
+    resultats = run_parallel(connections, lambda lamp, d: do_action(d, action, args))
+
+    if action == "status":
+        for name, res, err in resultats:
+            print("--- {} ---".format(name))
+            print(json.dumps(res, indent=2) if err is None else "ERREUR : {}".format(err))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        write_log("ERREUR CRITIQUE : {}".format(e))
+        print("ERREUR CRITIQUE :", e)

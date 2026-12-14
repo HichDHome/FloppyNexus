@@ -1,0 +1,35 @@
+PHOTOS / TELEPHONE - installation sans fil (Android)
+
+1. Sur le PC : installer Syncthing (https://syncthing.net) ou lancer :
+      winget install Syncthing.Syncthing
+
+2. Sur Android : installer Syncthing-Fork (F-Droid) ou Syncthing (Play Store).
+
+3. Sur le PC, ajouter le dossier :
+      C:\Users\l'auteur\Pictures\PhoneSync
+   Type : Receive Only (recevoir uniquement).
+
+4. Sur le telephone, ajouter le dossier :
+      DCIM/Camera   (ou DCIM si Camera n'existe pas)
+   Type : Send Only (envoyer uniquement).
+   Autoriser Syncthing a acceder aux fichiers / photos.
+
+5. Partager le dossier du telephone avec le PC, puis accepter sur le PC.
+   Laisser le dossier du PC en Receive Only pour eviter les suppressions.
+
+6. Autoriser Syncthing a tourner en arriere-plan, de preference en Wi-Fi.
+   Pour rester 100 % local, desactiver la decouverte globale et les relais.
+
+7. Inserer la disquette Photos :
+   - les nouvelles photos sont copiees dans
+     C:\Users\l'auteur\Pictures\Phototheque
+   - elles sont rangees par annee / mois
+   - un album HTML s'ouvre automatiquement
+   - le journal est dans %TEMP%\photos.log
+
+IMPORTANT :
+- Ne pas supprimer les photos du telephone avant d'avoir verifie la copie.
+- Si le dossier PhoneSync est vide, le script affiche "Aucune nouvelle photo".
+- Les photos HEIC sont acceptees ; les miniatures de l'album sont en JPEG.
+- Les videos sont copiees, mais n'ont pas de miniature.
+- Pour ajouter un autre dossier source (OneDrive, etc.), modifier photos.json.
