@@ -1,0 +1,71 @@
+NFC & QR CODES - transformer le telephone en lecteur de disquettes
+
+PRINCIPE
+--------
+Chaque tag NFC (ou QR code imprime) contient une URL du PC :
+    http://<IP-DU-PC>:48721/launch/<action>?t=<token>
+Un tap ou un scan ouvre le lien, et le PC lance l'action (les memes
+programmes que les disquettes). Aucune application a installer :
+le navigateur (NFC) ou l'appareil photo (QR) suffisent.
+
+1. DEMARRER LE SERVEUR SUR LE PC
+--------------------------------
+- Menu de l'icone Floppy -> "Serveur NFC" (il se lance en arriere-plan).
+  Au premier lancement, nfc.json est cree a cote de nfc-serveur.py avec
+  un token secret genere automatiquement, et une fenetre affiche
+  l'adresse de la page des tags.
+- Pour verifier : ouvrez dans le navigateur du PC
+      http://127.0.0.1:48721/?t=<token>
+  (le token est dans nfc.json). Cette page liste l'URL de chaque action
+  et affiche les QR codes prets a imprimer.
+
+2. ADRESSE FIXE DU PC (IMPORTANT)
+---------------------------------
+L'URL des tags contient l'IP du PC : donnez-lui une adresse fixe.
+- Le plus simple : reservation DHCP dans la box/routeur (menu "bail
+  statique" : l'adresse MAC du PC -> toujours la meme IP).
+- Notez l'IP (ex. 192.168.1.XXX) : elle remplace <IP-DU-PC> partout.
+
+3. TAGS NFC
+-----------
+- Tags compatibles : NTAG213 / NTAG215 (autocollants ou cartes, ~1 EUR).
+- Application gratuite "NFC Tools" (Android/iOS) :
+    Ecrire > Ajouter un enregistrement > Autre > URL/Fichier
+    -> collez l'URL de l'action -> Ecrire > approchez le tag.
+- Verifiez ensuite avec "Lire" : le tap doit ouvrir l'URL.
+- Un tag par action (cours, photos, lumiere, ecrans, musique...).
+
+4. QR CODES
+-----------
+- Installez une fois : python -m pip install -r requirements-nfc.txt
+- La page des tags (etape 1) affiche alors un QR code par action.
+- Imprimez la page (Ctrl+P), decoupez, collez ou vous voulez : bureau,
+  chambre, frigo... Un scan avec l'appareil photo declenche l'action.
+- Gardez les QR codes chez vous : quiconque scanne le code peut lancer
+  les actions du PC.
+
+5. PERSONNALISER LES ACTIONS
+----------------------------
+Dans nfc.json, la cle "actions" associe un nom a une commande :
+    "actions": {
+        "netflix": { "run": ["C:\\Path\\netflix.exe"] },
+        "travail": { "run": ["pythonw", "C:\\Floppy\\lampe.py", "travail"] }
+    }
+Le nom devient l'URL : http://<IP>:48721/launch/netflix?t=<token>
+Les defauts (cours, photos, lumiere, ecrans, musique) sont remplaces
+par votre liste si vous redefinissez "actions".
+
+SECURITE
+--------
+- Le serveur n'ecoute que sur le reseau local : n'ouvrez jamais ce
+  port vers Internet (pas de redirection de port sur la box).
+- Le token est obligatoire dans chaque URL ; il est dans nfc.json.
+- Seules les actions declarees dans nfc.json sont lancaables.
+- Double tap ignore (2 s minimum entre deux lancements de la meme
+  action).
+- Le journal est dans %TEMP%\nfc.log.
+
+LIMITES
+-------
+- Le PC doit etre allume (un Wake-on-LAN pourrait etre ajoute plus tard).
+- Apres un changement d'IP du PC, reecrivez les tags / reimprimez les QR.
