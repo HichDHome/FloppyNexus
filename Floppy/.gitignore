@@ -1,0 +1,10 @@
+# Fichiers journaux et temporaires
+*.log
+__pycache__/
+*.py[cod]
+
+# Sauvegardes manuelles (*.bak-AAAAMMJJ-HHMMSS) : Git fait deja ce travail
+*.bak-*
+
+# Donnees utilisateur generees par les scripts
+historique.json

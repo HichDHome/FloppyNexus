@@ -79,7 +79,7 @@ function Rechercher-Wikipedia {
     param([string]$Recherche)
 
     # URL de l'API Wikipedia (langue française par défaut, mais on peut changer)
-    $URL = "https://fr.wikipedia.org/w/api.php?action=query&list=search&prop=info&inprop=url&utf8=&format=json&srsearch=$Recherche"
+    $URL = "https://fr.wikipedia.org/w/api.php?action=query&list=search&prop=info&inprop=url&utf8=&format=json&srsearch=$([uri]::EscapeDataString($Recherche))"
 
     try {
         # Augmenter le nombre de résultats et l'offset pour obtenir plus d'extraits

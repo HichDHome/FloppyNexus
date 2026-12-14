@@ -402,6 +402,8 @@ def lancer_pomodoro(config: dict) -> None:
 
     def passer() -> None:
         if not etat["termine"]:
+            etat["en_pause"] = False
+            etat["reste"] = 0.0
             bouton_pause.configure(text="Pause")
             phase_suivante()
 
