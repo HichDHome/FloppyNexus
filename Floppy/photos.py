@@ -474,6 +474,7 @@ def run_import(config: dict, gui: bool = True) -> int:
                         }
                     )
                     log(f"  + {path.name} -> {dest_rel}")
+                    save_index(index_path, index)
                 except Exception as exc:
                     log(f"  ! erreur sur {path} : {exc}")
 

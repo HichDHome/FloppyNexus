@@ -172,7 +172,8 @@ function Check-Floppies {
             $cfg = @{}
             Get-Content $cfgPath | ForEach-Object {
                 if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') {
-                    $cfg[$matches[1].ToLower()] = $matches[2]
+                    # Ignore un commentaire "# ..." en fin de ligne.
+                    $cfg[$matches[1].ToLower()] = ($matches[2] -replace '\s+#.*$', '').Trim()
                 }
             }
 
@@ -549,7 +550,7 @@ try {
     if (Test-Path -LiteralPath $localConfigPath) {
         $localCfg = @{}
         Get-Content -LiteralPath $localConfigPath | ForEach-Object {
-            if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') { $localCfg[$matches[1].ToLower()] = $matches[2] }
+            if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') { $localCfg[$matches[1].ToLower()] = ($matches[2] -replace '\s+#.*$', '').Trim() }
         }
         if ($localCfg.type -and $localCfg.type.ToLower() -eq 'ipcamera') {
             $localTitle = if ($localCfg.window_title) { $localCfg.window_title } else { 'IP Camera' }
