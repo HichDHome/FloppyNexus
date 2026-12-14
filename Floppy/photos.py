@@ -52,8 +52,8 @@ DEFAULT_CONFIG = Path(__file__).with_name("photos.json")
 LOG_PATH = Path(os.environ.get("TEMP", ".")) / "photos.log"
 
 DEFAULT_CONFIG_DATA = {
-    "sources": [r"C:\Users\Hichem\Pictures\PhoneSync"],
-    "destination": r"C:\Users\Hichem\Pictures\Phototheque",
+    "sources": [r"%USERPROFILE%\Pictures\PhoneSync", r"%USERPROFILE%\Pictures\PhoneSync-Captures"],
+    "destination": r"%USERPROFILE%\Pictures\Phototheque",
     "open_album": True,
 }
 
@@ -140,9 +140,16 @@ def load_config(path: Path) -> dict:
             json.dump(data, fh, indent=2, ensure_ascii=False)
         log(f"Configuration creee : {path}")
 
-    data["sources"] = [str(s) for s in data.get("sources", [])]
-    data["destination"] = str(data.get("destination", ""))
+    data["sources"] = [chemin_etendu(s) for s in data.get("sources", [])]
+    data["destination"] = chemin_etendu(data.get("destination", ""))
     return data
+
+
+def chemin_etendu(texte) -> str:
+    """Remplace %USERPROFILE%, %LOCALAPPDATA%... par leur valeur (comme cours.py)."""
+    texte = os.path.expanduser(str(texte))
+    return re.sub(r"%([A-Za-z_][A-Za-z0-9_]*)%",
+                  lambda m: os.environ.get(m.group(1), m.group(0)), texte)
 
 
 # ---------------------------------------------------------------------

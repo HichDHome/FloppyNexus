@@ -1,7 +1,8 @@
 {
   "sources": [
-    "C:\\Users\\Hichem\\Pictures\\PhoneSync"
+    "%USERPROFILE%\\Pictures\\PhoneSync",
+    "%USERPROFILE%\\Pictures\\PhoneSync-Captures"
   ],
-  "destination": "C:\\Users\\Hichem\\Pictures\\Phototheque",
+  "destination": "%USERPROFILE%\\Pictures\\Phototheque",
   "open_album": true
 }
