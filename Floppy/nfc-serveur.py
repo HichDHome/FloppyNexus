@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+# =====================================================================
+#  nfc-serveur.py : les tags NFC et QR codes du telephone deviennent des disquettes
+#
+#  Un tag NFC ou un QR code contient une URL du genre :
+#      http://192.168.1.20:48721/launch/cours?t=<token>
+#  Quand le telephone lit le tag (app NFC Tools) ou scanne le QR
+#  (simple appareil photo), il propose d'ouvrir le lien ; ce serveur
+#  recoit la requete, verifie le token et lance l'action associee
+#  (les memes programmes que les disquettes).
+#
+#  - Aucune application a installer sur le telephone. Voir
+#    NFC-SETUP.txt pour ecrire les tags et imprimer les QR codes.
+#  - Configuration : nfc.json (a cote de ce script, cree au 1er
+#    lancement avec un token secret genere automatiquement).
+#  - Journal : %TEMP%\nfc.log
+#  - Aucun module a installer : tout vient de Python.
+#
+#  SECURITE :
+#    - le serveur ecoute sur le reseau LOCAL uniquement ; n'ouvrez
+#      jamais ce port vers Internet (pas de redirection de port) ;
+#    - chaque URL exige le token du fichier nfc.json ;
+#    - seules les actions declarees dans nfc.json sont lancaables.
+# =====================================================================
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+try:
+    import ctypes
+except ImportError:
+    ctypes = None
+
+# QR codes optionnels : pip install qrcode  (generation SVG, sans Pillow)
+try:
+    import qrcode
+    import qrcode.image.svg
+except Exception:
+    qrcode = None
+
+DOSSIER = Path(__file__).resolve().parent
+CONFIG_PATH = DOSSIER / "nfc.json"
+LOG_PATH = Path(os.environ.get("TEMP", ".")) / "nfc.log"
+
+PORT_PAR_DEFAUT = 48721
+DELAI_MIN_ANTI_DOUBLE = 2.0     # secondes entre deux lancements du meme tag
+
+CONFIG_PAR_DEFAUT = {
+    # Port d'ecoute. Interface : "" = toutes (le telephone doit pouvoir
+    # joindre le PC) ; sinon une IP locale precise, ex. "192.168.1.20".
+    "port": PORT_PAR_DEFAUT,
+    "interface": "",
+    # Secret partage : genere automatiquement au premier lancement.
+    # Il fait partie des URL ecrites dans les tags NFC.
+    "token": "",
+    # Chaque action = la meme commande que la disquette equivalente.
+    "actions": {
+        "cours":   {"run": ["pythonw", str(DOSSIER / "cours.py")]},
+        "photos":  {"run": ["wscript", str(DOSSIER / "photos.vbs")]},
+        "lumiere": {"run": ["pythonw", str(DOSSIER / "lampe.py"), "toggle"]},
+        "ecrans":  {"run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                            "-File", str(DOSSIER / "ecrans.ps1"), "-Action", "toggle"]},
+        "musique": {"run": ["wscript", str(DOSSIER / "musique.vbs"), "-Drive", "A:",
+                            "-Volume", "60", "-Rampe", "30", "-Fondu", "4"]},
+    },
+}
+
+
+# ---------------------------------------------------------------------
+#  Journal
+# ---------------------------------------------------------------------
+def log(message: str) -> None:
+    ligne = f"{datetime.now():%H:%M:%S}  {message}"
+    try:
+        with LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(ligne + "\n")
+    except Exception:
+        pass
+    try:
+        print(ligne)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------
+#  Configuration
+# ---------------------------------------------------------------------
+def charger_config() -> tuple[dict, bool]:
+    """Lit nfc.json ; le cree (avec token) au premier lancement.
+
+    Renvoie (config, cree_maintenant).
+    """
+    cree = False
+    if not CONFIG_PATH.exists():
+        config = json.loads(json.dumps(CONFIG_PAR_DEFAUT))
+        config["token"] = secrets.token_urlsafe(18)
+        with CONFIG_PATH.open("w", encoding="utf-8") as fh:
+            json.dump(config, fh, indent=2, ensure_ascii=False)
+        log(f"Configuration creee : {CONFIG_PATH}")
+        cree = True
+        return config, cree
+
+    with CONFIG_PATH.open("r", encoding="utf-8-sig") as fh:
+        utilisateur = json.load(fh)
+
+    config = json.loads(json.dumps(CONFIG_PAR_DEFAUT))
+    for cle, valeur in utilisateur.items():
+        if cle == "actions" and isinstance(valeur, dict):
+            config["actions"] = valeur          # les actions de l'utilisateur remplacent les defauts
+        else:
+            config[cle] = valeur
+    if not config.get("token"):
+        config["token"] = secrets.token_urlsafe(18)
+        with CONFIG_PATH.open("w", encoding="utf-8") as fh:
+            json.dump(config, fh, indent=2, ensure_ascii=False)
+        log("Token manquant : un nouveau token a ete genere dans nfc.json")
+    return config, cree
+
+
+# ---------------------------------------------------------------------
+#  Lancement des actions
+# ---------------------------------------------------------------------
+dernier_lancement: dict[str, float] = {}
+
+
+def lancer_action(nom: str, actions: dict) -> tuple[bool, str]:
+    action = actions.get(nom)
+    if not isinstance(action, dict):
+        return False, f"Action inconnue : {nom}"
+
+    run = action.get("run")
+    if not isinstance(run, list) or not run:
+        return False, f"Action '{nom}' mal configuree (clé 'run' absente)"
+
+    maintenant = time.monotonic()
+    precedent = dernier_lancement.get(nom, 0.0)
+    if maintenant - precedent < DELAI_MIN_ANTI_DOUBLE:
+        return True, f"{nom} : deja lance a l'instant (double tap ignore)"
+    dernier_lancement[nom] = maintenant
+
+    drapeaux = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    try:
+        subprocess.Popen([str(arg) for arg in run], cwd=DOSSIER, creationflags=drapeaux)
+    except Exception as exc:
+        log(f"ERREUR lancement '{nom}' : {exc}")
+        return False, f"Echec du lancement de '{nom}' (voir %TEMP%\\nfc.log)"
+    log(f"Action lancee : {nom}")
+    return True, f"'{nom}' lance"
+
+
+# ---------------------------------------------------------------------
+#  Pages HTML (volontairement minuscules)
+# ---------------------------------------------------------------------
+def page(message: str, ok: bool = True) -> bytes:
+    couleur = "#1e5a3c" if ok else "#7a3040"
+    icone = "&#9989;" if ok else "&#9940;"
+    return f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloppyNexus NFC</title></head>
+<body style="background:#1f1f1f;color:#eee;font-family:sans-serif;
+             display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
+<div style="text-align:center">
+  <div style="font-size:64px">{icone}</div>
+  <p style="font-size:20px;color:{couleur}">{message}</p>
+</div></body></html>""".encode("utf-8")
+
+
+def qr_svg(texte: str) -> str | None:
+    """Renvoie un QR code en SVG inline, ou None si qrcode n'est pas installe."""
+    if qrcode is None:
+        return None
+    try:
+        image = qrcode.make(texte, image_factory=qrcode.image.svg.SvgPathImage,
+                            error_correction=qrcode.constants.ERROR_CORRECT_M)
+        svg = image.to_string()
+        if isinstance(svg, bytes):
+            svg = svg.decode("utf-8")
+        svg = svg[svg.index("<svg"):]
+        return svg.replace("<svg ", '<svg style="width:150px;height:150px;background:#fff;border-radius:8px" ', 1)
+    except Exception as exc:
+        log(f"QR code impossible pour {texte!r} : {exc}")
+        return None
+
+
+def page_reglages(config: dict, host: str) -> bytes:
+    """Liste les URL a ecrire dans les tags NFC ou a imprimer en QR (protegee par token)."""
+    port = config["port"]
+    cartes = []
+    for nom in config["actions"]:
+        url = f"http://{host}:{port}/launch/{nom}?t={config['token']}"
+        svg = qr_svg(url)
+        carte = f"""<div style="display:inline-block;margin:14px;padding:16px;background:#2a2a2a;border-radius:12px;text-align:center;vertical-align:top">
+  <div style="font-size:18px;margin-bottom:8px">{nom}</div>
+  {f'<div>{svg}</div><div style="max-width:220px;overflow-wrap:anywhere;color:#9ab;font-size:12px;margin-top:8px">{url}</div>' if svg else f'<code style="overflow-wrap:anywhere">{url}</code>'}
+</div>"""
+        cartes.append(carte)
+    note_qr = ("Les QR codes s'impriment tels quels : scannez-les avec l'appareil photo."
+               if qrcode is not None else
+               "QR codes indisponibles : <code>python -m pip install -r requirements-nfc.txt</code>")
+    return f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloppyNexus NFC & QR - tags</title></head>
+<body style="background:#1f1f1f;color:#eee;font-family:sans-serif;margin:32px">
+<h1>Tags NFC &amp; QR codes FloppyNexus</h1>
+<p><b>NFC</b> : copiez chaque URL dans un tag NFC avec l'application <b>NFC Tools</b>
+(categorie « Autre » &gt; « URL/Fichier »), puis collez le tag ou vous voulez.<br>
+<b>QR</b> : {note_qr}</p>
+{"".join(cartes)}
+<p style="color:#888">Ce token est secret : quiconque connait une de ces URL ou
+un de ces codes peut lancer les actions sur votre PC. Ne partagez pas cette page
+et ne collez pas les tags/codes hors de chez vous.</p>
+</body></html>""".encode("utf-8")
+
+
+# ---------------------------------------------------------------------
+#  Serveur HTTP
+# ---------------------------------------------------------------------
+class RequeteHandler(BaseHTTPRequestHandler):
+    config: dict = {}
+
+    def _token_valide(self, query: dict) -> bool:
+        fourni = (query.get("t") or [""])[0] or self.headers.get("X-NFC-Token", "")
+        return bool(fourni) and hmac.compare_digest(fourni, self.config["token"])
+
+    def do_GET(self) -> None:  # noqa: N802 (API http.server)
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+
+        if not self._token_valide(query):
+            self._repondre(403, page("Token invalide ou manquant.", ok=False))
+            return
+
+        if url.path in ("/", "/reglages"):
+            host = (self.headers.get("Host", "").split(":")[0]
+                    or self.config.get("interface") or "IP-DU-PC")
+            self._repondre(200, page_reglages(self.config, host))
+            return
+
+        correspondance = url.path.startswith("/launch/")
+        if correspondance:
+            nom = url.path[len("/launch/"):].strip("/")
+            if "/" in nom or not nom:
+                self._repondre(404, page("URL inconnue.", ok=False))
+                return
+            if nom not in self.config["actions"]:
+                log(f"Refus : action inconnue '{nom}'")
+                self._repondre(404, page(f"Action inconnue : {nom}", ok=False))
+                return
+            ok, message = lancer_action(nom, self.config["actions"])
+            self._repondre(200 if ok else 500, page(message, ok=ok))
+            return
+
+        self._repondre(404, page("URL inconnue.", ok=False))
+
+    def do_POST(self) -> None:  # noqa: N802 (pour une future app type Tasker)
+        url = urlparse(self.path)
+        if url.path.startswith("/launch/"):
+            self.do_GET()
+            return
+        self._repondre(404, page("URL inconnue.", ok=False))
+
+    def _repondre(self, code: int, corps: bytes) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(corps)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corps)
+
+    def log_message(self, format: str, *args) -> None:  # silence sur stderr
+        pass
+
+
+def main() -> int:
+    log("=== Serveur NFC FloppyNexus ===")
+    try:
+        config, cree = charger_config()
+        RequeteHandler.config = config
+
+        port = int(config.get("port", PORT_PAR_DEFAUT))
+        interface = str(config.get("interface", "") or "")
+        adresse = (interface, port) if interface else ("", port)
+
+        try:
+            serveur = ThreadingHTTPServer(adresse, RequeteHandler)
+        except OSError as exc:
+            log(f"Port {port} indisponible ({exc}) : le serveur tourne deja ?")
+            return 2
+
+        ip_affichee = interface or "127.0.0.1"
+        url_reglages = f"http://{ip_affichee}:{port}/?t={config['token']}"
+        log(f"Serveur NFC a l'ecoute sur le port {port}")
+        if cree:
+            log(f"Page des tags NFC : {url_reglages}")
+            if os.name == "nt" and ctypes:
+                try:
+                    ctypes.windll.user32.MessageBoxW(
+                        0,
+                        "Serveur NFC demarre.\n\n"
+                        "Ouvrez cette adresse pour voir les URL a ecrire\n"
+                        "dans vos tags NFC (elles sont aussi dans le journal) :\n\n"
+                        f"{url_reglages}",
+                        "FloppyNexus NFC", 0x40)
+                except Exception:
+                    pass
+
+        serveur.serve_forever()
+        return 0
+    except KeyboardInterrupt:
+        log("Serveur NFC arrete")
+        return 0
+    except Exception as exc:
+        log(f"ERREUR FATALE : {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

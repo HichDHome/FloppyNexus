@@ -13,10 +13,11 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 3. [Le format `launch.cfg`](#le-format-launchcfg)
 4. [Les disquettes fournies](#les-disquettes-fournies)
 5. [Les applications du menu clic droit](#les-applications-du-menu-clic-droit)
-6. [Configuration et journaux](#configuration-et-journaux)
-7. [Sécurité et vie privée](#sécurité-et-vie-privée)
-8. [Dépannage](#dépannage)
-9. [Structure du dépôt](#structure-du-dépôt)
+6. [Lancer depuis le téléphone : NFC et QR codes](#lancer-depuis-le-téléphone--nfc-et-qr-codes)
+7. [Configuration et journaux](#configuration-et-journaux)
+8. [Sécurité et vie privée](#sécurité-et-vie-privée)
+9. [Dépannage](#dépannage)
+10. [Structure du dépôt](#structure-du-dépôt)
 
 ---
 
@@ -58,6 +59,7 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 | `pip install aiohttp` | Client API Daikin Onecta (`requirements-daikin.txt`) | Panneau Climat |
 | VLC | Flux RTSP de la caméra IP | Disquette Cam IP |
 | Module PowerShell `DisplayConfig` (`Install-Module DisplayConfig -Scope CurrentUser`) | Bascule des écrans | Disquette Écrans |
+| `pip install qrcode` (`requirements-nfc.txt`) | QR codes de la page des tags NFC | Serveur NFC (optionnel) |
 
 ### Mise en place
 
@@ -159,6 +161,24 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 
 ---
 
+## Lancer depuis le téléphone : NFC et QR codes
+
+Le téléphone devient un **lecteur de disquettes** : un tag NFC collé au bureau ou un QR code imprimé lance une action sur le PC via le Wi-Fi local — sans installer la moindre application sur le téléphone.
+
+```
+Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
+                   →  nfc-serveur.py vérifie le token et lance l'action
+```
+
+- **`nfc-serveur.py`** : petit serveur HTTP Python (stdlib uniquement). Menu de l'icône → **« Serveur NFC »**. Au premier lancement, `nfc.json` est créé avec un **token secret** généré automatiquement.
+- **Actions** : déclarées dans `nfc.json` (`"actions": {"lumiere": {"run": [...]}}`) — les mêmes commandes que les disquettes.
+- **Page des tags** : ouvrez `http://127.0.0.1:48721/?t=<token>` sur le PC — elle liste l'URL de chaque action et affiche les **QR codes** prêts à imprimer (`python -m pip install -r requirements-nfc.txt` pour les activer).
+- **Côté téléphone** : URL écrite dans un tag NFC avec l'app gratuite *NFC Tools* (NTAG213/215), ou QR scanné avec l'appareil photo. Un tap/scan → le navigateur ouvre le lien → l'action part, avec une page de confirmation ✅.
+- **Garde-fous** : token obligatoire, seules les actions déclarées sont lançaibles, anti double-tap (2 s), journal `%TEMP%\nfc.log`, écoute **réseau local uniquement**.
+- Prérequis : IP fixe du PC (réservation DHCP dans la box) et PC allumé. Détails dans [`NFC-SETUP.txt`](Floppy/NFC-SETUP.txt).
+
+---
+
 ## Configuration et journaux
 
 Toutes les applications suivent la même convention : un fichier de configuration **à côté du script**, un journal dans **`%TEMP%`**, aucun réglage dans le code.
@@ -171,6 +191,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Lampe | `~\tuya\devices.json` + `lampe_proto.json` | `%TEMP%\lampe.log` |
 | Écrans | `ecrans\*.xml` | `%TEMP%\ecrans.log` |
 | Musique | arguments du `launch.cfg` | `%TEMP%\musique.log` |
+| Serveur NFC | `nfc.json` | `%TEMP%\nfc.log` |
 
 Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCALAPPDATA%`) : le projet fonctionne quel que soit le nom du compte Windows. Le menu **« Ouvrir le journal »** de l'icône affiche le journal du lanceur ; les autres sont dans `%TEMP%`.
 
@@ -202,6 +223,8 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
 | L'icône a disparu de la zone de notification | Relancez `lanceur-disquettes.vbs`, ou **Redémarrer** depuis le menu d'une autre instance |
 | HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
+| Le tap NFC / QR ne fait rien | Serveur NFC non lancé (menu → « Serveur NFC »), PC éteint, ou IP du PC changée — réécrivez le tag / réimprimez le QR |
+| « Token invalide » sur le téléphone | L'URL du tag ne correspond plus au token de `nfc.json` (fichier recréé) : régénérez les tags depuis la page des tags |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
@@ -228,6 +251,8 @@ Floppy/
 ├── PsychoData.ps1                             # Terminal Wikipedia
 ├── GameRoulette.ps1                           # Jeu aléatoire Playnite
 ├── ipcamera_funcs*.ps1                        # Fenêtre de contrôle caméra
+├── nfc-serveur.py / requirements-nfc.txt      # Tags NFC & QR codes → actions
+├── NFC-SETUP.txt                              # Installation des tags et QR
 ├── enregistrer-identifiants-camera.ps1        # Identifiants RTSP chiffrés
 ├── disquettes/<nom>/launch.cfg                # Un dossier = une disquette
 ├── INSTALLATION.md                            # Installation du module Climat

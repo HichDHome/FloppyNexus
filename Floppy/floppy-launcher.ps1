@@ -402,6 +402,7 @@ $itemCamera.Enabled = $false  # visible toujours, sera désactivé si pas de dis
 $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
+$itemNfc = $menu.Items.Add("Serveur NFC")
 [void]$menu.Items.Add("-")
 $itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
 $itemQuit    = $menu.Items.Add("Quitter")
@@ -500,6 +501,39 @@ $itemCamera.Add_Click({
     } catch {
         Write-Log "  -> ERREUR caméra : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Caméra IP', 'OK', 'Error') | Out-Null
+    }
+})
+
+$itemNfc.Add_Click({
+    try {
+        $nfcPath = Join-Path $script:Dossier 'nfc.json'
+        $nfcPort = 48721
+        if (Test-Path -LiteralPath $nfcPath) {
+            try {
+                $nfcCfg = Get-Content -LiteralPath $nfcPath -Raw | ConvertFrom-Json
+                if ($nfcCfg.port) { $nfcPort = [int]$nfcCfg.port }
+            } catch {}
+        }
+        $client = New-Object System.Net.Sockets.TcpClient
+        $dejaLance = $false
+        try {
+            $async = $client.BeginConnect('127.0.0.1', $nfcPort, $null, $null)
+            $dejaLance = $async.AsyncWaitHandle.WaitOne(400) -and $client.Connected
+        } catch { $dejaLance = $false } finally { $client.Close() }
+        if ($dejaLance) {
+            [System.Windows.Forms.MessageBox]::Show("Le serveur NFC tourne deja sur le port $nfcPort.", 'Serveur NFC', 'OK', 'Information') | Out-Null
+            return
+        }
+        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
+        if (-not (Test-Path -LiteralPath $pythonw)) {
+            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
+        }
+        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Dossier 'nfc-serveur.py')) -WorkingDirectory $script:Dossier
+        Write-Log 'Serveur NFC demarre'
+    } catch {
+        Write-Log "  -> ERREUR serveur NFC : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Serveur NFC', 'OK', 'Error') | Out-Null
     }
 })
 
