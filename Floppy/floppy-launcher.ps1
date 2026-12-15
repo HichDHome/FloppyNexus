@@ -1,4 +1,4 @@
-# ============================================================
+﻿# ============================================================
 #  Lanceur de Disquettes (Floppy Launcher)
 # ============================================================
 #        Ouvrir le journal  /  Redemarrer  /  Quitter
@@ -139,6 +139,18 @@ function Read-NfcConfig {
     return @{ Port = $port; Token = [string]$cfg.token }
 }
 
+function Get-PythonW {
+    # Chemin de pythonw.exe : Python embarque de l'installeur, Python installe,
+    # puis le PATH. Retourne $null si aucun des trois.
+    $embarque = Join-Path $script:Dossier 'runtime\Python\pythonw.exe'
+    if (Test-Path -LiteralPath $embarque) { return $embarque }
+    $installe = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
+    if (Test-Path -LiteralPath $installe) { return $installe }
+    $commande = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($commande) { return $commande.Source }
+    return $null
+}
+
 function Test-PortLocal($port) {
     # Vrai si un serveur repond deja sur ce port local.
     $client = New-Object System.Net.Sockets.TcpClient
@@ -156,11 +168,8 @@ function Start-NfcServeur {
     $cfg = Read-NfcConfig
     $port = if ($cfg) { $cfg.Port } else { 48721 }
     if (Test-PortLocal $port) { return }
-    $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
-    if (-not (Test-Path -LiteralPath $pythonw)) {
-        $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
-    }
+    $pythonw = Get-PythonW
+    if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
     Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Dossier 'nfc-serveur.py')) -WorkingDirectory $script:Dossier
 }
 
@@ -456,12 +465,9 @@ $itemJournal.Add_Click({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f $
 $itemLights.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'lampe_gui.py'
-        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
-        if (-not (Test-Path -LiteralPath $pythonw)) {
-            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
-        }
+        $pythonw = Get-PythonW
+        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
         Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
     } catch {
         Write-Log "  -> ERREUR interface lumiere : $($_.Exception.Message)"
@@ -471,12 +477,9 @@ $itemLights.Add_Click({
 $itemDaikin.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'scripts\dashboard\daikin_controller.py'
-        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface Daikin introuvable : $guiPath" }
-        if (-not (Test-Path -LiteralPath $pythonw)) {
-            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
-        }
+        $pythonw = Get-PythonW
+        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
         Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
     } catch {
         Write-Log "  -> ERREUR interface Daikin : $($_.Exception.Message)"
@@ -578,12 +581,9 @@ $itemNfc.Add_Click({
 $itemGenerateur.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'nfc-generateur.py'
-        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw ("G" + [char]233 + "n" + [char]233 + "rateur introuvable : $guiPath") }
-        if (-not (Test-Path -LiteralPath $pythonw)) {
-            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
-        }
+        $pythonw = Get-PythonW
+        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
         Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
     } catch {
         Write-Log ("  -> ERREUR g" + [char]233 + "n" + [char]233 + "rateur : $($_.Exception.Message)")
