@@ -27,6 +27,29 @@ PHOTOS / TELEPHONE - installation sans fil (Android)
    - un album HTML s'ouvre automatiquement
    - le journal est dans %TEMP%\photos.log
 
+CAPTURES D'ECRAN DU TELEPHONE (en plus des photos) :
+
+8. Sur le telephone, ajouter un deuxieme dossier Syncthing :
+      DCIM/Screenshots   (ou Pictures/Screenshots selon le telephone)
+   Type : Send Only (envoyer uniquement).
+
+9. Sur le PC, accepter le partage et l'enregistrer dans :
+      %USERPROFILE%\Pictures\PhoneSync-Captures
+   Type : Receive Only (recevoir uniquement), comme pour PhoneSync.
+
+10. Les captures sont importees par la meme disquette Photos :
+    le dossier est deja declare dans photos.json ("sources").
+    Elles sont rangees a part, dans la phototheque :
+      %USERPROFILE%\Pictures\Phototheque\Captures\<annee>\<annee-mois>
+    ... grace au champ "subfolder" de la source. Les photos restent
+    dans la phototheque principale ; la deduplication par hash
+    fonctionne a travers les deux dossiers.
+
+    Pour separer autrement : chaque source de photos.json peut etre
+    un simple chemin, ou un objet {"path": ..., "subfolder": ...}.
+    Mettre "subfolder" a "" renvoie les fichiers de cette source a
+    la racine de la phototheque.
+
 IMPORTANT :
 - Ne pas supprimer les photos du telephone avant d'avoir verifie la copie.
 - Si le dossier PhoneSync est vide, le script affiche "Aucune nouvelle photo".

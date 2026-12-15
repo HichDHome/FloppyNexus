@@ -1,4 +1,4 @@
-# ============================================================
+﻿# ============================================================
 #  Lanceur de Disquettes (Floppy Launcher)
 # ============================================================
 #        Ouvrir le journal  /  Redemarrer  /  Quitter
@@ -129,6 +129,50 @@ function Start-CameraVlc {
     [System.Diagnostics.Process]::Start($startInfo) | Out-Null
 }
 
+function Read-NfcConfig {
+    # Lit nfc.json du dossier ; renvoie une hashtable ou $null.
+    $nfcPath = Join-Path $script:Dossier 'nfc.json'
+    if (-not (Test-Path -LiteralPath $nfcPath)) { return $null }
+    try { $cfg = Get-Content -LiteralPath $nfcPath -Raw | ConvertFrom-Json } catch { return $null }
+    $port = 48721
+    if ($cfg.port) { $port = [int]$cfg.port }
+    return @{ Port = $port; Token = [string]$cfg.token }
+}
+
+function Get-PythonW {
+    # Chemin de pythonw.exe : Python embarque de l'installeur, Python installe,
+    # puis le PATH. Retourne $null si aucun des trois.
+    $embarque = Join-Path $script:Dossier 'runtime\Python\pythonw.exe'
+    if (Test-Path -LiteralPath $embarque) { return $embarque }
+    $installe = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
+    if (Test-Path -LiteralPath $installe) { return $installe }
+    $commande = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($commande) { return $commande.Source }
+    return $null
+}
+
+function Test-PortLocal($port) {
+    # Vrai si un serveur repond deja sur ce port local.
+    $client = New-Object System.Net.Sockets.TcpClient
+    $ok = $false
+    try {
+        $async = $client.BeginConnect('127.0.0.1', $port, $null, $null)
+        $ok = $async.AsyncWaitHandle.WaitOne(400) -and $client.Connected
+    } catch { $ok = $false } finally { $client.Close() }
+    return $ok
+}
+
+function Start-NfcServeur {
+    # Demarre nfc-serveur.py sans fenetre, si ce n'est pas deja fait.
+    if (Test-PortLocal 48721) { return }
+    $cfg = Read-NfcConfig
+    $port = if ($cfg) { $cfg.Port } else { 48721 }
+    if (Test-PortLocal $port) { return }
+    $pythonw = Get-PythonW
+    if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
+    Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Dossier 'nfc-serveur.py')) -WorkingDirectory $script:Dossier
+}
+
 function Check-Floppies {
 
     if ($script:quit) { return }
@@ -172,7 +216,8 @@ function Check-Floppies {
             $cfg = @{}
             Get-Content $cfgPath | ForEach-Object {
                 if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') {
-                    $cfg[$matches[1].ToLower()] = $matches[2]
+                    # Ignore un commentaire "# ..." en fin de ligne.
+                    $cfg[$matches[1].ToLower()] = ($matches[2] -replace '\s+#.*$', '').Trim()
                 }
             }
 
@@ -401,6 +446,13 @@ $itemCamera.Enabled = $false  # visible toujours, sera désactivé si pas de dis
 $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
+# Toute la partie NFC / QR code est regroupee dans un sous-menu
+$menuNfc = [System.Windows.Forms.ToolStripMenuItem]::new("NFC et QR code")
+[void]$menu.Items.Add($menuNfc)
+$itemNfc = $menuNfc.DropDownItems.Add("Serveur NFC")
+$itemTags = $menuNfc.DropDownItems.Add("Page des tags NFC")
+$itemEcrire = $menuNfc.DropDownItems.Add("Ecrire une puce NFC")
+$itemGenerateur = $menuNfc.DropDownItems.Add("G" + [char]233 + "n" + [char]233 + "rateur de lancements")
 [void]$menu.Items.Add("-")
 $itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
 $itemQuit    = $menu.Items.Add("Quitter")
@@ -417,12 +469,9 @@ $itemJournal.Add_Click({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f $
 $itemLights.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'lampe_gui.py'
-        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
-        if (-not (Test-Path -LiteralPath $pythonw)) {
-            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
-        }
+        $pythonw = Get-PythonW
+        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
         Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
     } catch {
         Write-Log "  -> ERREUR interface lumiere : $($_.Exception.Message)"
@@ -432,12 +481,9 @@ $itemLights.Add_Click({
 $itemDaikin.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'scripts\dashboard\daikin_controller.py'
-        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface Daikin introuvable : $guiPath" }
-        if (-not (Test-Path -LiteralPath $pythonw)) {
-            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
-        }
+        $pythonw = Get-PythonW
+        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
         Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
     } catch {
         Write-Log "  -> ERREUR interface Daikin : $($_.Exception.Message)"
@@ -502,6 +548,68 @@ $itemCamera.Add_Click({
     }
 })
 
+function Open-PageNfc {
+    # Ouvre une page du serveur NFC (token gere, serveur demarre si besoin).
+    param([string]$Chemin, [string]$Titre)
+    $cfgNfc = Read-NfcConfig
+    if (-not $cfgNfc -or -not $cfgNfc.Token) {
+        throw "nfc.json introuvable ou sans token : lance une fois 'Serveur NFC' pour le creer."
+    }
+    if (-not (Test-PortLocal $cfgNfc.Port)) {
+        Start-NfcServeur
+        Start-Sleep -Milliseconds 900
+    }
+    Start-Process ("http://127.0.0.1:{0}/{1}?t={2}" -f $cfgNfc.Port, $Chemin.Trim('/'), $cfgNfc.Token)
+    Write-Log ("Page NFC ouverte : {0}" -f $Titre)
+}
+
+$itemTags.Add_Click({
+    try {
+        Open-PageNfc -Chemin 'reglages' -Titre 'tags NFC'
+    } catch {
+        Write-Log "  -> ERREUR page des tags : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Page des tags NFC', 'OK', 'Error') | Out-Null
+    }
+})
+
+$itemEcrire.Add_Click({
+    try {
+        Open-PageNfc -Chemin 'ecriture' -Titre 'ecriture puce NFC'
+    } catch {
+        Write-Log "  -> ERREUR ecriture NFC : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Ecrire une puce NFC', 'OK', 'Error') | Out-Null
+    }
+})
+
+$itemNfc.Add_Click({
+    try {
+        $cfgNfc = Read-NfcConfig
+        $nfcPort = if ($cfgNfc) { $cfgNfc.Port } else { 48721 }
+        if (Test-PortLocal $nfcPort) {
+            [System.Windows.Forms.MessageBox]::Show("Le serveur NFC tourne deja sur le port $nfcPort.", 'Serveur NFC', 'OK', 'Information') | Out-Null
+            return
+        }
+        Start-NfcServeur
+        Write-Log 'Serveur NFC demarre'
+    } catch {
+        Write-Log "  -> ERREUR serveur NFC : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Serveur NFC', 'OK', 'Error') | Out-Null
+    }
+})
+
+$itemGenerateur.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Dossier 'nfc-generateur.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw ("G" + [char]233 + "n" + [char]233 + "rateur introuvable : $guiPath") }
+        $pythonw = Get-PythonW
+        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
+        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
+    } catch {
+        Write-Log ("  -> ERREUR g" + [char]233 + "n" + [char]233 + "rateur : $($_.Exception.Message)")
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Lancements', 'OK', 'Error') | Out-Null
+    }
+})
+
 # --- Menu : Quitter ---
 $itemQuit.Add_Click({
     try { Write-Log "Arret demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $notify.Visible = $false }
@@ -549,7 +657,7 @@ try {
     if (Test-Path -LiteralPath $localConfigPath) {
         $localCfg = @{}
         Get-Content -LiteralPath $localConfigPath | ForEach-Object {
-            if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') { $localCfg[$matches[1].ToLower()] = $matches[2] }
+            if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') { $localCfg[$matches[1].ToLower()] = ($matches[2] -replace '\s+#.*$', '').Trim() }
         }
         if ($localCfg.type -and $localCfg.type.ToLower() -eq 'ipcamera') {
             $localTitle = if ($localCfg.window_title) { $localCfg.window_title } else { 'IP Camera' }
