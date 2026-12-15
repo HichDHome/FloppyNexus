@@ -7,7 +7,7 @@
 #    - get-pip.py         bootstrap pip (bootstrap.pypa.io)
 #    - wheels\*.whl       toutes les bibliotheques, cibles Windows 64 bits /
 #                         Python 3.12, pour une installation hors-ligne
-#    - Rainmeter.exe      installeur officiel rainmeter.net
+#    - Rainmeter.exe      installeur officiel (release GitHub rainmeter/rainmeter)
 #
 #  Executable depuis la racine du depot : powershell -File installateur\preparer-build.ps1
 #  (utilise par le workflow GitHub Actions ; necessite internet)
@@ -19,7 +19,6 @@ $ProgressPreference = 'SilentlyContinue'
 $Racine = Split-Path $PSScriptRoot -Parent
 $Build = Join-Path $PSScriptRoot 'build'
 $PythonVersion = '3.12.8'
-$RainmeterUrl = 'https://www.rainmeter.net/release/Rainmeter-4.5.18.exe'
 
 New-Item -ItemType Directory -Force -Path $Build, (Join-Path $Build 'wheels') | Out-Null
 
@@ -54,7 +53,15 @@ if ($LASTEXITCODE -ne 0) { throw 'pip download a echoue' }
 Write-Host "Wheels prets : $((Get-ChildItem $wheels -Filter *.whl).Count) fichiers"
 
 # 4. Rainmeter ---------------------------------------------------------
-Write-Host 'Telechargement de Rainmeter...'
-Invoke-WebRequest -Uri $RainmeterUrl -OutFile (Join-Path $Build 'Rainmeter.exe') -UseBasicParsing
+# rainmeter.net est derriere un anti-bot Cloudflare qui bloque les
+# telechargements automatiques : on passe par le depot GitHub officiel
+# de Rainmeter, qui publie le meme installeur en release.
+Write-Host 'Recherche de la derniere version de Rainmeter...'
+$release = Invoke-RestMethod -Uri 'https://api.github.com/repos/rainmeter/rainmeter/releases/latest' `
+    -Headers @{ 'User-Agent' = 'FloppyNexus-Installer' }
+$asset = @($release.assets | Where-Object { $_.name -like 'Rainmeter-*.exe' }) | Select-Object -First 1
+if (-not $asset) { throw 'Aucun installeur Rainmeter trouve dans la derniere release GitHub de rainmeter/rainmeter' }
+Write-Host ("Telechargement de {0}..." -f $asset.name)
+Invoke-WebRequest -Uri $asset.browser_download_url -OutFile (Join-Path $Build 'Rainmeter.exe') -UseBasicParsing
 
 Write-Host "Build pret : $Build"
