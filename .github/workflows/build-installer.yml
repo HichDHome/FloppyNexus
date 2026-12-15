@@ -25,7 +25,9 @@ jobs:
 
       - name: Compiler l'installeur
         shell: pwsh
-        run: '& "C:\Program Files (x86)\NSIS\makensis.exe" installateur\FloppyNexus.nsi'
+        run: |
+          Set-Location installateur
+          & "C:\Program Files (x86)\NSIS\makensis.exe" .\FloppyNexus.nsi
 
       - name: Artefact (a chaque build)
         uses: actions/upload-artifact@v4
