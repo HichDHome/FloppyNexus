@@ -47,13 +47,26 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 
 ## Installation
 
-### Prérequis
+### Installation facile (assistant graphique, recommandée)
+
+1. Téléchargez le projet (bouton vert **Code** → **Download ZIP**) et décompressez-le.
+2. Double-cliquez sur **`Installer FloppyNexus.vbs`** : un assistant graphique s'ouvre. **Aucun terminal, aucun Python à installer** — l'assistant télécharge lui-même un Python officiel « embarqué » dans le dossier d'installation, invisible pour le système.
+3. Cochez ce que vous voulez utiliser : éclairage Tuya, photos, climat Daikin, serveur NFC/QR, démarrage automatique avec Windows, règle pare-feu pour le téléphone. Seules les bibliothèques des composants cochés sont installées.
+4. Cliquez sur **Installer**. Rainmeter (personnalisation du bureau) est proposé en option : l'assistant télécharge l'installeur officiel [rainmeter.net](https://www.rainmeter.net/) et le lance, à vous de confirmer.
+
+Pour tout retirer proprement : double-clic sur **`Desinstaller FloppyNexus.vbs`** (raccourci de démarrage, règle pare-feu et dossier d'installation).
+
+> L'assistant a besoin d'une connexion internet (Python, bibliothèques, Rainmeter). Si vous préférez installer à la main, suivez la méthode manuelle ci-dessous.
+
+### Installation manuelle
+
+#### Prérequis
 
 | Composant | Rôle | Obligatoire ? |
 |---|---|---|
 | Windows 10/11 | Système hôte | Oui |
 | PowerShell 5.1 (inclus à Windows) | Lanceur et scripts `.ps1` | Oui |
-| Python 3.12 | `cours.py`, `photos.py`, `lampe.py`, `lampe_gui.py`, dashboard Daikin | Pour ces disquettes |
+| Python 3.12 (installé à la main, ou fourni par l'assistant) | `cours.py`, `photos.py`, `lampe.py`, `lampe_gui.py`, dashboard Daikin | Pour ces disquettes |
 | `pip install tinytuya` | Pilotage des lampes Tuya | Disquettes lampe |
 | `pip install pillow pillow-heif` | Import photos (JPEG/HEIC) | Disquette Photos |
 | `pip install aiohttp` | Client API Daikin Onecta (`requirements-daikin.txt`) | Panneau Climat |
@@ -67,6 +80,8 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 2. Démarrez le lanceur : double-clic sur `lanceur-disquettes.vbs`. L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
 3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur-disquettes.vbs`.
 4. Copiez le `launch.cfg` de votre choix sur une clé USB, insérez-la : c'est tout.
+
+> Avec l'installation par assistant, `photos.vbs` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
 
 Chaque module a sa fiche d'installation détaillée : [`photos-SETUP.txt`](Floppy/photos-SETUP.txt) (Syncthing sans fil), [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md) (Daikin Onecta).
 
@@ -238,6 +253,8 @@ Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 ## Structure du dépôt
 
 ```
+Installer FloppyNexus.vbs / installateur.ps1        # Assistant d'installation graphique (Python embarque, composants)
+Desinstaller FloppyNexus.vbs / desinstalleur.ps1    # Desinstallation propre
 Floppy/
 ├── floppy-launcher.ps1        # Le lanceur résident (icône systray, scan USB, modes)
 ├── lanceur-disquettes.vbs     # Démarrage sans fenêtre (raccourci Start-up)
