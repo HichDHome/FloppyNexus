@@ -66,7 +66,7 @@ Var PKG_LIST
 Section "${APPNAME} (obligatoire)" SEC_PROG
     SectionIn RO
     SetOutPath "$INSTDIR"
-    File /r "build/programme/*.*"
+    File /r "build\programme\*.*"
     WriteUninstaller "$INSTDIR\Desinstaller.exe"
 SectionEnd
 
@@ -92,9 +92,9 @@ SectionEnd
 Section "-Moteur Python embarque" SEC_PY
     StrCmp "$PKG_LIST" "" fin_python
     SetOutPath "$INSTDIR\build\wheels"
-    File /r "build/wheels/*.*"
+    File /r "build\wheels\*.*"
     SetOutPath "$INSTDIR\runtime\Python"
-    File /r "build/python/*.*"
+    File /r "build\python\*.*"
     DetailPrint "Activation de pip (Python embarque)..."
     nsExec::ExecToLog '"$INSTDIR\runtime\Python\python.exe" "$INSTDIR\build\get-pip.py" --no-index --find-links "$INSTDIR\build\wheels" --no-warn-script-location pip'
     Pop $0
@@ -137,7 +137,7 @@ SectionEnd
 
 Section /o "Installer Rainmeter (personnalisation du bureau)" SEC_RM
     SetOutPath "$TEMP"
-    File "build/Rainmeter.exe"
+    File "build\Rainmeter.exe"
     DetailPrint "Lancement de l'installeur Rainmeter (suivez ses ecrans)..."
     ExecWait '"$TEMP\Rainmeter.exe"' $0
     DetailPrint "Installeur Rainmeter termine (code $0)."

@@ -9,8 +9,10 @@
 #                         Python 3.12, pour une installation hors-ligne
 #    - Rainmeter.exe      installeur officiel (release GitHub rainmeter/rainmeter)
 #
-#  Executable depuis la racine du depot : powershell -File installateur\preparer-build.ps1
-#  (utilise par le workflow GitHub Actions ; necessite internet)
+#  Aucun Python n'est requis sur ce PC : le telechargement des
+#  bibliotheques utilise le Python embarque lui-meme (pip active par
+#  get-pip.py). Necessite internet. Appele par construire-installeur.ps1
+#  ou par le workflow GitHub Actions.
 # =====================================================================
 
 $ErrorActionPreference = 'Stop'
@@ -37,16 +39,20 @@ if (-not $pth) { throw "Fichier ._pth introuvable dans $pythonDir" }
 $contenu = Get-Content -LiteralPath $pth.FullName -Raw
 $contenu = $contenu -replace '(?m)^#import\s+site\s*$', ("Lib\site-packages{0}import site" -f [Environment]::NewLine)
 Set-Content -LiteralPath $pth.FullName -Value $contenu -Encoding ASCII
+$pythonExe = Join-Path $pythonDir 'python.exe'
 Write-Host "Python embarque pret : $pythonDir"
 
-# 2. get-pip.py --------------------------------------------------------
+# 2. Activation de pip dans ce Python embarque -------------------------
 Write-Host 'Telechargement de get-pip.py...'
 Invoke-WebRequest -Uri 'https://bootstrap.pypa.io/get-pip.py' -OutFile (Join-Path $Build 'get-pip.py') -UseBasicParsing
+Write-Host 'Activation de pip dans le Python embarque...'
+& $pythonExe (Join-Path $Build 'get-pip.py') --no-warn-script-location
+if ($LASTEXITCODE -ne 0) { throw "get-pip.py a echoue (code $LASTEXITCODE)" }
 
 # 3. Bibliotheques, ciblees Windows 64 bits / Python 3.12 --------------
 Write-Host 'Telechargement des bibliotheques (wheels win_amd64 / cp312)...'
 $wheels = Join-Path $Build 'wheels'
-python -m pip download `
+& $pythonExe -m pip download `
     --only-binary=:all: --platform win_amd64 --python-version 3.12 `
     -d $wheels tinytuya pillow pillow-heif aiohttp qrcode
 if ($LASTEXITCODE -ne 0) { throw 'pip download a echoue' }
