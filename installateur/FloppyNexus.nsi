@@ -5,7 +5,11 @@
 ;      makensis installateur\FloppyNexus.nsi
 ;
 ;  Necessite le dossier installateur\build prepare au prealable par
-;  preparer-build.ps1 (Python embarque, wheels pip, get-pip, Rainmeter).
+;  preparer-build.ps1 (Python embarque, wheels pip, get-pip, Rainmeter)
+;  plus la copie du programme dans build\programme (fait par le workflow,
+;  ou a la main : Copy-Item Floppy installateur\build\programme -Recurse).
+;  Tous les chemins File sont relatifs au dossier de ce script, sans '..',
+;  pour etre independant du dossier d'execution de makensis.
 ;  Tout est embarque dans l'exe : l'installation fonctionne hors-ligne.
 ;
 ;  L'utilisateur ne voit que des fenetres : pages d'assistant, cases a
@@ -62,7 +66,7 @@ Var PKG_LIST
 Section "${APPNAME} (obligatoire)" SEC_PROG
     SectionIn RO
     SetOutPath "$INSTDIR"
-    File /r "../Floppy/*.*"
+    File /r "build/programme/*.*"
     WriteUninstaller "$INSTDIR\Desinstaller.exe"
 SectionEnd
 
