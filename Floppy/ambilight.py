@@ -313,10 +313,12 @@ class AmbilightMoteur:
             with mss.mss() as sct:
                 if self.ecran >= len(sct.monitors):
                     raise RuntimeError("Ecran {} inexistant.".format(self.ecran))
-                mon = sct.monitors[self.ecran]
                 placements = self.placements_effectifs()
                 self._dire(" ; ".join("{} -> {}".format(n, z) for n, z in placements.items()))
                 while self.actif:
+                    if self.ecran >= len(sct.monitors):
+                        raise RuntimeError("Ecran {} inexistant.".format(self.ecran))
+                    mon = sct.monitors[self.ecran]
                     image = sct.grab(mon)
                     zones_rgb = moyennes_zones(image.bgra, image.width, image.height, zones=2)
                     moyenne = moyenne_bgra(image.bgra, image.width, image.height)
