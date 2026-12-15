@@ -52,8 +52,11 @@ DEFAULT_CONFIG = Path(__file__).with_name("photos.json")
 LOG_PATH = Path(os.environ.get("TEMP", ".")) / "photos.log"
 
 DEFAULT_CONFIG_DATA = {
-    "sources": [r"C:\Users\l'auteur\Pictures\PhoneSync"],
-    "destination": r"C:\Users\l'auteur\Pictures\Phototheque",
+    "sources": [
+        r"%USERPROFILE%\Pictures\PhoneSync",
+        {"path": r"%USERPROFILE%\Pictures\PhoneSync-Captures", "subfolder": "Captures"},
+    ],
+    "destination": r"%USERPROFILE%\Pictures\Phototheque",
     "open_album": True,
 }
 
@@ -140,9 +143,24 @@ def load_config(path: Path) -> dict:
             json.dump(data, fh, indent=2, ensure_ascii=False)
         log(f"Configuration creee : {path}")
 
-    data["sources"] = [str(s) for s in data.get("sources", [])]
-    data["destination"] = str(data.get("destination", ""))
+    sources = []
+    for source in data.get("sources", []):
+        if isinstance(source, dict):
+            source = dict(source)
+            source["path"] = chemin_etendu(source.get("path", ""))
+            sources.append(source)
+        else:
+            sources.append(chemin_etendu(source))
+    data["sources"] = sources
+    data["destination"] = chemin_etendu(data.get("destination", ""))
     return data
+
+
+def chemin_etendu(texte) -> str:
+    """Remplace %USERPROFILE%, %LOCALAPPDATA%... par leur valeur (comme cours.py)."""
+    texte = os.path.expanduser(str(texte))
+    return re.sub(r"%([A-Za-z_][A-Za-z0-9_]*)%",
+                  lambda m: os.environ.get(m.group(1), m.group(0)), texte)
 
 
 # ---------------------------------------------------------------------
@@ -372,8 +390,22 @@ def save_index(index_path: Path, index: dict) -> None:
         fh.write("\n")
 
 
+def info_source(source) -> tuple[Path, str]:
+    """Une source peut etre un chemin simple ou un dict {"path": ..., "subfolder": ...}.
+
+    Renvoie (chemin, sous-dossier de destination). Le sous-dossier, s'il est
+    declare, separe les fichiers de cette source dans la phototheque
+    (ex. "Captures" -> Phototheque\\Captures\\2026\\2026-01).
+    """
+    if isinstance(source, dict):
+        sub = str(source.get("subfolder", "")).strip().strip("\\/").strip()
+        if not sub or ".." in sub.split("\\") + sub.split("/") or Path(sub).is_absolute():
+            sub = ""
+        return Path(source.get("path", "")), sub
+    return Path(source), ""
+
+
 def run_import(config: dict, gui: bool = True) -> int:
-    sources = [Path(s) for s in config.get("sources", [])]
     destination = Path(config.get("destination", ""))
     extensions = IMAGE_EXTS | VIDEO_EXTS
     open_album = bool(config.get("open_album", True))
@@ -388,23 +420,25 @@ def run_import(config: dict, gui: bool = True) -> int:
     known_sources: dict = index["sources"]
 
     existing_sources = []
-    for source in sources:
-        if not source.exists():
-            log(f"Source introuvable (ignoree) : {source}")
+    for source in config.get("sources", []):
+        chemin, sub = info_source(source)
+        if not chemin.exists():
+            log(f"Source introuvable (ignoree) : {chemin}")
             continue
         try:
-            source.resolve().relative_to(destination.resolve())
-            log(f"Source ignoree car incluse dans la destination : {source}")
+            chemin.resolve().relative_to(destination.resolve())
+            log(f"Source ignoree car incluse dans la destination : {chemin}")
             continue
         except ValueError:
             pass
-        existing_sources.append(source)
+        existing_sources.append((chemin, sub))
 
     if not existing_sources:
+        premier = info_source(config.get("sources", [])[0])[0] if config.get("sources") else Path(r"%USERPROFILE%\Pictures\PhoneSync")
         message = (
             "Aucun dossier photo synchronise n'a ete trouve.\n\n"
             "Cree le dossier :\n"
-            f"{sources[0] if sources else r'C:\\Users\\l'auteur\\Pictures\\PhoneSync'}\n\n"
+            f"{premier}\n\n"
             "puis configure Syncthing (ou OneDrive) pour y envoyer les photos du telephone.\n"
             "Tu peux aussi modifier photos.json a cote du script."
         )
@@ -413,14 +447,14 @@ def run_import(config: dict, gui: bool = True) -> int:
             message_box(message, error=True)
         return 2
 
-    log(f"Import depuis : {', '.join(str(s) for s in existing_sources)}")
+    log(f"Import depuis : {', '.join(str(s) for s, _ in existing_sources)}")
     log(f"Destination : {destination}")
 
     imported: list[dict] = []
     scanned = 0
     skipped = 0
 
-    for source in existing_sources:
+    for source, sub in existing_sources:
         for root, dirs, files in os.walk(source):
             # Ne pas parcourir les dossiers de travail de la phototheque
             dirs[:] = [d for d in dirs if d not in {".thumbs", "Albums", "_albums"}]
@@ -449,7 +483,10 @@ def run_import(config: dict, gui: bool = True) -> int:
                             continue
 
                     media_date = get_media_date(path)
-                    folder = destination / f"{media_date:%Y}" / f"{media_date:%Y-%m}"
+                    folder = destination
+                    if sub:
+                        folder = folder / sub
+                    folder = folder / f"{media_date:%Y}" / f"{media_date:%Y-%m}"
                     folder.mkdir(parents=True, exist_ok=True)
                     target = unique_target(folder, path.name)
                     shutil.copy2(path, target)
@@ -474,6 +511,7 @@ def run_import(config: dict, gui: bool = True) -> int:
                         }
                     )
                     log(f"  + {path.name} -> {dest_rel}")
+                    save_index(index_path, index)
                 except Exception as exc:
                     log(f"  ! erreur sur {path} : {exc}")
 

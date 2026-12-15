@@ -1,0 +1,299 @@
+# FloppyNexus
+
+Un PC Windows qui se pilote avec des **disquettes** : on insère une clé USB (le « lecteur de disquettes »), et selon ce qu'elle contient, le PC lance un mode — étude, musique, éclairage, caméra, écrans, import de photos, jeu…
+
+Le projet est volontairement **sans service Windows, sans tâche planifiée et sans installation invasive** : un seul programme résident (le lanceur, avec une icône dans la zone de notification), des scripts Python/PowerShell standards, et des fichiers de configuration simples.
+
+---
+
+## Sommaire
+
+1. [Comment ça marche](#comment-ça-marche)
+2. [Installation](#installation)
+3. [Le format `launch.cfg`](#le-format-launchcfg)
+4. [Les disquettes fournies](#les-disquettes-fournies)
+5. [Les applications du menu clic droit](#les-applications-du-menu-clic-droit)
+6. [Lancer depuis le téléphone : NFC et QR codes](#lancer-depuis-le-téléphone--nfc-et-qr-codes)
+7. [Configuration et journaux](#configuration-et-journaux)
+8. [Sécurité et vie privée](#sécurité-et-vie-privée)
+9. [Dépannage](#dépannage)
+10. [Structure du dépôt](#structure-du-dépôt)
+
+---
+
+## Comment ça marche
+
+```
+┌─────────────┐   USB insérée    ┌──────────────────────┐   lit    ┌────────────────┐
+│  Disquette   ├─────────────────►│  floppy-launcher.ps1 ├─────────►│  launch.cfg    │
+│  (clé USB)   │   détectée 2 s   │  (icône systray)     │          └───────┬────────┘
+└─────────────┘                  └──────────┬───────────┘                  │ type=...
+                                            │                    ┌─────────▼─────────┐
+                              menu clic droit│                   │ exe / steam / xbox │
+                              ┌──────────────▼──────────────┐    │ url / ipcamera     │
+                              │ Éclairage · Climat · Caméra │    └────────────────────┘
+                              │ Journal · Redémarrer · Quitter│
+                              └─────────────────────────────┘
+```
+
+- **`floppy-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre). Toutes les 2 secondes, il scanne les lecteurs amovibles. Un **mutex** (`Local\FloppyLauncher`) garantit qu'une seule instance tourne.
+- À l'insertion d'une clé, il cherche un **`launch.cfg`** à sa racine (ou dans `CAM IP\`). Selon le `type=` déclaré, il lance le programme, l'URL, le jeu Steam/Xbox ou le flux caméra.
+- Au **retrait** de la clé, les effets liés (musique, journal de détection) s'arrêtent proprement.
+- Le **menu clic droit** de l'icône donne accès aux applications permanentes (lampe, climat, caméra) et au journal.
+
+Chaque fonctionnalité est isolée dans son propre script : insérer une disquette ne lance jamais rien d'autre que ce que le `.cfg` décrit.
+
+---
+
+## Installation
+
+### Installation facile (recommandée)
+
+**Méthode 1 — l'installeur `.exe`** (compilé automatiquement par GitHub Actions) :
+
+1. Sur GitHub : onglet **Actions** → **Build installer** → dernier run → téléchargez l'artefact **FloppyNexus-Setup** (ou la page **Releases** si un tag `v*` existe).
+2. Double-cliquez sur **`FloppyNexus-Setup.exe`** : assistant classique Windows avec **cases à cocher** (éclairage Tuya, photos, climat Daikin, NFC/QR, démarrage automatique, pare-feu, **Rainmeter**), dossier d'installation au choix (défaut `C:\Floppy`), et **désinstalleur** intégré (menu Démarrer + Paramètres Windows).
+3. **Tout est embarqué dans l'exe** : Python 3.12 officiel « embarqué » (inversible, sans PATH, sans entrée « Programmes »), toutes les bibliothèques et Rainmeter → **aucune connexion internet requise pendant l'installation**, aucun terminal, aucun Python à installer.
+
+**Méthode 2 — l'assistant `.vbs`** (sans compilation, depuis le ZIP du dépôt) : double-cliquez sur **`Installer FloppyNexus.vbs`** — même assistant graphique, mais il télécharge Python et les bibliothèques pendant l'installation (connexion internet requise).
+
+> La version `.exe` est produite par le workflow **Build installer** (NSIS, script [`installateur/FloppyNexus.nsi`](installateur/FloppyNexus.nsi)) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Floppy`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
+
+Pour tout retirer proprement : **`Desinstaller FloppyNexus.vbs`** (méthode 2) ou l'entrée **FloppyNexus** dans Paramètres → Applications (méthode 1).
+
+### Installation manuelle
+
+#### Prérequis
+
+| Composant | Rôle | Obligatoire ? |
+|---|---|---|
+| Windows 10/11 | Système hôte | Oui |
+| PowerShell 5.1 (inclus à Windows) | Lanceur et scripts `.ps1` | Oui |
+| Python 3.12 (installé à la main, ou fourni par l'assistant) | `cours.py`, `photos.py`, `lampe.py`, `lampe_gui.py`, dashboard Daikin | Pour ces disquettes |
+| `pip install tinytuya` | Pilotage des lampes Tuya | Disquettes lampe |
+| `pip install pillow pillow-heif` | Import photos (JPEG/HEIC) | Disquette Photos |
+| `pip install aiohttp` | Client API Daikin Onecta (`requirements-daikin.txt`) | Panneau Climat |
+| VLC | Flux RTSP de la caméra IP | Disquette Cam IP |
+| Module PowerShell `DisplayConfig` (`Install-Module DisplayConfig -Scope CurrentUser`) | Bascule des écrans | Disquette Écrans |
+| `pip install qrcode` (`requirements-nfc.txt`) | QR codes de la page des tags NFC | Serveur NFC (optionnel) |
+
+### Mise en place
+
+1. Copiez le dossier `Floppy/` du dépôt vers **`C:\Floppy`**.
+2. Démarrez le lanceur : double-clic sur `lanceur-disquettes.vbs`. L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
+3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur-disquettes.vbs`.
+4. Copiez le `launch.cfg` de votre choix sur une clé USB, insérez-la : c'est tout.
+
+> Avec l'installation par assistant, `photos.vbs` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
+
+Chaque module a sa fiche d'installation détaillée : [`photos-SETUP.txt`](Floppy/photos-SETUP.txt) (Syncthing sans fil), [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md) (Daikin Onecta).
+
+---
+
+## Le format `launch.cfg`
+
+Un simple fichier texte à la racine de la disquette, en `clé=valeur`. Les lignes vides et les `#` (en début **ou fin** de ligne) sont ignorés.
+
+### `type=exe` (par défaut)
+
+```ini
+path=D:\Jeux\MonJeu.exe       # programme à lancer (chemin absolu ou relatif à la disquette)
+args=--fullscreen             # arguments transmis (optionnel)
+installer=setup.exe           # si path est absent : propose d'installer (optionnel)
+fallback=https://exemple.com  # si path est absent : ouvre ce lien/fichier (optionnel)
+```
+
+Un chemin relatif est résolu depuis la racine de la disquette : la clé reste utilisable quel que soit sa lettre de lecteur.
+
+### `type=steam`
+
+```ini
+type=steam
+appid=39150                   # AppID Steam (ex. Final Fantasy VIII ; fin de l'URL de la page du jeu)
+page=store                    # optionnel : ouvre la page boutique si non installé
+```
+
+Jeu installé → `steam://run/` ; non installé → page bibliothèque ou boutique.
+
+### `type=xbox` (Microsoft Store / Game Pass)
+
+```ini
+type=xbox
+name=Forza Horizon 5          # recherche dans le menu Démarrer et le Store
+# ou, plus précis :
+aumid=Microsoft.FlightSimulator_8wekyb3d8bbwe!App
+productid=9PNXSM71S5Q6        # 12 caractères, pour les liens msxbox/store
+```
+
+### `type=url`
+
+```ini
+type=url
+url=zaap://app/games/game/dofus/dofus3?launch
+launcher=C:\Program Files (x86)\Ankama\Ankama Launcher.exe   # optionnel
+launcher_process=Ankama Launcher                              # process à attendre
+wait=20                                                       # secondes avant d'ouvrir l'URL
+```
+
+Si le lanceur externe n'est pas déjà lancé, il est démarré puis attendu (60 s max) avant d'ouvrir l'URL.
+
+### `type=ipcamera`
+
+```ini
+type=ipcamera
+stream_url=rtsp://192.168.1.XXX:554/11     # flux RTSP lu par VLC (identifiants voir plus bas)
+window_title=IP Camera - Webcam          # optionnel
+width=800                                # optionnel (min 320)
+height=600                               # optionnel (min 192)
+```
+
+Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-les une fois avec
+`enregistrer-identifiants-camera.ps1` (chiffrés via DPAPI pour votre compte Windows, dans
+`%APPDATA%\FloppyLauncher\camera-credentials.xml`).
+
+---
+
+## Les disquettes fournies
+
+| Dossier | Type | Effet |
+|---|---|---|
+| `disquettes/CAM IP/` | `ipcamera` | Ouvre le flux RTSP de la caméra dans VLC |
+| `disquettes/dofus/` | `url` | Lance Dofus 3 via l'Ankama Launcher |
+| `disquettes/ecrans/` | `exe` | Bascule 3 écrans ↔ WQHD seul (`ecrans.ps1 -Action toggle`) |
+| `disquettes/GameRoulette/` | `steam` | Lance un jeu aléatoire via Playnite (`GameRoulette.ps1`) |
+| `disquettes/lumiere/` | `exe` | Inverse l'état des lampes Tuya (`lampe.py toggle`) |
+| `disquettes/photos/` | `exe` | Importe les photos du téléphone (`photos.vbs` → `photos.py`) |
+| `disquettes/playlist-musicale/` | `exe` | Jukebox WMP avec fondu (`musique.vbs` → `musique.ps1`) |
+| `disquettes/FinalFantasyVII*`, `NobodySavesTheWorld/`… | `steam`/`exe` | Lanceurs de jeux |
+| `disquettes/PokémonJaune/` | `exe` | Ouvre la ROM dans l'émulateur associé |
+
+### Ce que font les modules derrière
+
+- **`cours.py` — Mode cours.** Ouvre les sites ENT/Moodle/Zimbra (retrouvés **automatiquement dans les favoris** Brave/Chrome/Edge par nom de favori), le dossier de cours, Zotero et Joplin, puis affiche un **minuteur Pomodoro** (25/5, longue pause, cycles réglables) qui colore la lampe selon la phase. Configuration : `cours.json`.
+- **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Floppy/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`).
+- **`lampe.py` / `lampe_gui.py` — Éclairage Tuya.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu). Identifiants dans `~\tuya\devices.json` (hors dépôt).
+- **`scripts/dashboard/` — Panneau Climat Daikin Onecta.** Client OAuth maison (`lib/integration.py`) : jetons chiffrés **DPAPI**, renouvellement automatique, gestion du quota (200 appels/jour). Commandes cloud et **programmation hebdomadaire** avec validation stricte des plannings (`lib/automation.py`). Voir [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md).
+- **`ecrans.ps1` — Écrans.** Bascule les profils d'affichage (3 écrans ↔ WQHD seul) via le module `DisplayConfig`, profils dans `ecrans/*.xml`.
+- **`musique.ps1` — Jukebox.** Toute la bibliothèque Windows Media Player en aléatoire, montée progressive du volume, **fondu et arrêt au retrait de la disquette**.
+- **`PsychoData.ps1` — Terminal Wikipedia.** Menu console de recherche/favoris/historique sur l'API Wikipedia francophone (données dans `favoris.json` / `historique.json`).
+
+---
+
+## Lancer depuis le téléphone : NFC et QR codes
+
+Le téléphone devient un **lecteur de disquettes** : un tag NFC collé au bureau ou un QR code imprimé lance une action sur le PC via le Wi-Fi local — sans installer la moindre application sur le téléphone.
+
+```
+Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
+                   →  nfc-serveur.py vérifie le token et lance l'action
+```
+
+- **`nfc-serveur.py`** : petit serveur HTTP Python (stdlib uniquement). Menu de l'icône → **« Serveur NFC »**. Au premier lancement, `nfc.json` est créé avec un **token secret** généré automatiquement et la **page des tags** s'ouvre dans le navigateur ; le menu **« Page des tags NFC »** la rouvre à tout moment (token géré pour vous, serveur démarré si besoin).
+- **Actions** : déclarées dans `nfc.json` (`"actions": {"lumiere": {"run": [...]}}`) — les mêmes commandes que les disquettes.
+- **Page des tags** : ouvrez `http://127.0.0.1:48721/?t=<token>` sur le PC — elle liste l'URL de chaque action et affiche les **QR codes** prêts à imprimer (`python -m pip install -r requirements-nfc.txt` pour les activer).
+- **Côté téléphone** : URL écrite dans un tag NFC avec l'app gratuite *NFC Tools* (NTAG213/215), ou QR scanné avec l'appareil photo. Un tap/scan → le navigateur ouvre le lien → l'action part, avec une page de confirmation ✅.
+- **Types de lancements** : comme les disquettes — **jeu Steam** (`steam://run/`), **jeu Xbox/Store** (`shell:AppsFolder`), **programme** quelconque, **URL/protocole** (`zaap://`, `https://`…). Scanner le QR ou coller le NFC lance le jeu sur le PC, sans aucun câble.
+- **Générateur de lancements** (menu → « Générateur de lancements ») : une seule définition (nom + type + champs) produit ce que vous cochez — **Launcher disquette** (`disquettes/<nom>/launch.cfg`), **Launcher NFC** (URL à écrire) et/ou **Launcher QR code** (PNG imprimable) — les trois à la fois si vous voulez ; vos choix sont mémorisés d'une session à l'autre. **Boutons « Parcourir »** : fichier pour les programmes, liste des **jeux Steam installés** et des **applis Xbox/Store du PC** pour les autres. L'action est ajoutée à `nfc.json` et fonctionne immédiatement (le serveur relit sa config à chaque requête).
+- **Garde-fous** : token obligatoire, seules les actions déclarées sont lançaibles, anti double-tap (2 s), journal `%TEMP%\nfc.log`, écoute **réseau local uniquement**.
+- Prérequis : IP fixe du PC (réservation DHCP dans la box) et PC allumé. Détails dans [`NFC-SETUP.txt`](Floppy/NFC-SETUP.txt).
+
+---
+
+## Configuration et journaux
+
+Toutes les applications suivent la même convention : un fichier de configuration **à côté du script**, un journal dans **`%TEMP%`**, aucun réglage dans le code.
+
+| Application | Configuration | Journal |
+|---|---|---|
+| Lanceur | `launch.cfg` (par disquette) | `%TEMP%\floppy-launcher.log` |
+| Mode cours | `cours.json` (créé au 1er lancement) | `%TEMP%\cours.log` |
+| Photos | `photos.json` | `%TEMP%\photos.log` |
+| Lampe | `~\tuya\devices.json` + `lampe_proto.json` | `%TEMP%\lampe.log` |
+| Écrans | `ecrans\*.xml` | `%TEMP%\ecrans.log` |
+| Musique | arguments du `launch.cfg` | `%TEMP%\musique.log` |
+| Serveur NFC | `nfc.json` | `%TEMP%\nfc.log` |
+| Générateur de lancements | écrit dans `nfc.json` + `disquettes/` | `%TEMP%\nfc-generateur.log` |
+
+Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCALAPPDATA%`) : le projet fonctionne quel que soit le nom du compte Windows. Le menu **« Ouvrir le journal »** de l'icône affiche le journal du lanceur ; les autres sont dans `%TEMP%`.
+
+---
+
+## Sécurité et vie privée
+
+- **Aucun secret dans ce dépôt** (vérifié par scan). Ce qui est stocké ailleurs, chiffré :
+  - identifiants caméra RTSP → `%APPDATA%\FloppyLauncher\camera-credentials.xml` (**DPAPI**, via `enregistrer-identifiants-camera.ps1`) ;
+  - jetons OAuth Daikin → `%LOCALAPPDATA%\FloppyNexus\Daikin\tokens.dpapi` (**DPAPI**) ;
+  - identifiants Daikin Onecta → `Documents\Secret DAIKIN.txt` (hors dépôt, à ne jamais committer) ;
+  - clés des lampes Tuya → `~\tuya\devices.json` (hors dépôt).
+- **Syncthing 100 % local** : la procédure recommandée désactive la découverte globale et les relais ; les dossiers du PC sont en *Receive Only* pour empêcher toute suppression par le téléphone.
+- Par conception, une disquette **exécute ce que son `launch.cfg` décrit** dès l'insertion — n'insérez que des clés que vous maîtrisez.
+- Aucune donnée ne sort du réseau local, hormis les API choisies explicitement (Wikipedia, Daikin Onecta).
+
+---
+
+## Dépannage
+
+| Symptôme | Cause probable / solution |
+|---|---|
+| « pas de launch.cfg a la racine » dans le journal | Le fichier s'appelle `launch.cfg.txt` (extensions masquées) ou n'est pas à la racine |
+| `appid manquant ou invalide` (Steam) | Le `appid=` doit contenir uniquement des chiffres ; les commentaires doivent être sur leur propre ligne |
+| Le chemin avec accents n'est pas trouvé (ex. `Pokémon`) | Enregistrez le `.cfg` en **UTF-8 avec BOM** (Notepad : encodage « UTF-8 avec BOM ») |
+| La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez l'IP dans `LAMPS` de `lampe.py` |
+| « Pillow n'est pas installe » | `python -m pip install pillow pillow-heif` |
+| « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `photos-SETUP.txt`) |
+| Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
+| L'icône a disparu de la zone de notification | Relancez `lanceur-disquettes.vbs`, ou **Redémarrer** depuis le menu d'une autre instance |
+| HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
+| Le tap NFC / QR ne fait rien | Serveur NFC non lancé (menu → « Serveur NFC »), PC éteint, ou IP du PC changée — réécrivez le tag / réimprimez le QR |
+| « Token invalide ou manquant » en tapant l'adresse à la main | Vous avez copié un exemple de la doc — utilisez le menu **« Page des tags NFC »**, qui construit la bonne URL tout seul |
+| « nfc.json introuvable » dans le générateur | Réglé : le générateur crée `nfc.json` lui-même (token neuf) si le serveur n'a jamais tourné |
+| « Token invalide » sur le téléphone | L'URL du tag ne correspond plus au token de `nfc.json` (fichier recréé) : régénérez les tags depuis la page des tags |
+
+Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
+
+---
+
+## Structure du dépôt
+
+```
+Installer FloppyNexus.vbs / installateur.ps1        # Assistant d'installation graphique (Python embarque, composants)
+Desinstaller FloppyNexus.vbs / desinstalleur.ps1    # Desinstallation propre
+Floppy/
+├── floppy-launcher.ps1        # Le lanceur résident (icône systray, scan USB, modes)
+├── lanceur-disquettes.vbs     # Démarrage sans fenêtre (raccourci Start-up)
+├── launch.cfg                 # Config caméra locale (menu Caméra IP sans disquette)
+│
+├── cours.py / cours.json      # Mode cours + Pomodoro
+├── photos.py / photos.json / photos.vbs / photos-SETUP.txt
+├── lampe.py / lampe_gui.py    # Éclairage Tuya : CLI + interface
+├── lib/                       # Client OAuth Daikin + validation des plannings
+├── scripts/
+│   ├── program_manager.py     # Point d'entrée compatible du dashboard
+│   └── dashboard/             # Panneau Climat Daikin Onecta (tkinter)
+│
+├── ecrans.ps1 / ecrans.vbs / ecrans/*.xml     # Bascule 3 écrans ↔ WQHD
+├── musique.ps1 / musique.vbs                  # Jukebox WMP
+├── PsychoData.ps1                             # Terminal Wikipedia
+├── GameRoulette.ps1                           # Jeu aléatoire Playnite
+├── ipcamera_funcs*.ps1                        # Fenêtre de contrôle caméra
+├── nfc-serveur.py / requirements-nfc.txt      # Tags NFC & QR codes → actions
+├── nfc-generateur.py                          # Générateur disquette + NFC + QR
+├── NFC-SETUP.txt                              # Installation des tags et QR
+├── enregistrer-identifiants-camera.ps1        # Identifiants RTSP chiffrés
+├── disquettes/<nom>/launch.cfg                # Un dossier = une disquette
+├── INSTALLATION.md                            # Installation du module Climat
+├── devlog.txt / Devlog_v2.md                  # Journal de développement
+└── requirements-daikin.txt                    # aiohttp
+```
+
+> **Note sur `ipcamera_funcs.ps1` et `ipcamera_funcs.ipcamera_funcs.ps1`** : ce ne sont pas des
+> doublons — le premier est l'implémentation complète, le second une maquette que le lanceur
+> charge actuellement. Point connu à réconcilier (voir les PR).
+
+---
+
+## Développement
+
+- **Conventions** : pas de dépendance obligatoire hors Python/PowerShell standards ; chaque module gère sa propre config (JSON) et son journal (`%TEMP%`) ; les chemins utilisateur passent par les variables d'environnement.
+- **Historique** : `devlog.txt` et `Devlog_v2.md` retracent les évolutions, dont le portage Tauri/Rust exploré puis l'approche PowerShell retenue ; `scripts/dashboard/journal-validations.md` consigne les validations manuelles (caméra, éclairage, climat).
+- Les fonctions pures de `cours.py` (`construire_phases`, `chercher_favori`) et de `photos.py` (`parse_date_text`, `date_from_filename`) sont testables telles quelles — les premiers tests unitaires sont les bienvenus.

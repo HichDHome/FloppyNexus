@@ -1,0 +1,60 @@
+# =====================================================================
+#  preparer-build.ps1 - Prepare installateur\build pour makensis
+#
+#  Telecharge dans installateur\build :
+#    - python\            Python 3.12 embarque officiel (python.org),
+#                         avec python312._pth deja patche (site-packages actif)
+#    - get-pip.py         bootstrap pip (bootstrap.pypa.io)
+#    - wheels\*.whl       toutes les bibliotheques, cibles Windows 64 bits /
+#                         Python 3.12, pour une installation hors-ligne
+#    - Rainmeter.exe      installeur officiel rainmeter.net
+#
+#  Executable depuis la racine du depot : powershell -File installateur\preparer-build.ps1
+#  (utilise par le workflow GitHub Actions ; necessite internet)
+# =====================================================================
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$Racine = Split-Path $PSScriptRoot -Parent
+$Build = Join-Path $PSScriptRoot 'build'
+$PythonVersion = '3.12.8'
+$RainmeterUrl = 'https://www.rainmeter.net/release/Rainmeter-4.5.18.exe'
+
+New-Item -ItemType Directory -Force -Path $Build, (Join-Path $Build 'wheels') | Out-Null
+
+# 1. Python embarque ---------------------------------------------------
+$zip = Join-Path $Build "python-$PythonVersion-embed-amd64.zip"
+Write-Host "Telechargement du Python embarque $PythonVersion..."
+Invoke-WebRequest -Uri "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-embed-amd64.zip" -OutFile $zip -UseBasicParsing
+$pythonDir = Join-Path $Build 'python'
+if (Test-Path $pythonDir) { Remove-Item $pythonDir -Recurse -Force }
+Expand-Archive -LiteralPath $zip -DestinationPath $pythonDir -Force
+Remove-Item $zip -Force
+
+# Active site-packages dans la distribution embarquee (sinon pip est inutilisable)
+$pth = Get-ChildItem -LiteralPath $pythonDir -Filter 'python*._pth' | Select-Object -First 1
+if (-not $pth) { throw "Fichier ._pth introuvable dans $pythonDir" }
+$contenu = Get-Content -LiteralPath $pth.FullName -Raw
+$contenu = $contenu -replace '(?m)^#import\s+site\s*$', ("Lib\site-packages{0}import site" -f [Environment]::NewLine)
+Set-Content -LiteralPath $pth.FullName -Value $contenu -Encoding ASCII
+Write-Host "Python embarque pret : $pythonDir"
+
+# 2. get-pip.py --------------------------------------------------------
+Write-Host 'Telechargement de get-pip.py...'
+Invoke-WebRequest -Uri 'https://bootstrap.pypa.io/get-pip.py' -OutFile (Join-Path $Build 'get-pip.py') -UseBasicParsing
+
+# 3. Bibliotheques, ciblees Windows 64 bits / Python 3.12 --------------
+Write-Host 'Telechargement des bibliotheques (wheels win_amd64 / cp312)...'
+$wheels = Join-Path $Build 'wheels'
+python -m pip download `
+    --only-binary=:all: --platform win_amd64 --python-version 3.12 `
+    -d $wheels tinytuya pillow pillow-heif aiohttp qrcode
+if ($LASTEXITCODE -ne 0) { throw 'pip download a echoue' }
+Write-Host "Wheels prets : $((Get-ChildItem $wheels -Filter *.whl).Count) fichiers"
+
+# 4. Rainmeter ---------------------------------------------------------
+Write-Host 'Telechargement de Rainmeter...'
+Invoke-WebRequest -Uri $RainmeterUrl -OutFile (Join-Path $Build 'Rainmeter.exe') -UseBasicParsing
+
+Write-Host "Build pret : $Build"

@@ -1,0 +1,107 @@
+NFC & QR CODES - transformer le telephone en lecteur de disquettes
+
+PRINCIPE
+--------
+Chaque tag NFC (ou QR code imprime) contient une URL du PC :
+    http://<IP-DU-PC>:48721/launch/<action>?t=<token>
+Un tap ou un scan ouvre le lien, et le PC lance l'action (les memes
+programmes que les disquettes). Aucune application a installer :
+le navigateur (NFC) ou l'appareil photo (QR) suffisent.
+
+1. DEMARRER LE SERVEUR SUR LE PC
+--------------------------------
+- Menu de l'icone Floppy -> "Serveur NFC" (il se lance en arriere-plan).
+  Au premier lancement, nfc.json est cree a cote de nfc-serveur.py avec
+  un token secret genere automatiquement, la page des tags s'ouvre
+  dans ton navigateur, et une fenetre confirme l'adresse.
+- Astuce : le menu "Page des tags NFC" ouvre la page directement,
+  en gerant le token tout seul (et demarre le serveur si besoin).
+- La page des tags liste l'URL de chaque action et affiche les
+  QR codes prets a imprimer.
+
+2. ADRESSE FIXE DU PC (IMPORTANT)
+---------------------------------
+L'URL des tags contient l'IP du PC : donnez-lui une adresse fixe.
+- Le plus simple : reservation DHCP dans la box/routeur (menu "bail
+  statique" : l'adresse MAC du PC -> toujours la meme IP).
+- Notez l'IP (ex. 192.168.1.XXX) : elle remplace <IP-DU-PC> partout.
+
+3. TAGS NFC (PUCE ECRITE AVEC LE TELEPHONE)
+-------------------------------------------
+- Tags compatibles : NTAG213 / NTAG215 (autocollants ou cartes, ~1 EUR).
+- Menu de l'icone -> "NFC et QR code" -> "Ecrire une puce NFC" :
+  la page affiche un QR a scanner avec le telephone pour s'ouvrir
+  dessus, puis un bouton "Ecrire sur la puce" (ecriture directe Web
+  NFC : Chrome sur Android) et un bouton "Copier l'URL" par action.
+- L'ecriture directe demande une connexion securisee ; ce serveur est
+  en HTTP local, Chrome la desactive donc le plus souvent. Le chemin
+  normal reste l'application gratuite "NFC Tools" (Android/iOS) :
+    Ecrire > Ajouter un enregistrement > URL
+    -> collez l'URL copiee -> Ecrire > approchez le tag.
+- Verifiez ensuite avec "Lire" : le tap doit ouvrir l'URL.
+- Un tag par action (cours, photos, lumiere, ecrans, musique...).
+- Les URL contiennent l'IP locale du PC, calculee automatiquement par
+  la page (jamais 127.0.0.1) ; apres un changement d'IP, reecrivez
+  les puces.
+
+4. QR CODES
+-----------
+- Installez une fois : python -m pip install -r requirements-nfc.txt
+- La page des tags (etape 1) affiche alors un QR code par action.
+- Imprimez la page (Ctrl+P), decoupez, collez ou vous voulez : bureau,
+  chambre, frigo... Un scan avec l'appareil photo declenche l'action.
+- Gardez les QR codes chez vous : quiconque scanne le code peut lancer
+  les actions du PC.
+
+5. PERSONNALISER LES ACTIONS : LE GENERATEUR
+--------------------------------------------
+Menu de l'icone Floppy -> "Generateur de lancements" : une seule
+definition produit ce que tu coches :
+    [x] Launcher disquette : ecrit disquettes/<nom>/launch.cfg,
+        a copier sur une cle USB comme n'importe quelle disquette ;
+    [x] Launcher NFC       : ajoute l'action a nfc.json et affiche
+        l'URL a ecrire dans le tag avec NFC Tools ;
+    [x] Launcher QR code   : ajoute l'action a nfc.json et cree
+        disquettes/<nom>/qr-<nom>.png, a imprimer et coller.
+Coche les trois : meme lancement, trois medias. Tes cochages sont
+memorises d'une ouverture a l'autre.
+S'il n'y a pas encore de nfc.json, le generateur le cree tout seul
+(avec un token neuf) : pas besoin de lancer le serveur avant.
+Boutons "Parcourir" : fichier pour les programmes, liste des jeux
+Steam installes et des applis Xbox/Store du PC pour les autres.
+
+Types pris en charge (identiques au launcher de disquettes) :
+    - Jeu Steam (appid)              -> steam://run/<appid>
+    - Jeu Xbox / Store (nom, AUMID)  -> shell:AppsFolder\<aumid>
+    - Programme (chemin + arguments) -> lancement direct
+    - Lien / protocole (zaap://...)  -> ouverture par Windows
+Le serveur NFC reLit nfc.json a chaque requete : une action generee
+fonctionne immediatement, sans redemarrer le serveur.
+C'est ainsi qu'un simple scan QR ou un tap NFC lance un jeu Steam,
+un jeu Xbox ou n'importe quel programme, sans cable.
+
+A LA MAIN DANS nfc.json
+-----------------------
+    "actions": {
+        "netflix": { "run": ["C:\\Path\\netflix.exe"] },
+        "ffvii":   { "type": "steam", "appid": "3837340" },
+        "travail": { "run": ["pythonw", "C:\\Floppy\\lampe.py", "travail"] }
+    }
+Le nom devient l'URL : http://<IP>:48721/launch/ffvii?t=<token>
+Les defauts (cours, photos, lumiere, ecrans, musique) sont remplaces
+par votre liste si vous redefinissez "actions".
+
+SECURITE
+--------
+- Le serveur n'ecoute que sur le reseau local : n'ouvrez jamais ce
+  port vers Internet (pas de redirection de port sur la box).
+- Le token est obligatoire dans chaque URL ; il est dans nfc.json.
+- Seules les actions declarees dans nfc.json sont lancaables.
+- Double tap ignore (2 s minimum entre deux lancements de la meme
+  action).
+- Le journal est dans %TEMP%\nfc.log.
+
+LIMITES
+-------
+- Le PC doit etre allume (un Wake-on-LAN pourrait etre ajoute plus tard).
+- Apres un changement d'IP du PC, reecrivez les tags / reimprimez les QR.

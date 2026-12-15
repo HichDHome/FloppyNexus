@@ -1,1 +1,0 @@
-"""FloppyNexus Daikin dashboard package."""
