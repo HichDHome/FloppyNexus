@@ -373,13 +373,17 @@ def save_index(index_path: Path, index: dict) -> None:
 
 
 def run_import(config: dict, gui: bool = True) -> int:
-    sources = [Path(s) for s in config.get("sources", [])]
-    destination = Path(config.get("destination", ""))
+    raw_sources = config.get("sources", [])
+    raw_destination = config.get("destination", "")
+    if not isinstance(raw_sources, list):
+        raise RuntimeError("Le paramètre 'sources' doit être une liste de chemins.")
+    if not isinstance(raw_destination, str) or not raw_destination.strip():
+        raise RuntimeError("La destination est vide dans photos.json.")
+
+    sources = [Path(s).expanduser() for s in raw_sources if isinstance(s, str) and s.strip()]
+    destination = Path(raw_destination).expanduser()
     extensions = IMAGE_EXTS | VIDEO_EXTS
     open_album = bool(config.get("open_album", True))
-
-    if not destination:
-        raise RuntimeError("La destination est vide dans photos.json.")
 
     destination.mkdir(parents=True, exist_ok=True)
     index_path = destination / "photos-index.json"
@@ -435,9 +439,14 @@ def run_import(config: dict, gui: bool = True) -> int:
                     fingerprint = f"{stat.st_size}:{int(stat.st_mtime)}"
                     key = str(path.resolve())
                     cached = known_sources.get(key)
-                    if cached and cached.get("fingerprint") == fingerprint and cached.get("hash") in known_hashes:
-                        skipped += 1
-                        continue
+                    if cached and cached.get("fingerprint") == fingerprint:
+                        cached_hash = cached.get("hash")
+                        cached_rel = known_hashes.get(cached_hash) if cached_hash else None
+                        cached_target = destination / cached_rel if cached_rel else None
+                        # Le cache n'est valide que si la copie existe encore.
+                        if cached_target is not None and cached_target.is_file():
+                            skipped += 1
+                            continue
 
                     digest = sha256(path)
                     if digest in known_hashes:
