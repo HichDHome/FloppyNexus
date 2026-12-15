@@ -47,16 +47,19 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 
 ## Installation
 
-### Installation facile (assistant graphique, recommandée)
+### Installation facile (recommandée)
 
-1. Téléchargez le projet (bouton vert **Code** → **Download ZIP**) et décompressez-le.
-2. Double-cliquez sur **`Installer FloppyNexus.vbs`** : un assistant graphique s'ouvre. **Aucun terminal, aucun Python à installer** — l'assistant télécharge lui-même un Python officiel « embarqué » dans le dossier d'installation, invisible pour le système.
-3. Cochez ce que vous voulez utiliser : éclairage Tuya, photos, climat Daikin, serveur NFC/QR, démarrage automatique avec Windows, règle pare-feu pour le téléphone. Seules les bibliothèques des composants cochés sont installées.
-4. Cliquez sur **Installer**. Rainmeter (personnalisation du bureau) est proposé en option : l'assistant télécharge l'installeur officiel [rainmeter.net](https://www.rainmeter.net/) et le lance, à vous de confirmer.
+**Méthode 1 — l'installeur `.exe`** (compilé automatiquement par GitHub Actions) :
 
-Pour tout retirer proprement : double-clic sur **`Desinstaller FloppyNexus.vbs`** (raccourci de démarrage, règle pare-feu et dossier d'installation).
+1. Sur GitHub : onglet **Actions** → **Build installer** → dernier run → téléchargez l'artefact **FloppyNexus-Setup** (ou la page **Releases** si un tag `v*` existe).
+2. Double-cliquez sur **`FloppyNexus-Setup.exe`** : assistant classique Windows avec **cases à cocher** (éclairage Tuya, photos, climat Daikin, NFC/QR, démarrage automatique, pare-feu, **Rainmeter**), dossier d'installation au choix (défaut `C:\Floppy`), et **désinstalleur** intégré (menu Démarrer + Paramètres Windows).
+3. **Tout est embarqué dans l'exe** : Python 3.12 officiel « embarqué » (inversible, sans PATH, sans entrée « Programmes »), toutes les bibliothèques et Rainmeter → **aucune connexion internet requise pendant l'installation**, aucun terminal, aucun Python à installer.
 
-> L'assistant a besoin d'une connexion internet (Python, bibliothèques, Rainmeter). Si vous préférez installer à la main, suivez la méthode manuelle ci-dessous.
+**Méthode 2 — l'assistant `.vbs`** (sans compilation, depuis le ZIP du dépôt) : double-cliquez sur **`Installer FloppyNexus.vbs`** — même assistant graphique, mais il télécharge Python et les bibliothèques pendant l'installation (connexion internet requise).
+
+> La version `.exe` est produite par le workflow **Build installer** (NSIS, script [`installateur/FloppyNexus.nsi`](installateur/FloppyNexus.nsi)) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Floppy`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
+
+Pour tout retirer proprement : **`Desinstaller FloppyNexus.vbs`** (méthode 2) ou l'entrée **FloppyNexus** dans Paramètres → Applications (méthode 1).
 
 ### Installation manuelle
 

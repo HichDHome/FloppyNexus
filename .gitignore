@@ -1,0 +1,6 @@
+# Artifacts de build de l'installeur (installateur/preparer-build.ps1)
+installateur/build/
+installateur/FloppyNexus-Setup.exe
+FloppyNexus-Setup.exe
+__pycache__/
+*.pyc
