@@ -1,338 +1,178 @@
-$ErrorActionPreference = "SilentlyContinue"
+$ErrorActionPreference = "Stop"
 
 $BasePath = Split-Path -Parent $MyInvocation.MyCommand.Path
-
 $FavorisFile = Join-Path $BasePath "favoris.json"
 $HistoriqueFile = Join-Path $BasePath "historique.json"
 
-if (!(Test-Path $FavorisFile)) { "[]" | Set-Content $FavorisFile }
-if (!(Test-Path $HistoriqueFile)) { "[]" | Set-Content $HistoriqueFile }
+foreach ($file in @($FavorisFile, $HistoriqueFile)) {
+    if (-not (Test-Path -LiteralPath $file)) {
+        Set-Content -LiteralPath $file -Value "[]" -Encoding UTF8
+    }
+}
 
-function Afficher-Entete {
+function Read-JsonList {
+    param([Parameter(Mandatory)][string]$Path)
+    try {
+        $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+        if ([string]::IsNullOrWhiteSpace($raw)) { return @() }
+        $value = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
+        if ($null -eq $value) { return @() }
+        return @($value)
+    } catch {
+        Write-Warning "Fichier JSON illisible ($Path) : $($_.Exception.Message)"
+        return @()
+    }
+}
 
-    Clear-Host
-
-    Write-Host ""
-    Write-Host "========================================================" -ForegroundColor Cyan
-    Write-Host "                     PSYCHODATA" -ForegroundColor Cyan
-    Write-Host "========================================================" -ForegroundColor Cyan
-    Write-Host ""
-    Write-Host "TERMINAL DE RECHERCHE PSYCHOLOGIQUE (WIKIPEDIA)"
-    Write-Host ""
+function Write-JsonList {
+    param([Parameter(Mandatory)][string]$Path, [object[]]$Items)
+    ConvertTo-Json -InputObject @($Items) -Depth 6 |
+        Set-Content -LiteralPath $Path -Encoding UTF8
 }
 
 function Ajouter-Historique {
-
-    param($Titre,$ID)
-
-    try {
-
-        $Hist = Get-Content $HistoriqueFile -Raw | ConvertFrom-Json
-
-        $Objet = @{
-            Date = (Get-Date)
-            Titre = $Titre
-            ID = $ID
-        }
-
-        $NouvelleListe = @($Hist) + $Objet
-
-        $NouvelleListe |
-        Select-Object -Last 100 |
-        ConvertTo-Json -Depth 5 |
-        Set-Content $HistoriqueFile
-    }
-    catch {}
+    param([string]$Titre, [int]$ID)
+    $items = @(Read-JsonList -Path $HistoriqueFile)
+    $items += [pscustomobject]@{ Date = Get-Date; Titre = $Titre; ID = $ID }
+    Write-JsonList -Path $HistoriqueFile -Items @($items | Select-Object -Last 100)
 }
 
 function Ajouter-Favori {
-
-    param($Titre,$ID)
-
-    try {
-
-        $Fav = Get-Content $FavorisFile -Raw | ConvertFrom-Json
-
-        if ($Fav.ID -contains $ID) {
-            return
-        }
-
-        $Objet = @{
-            Titre = $Titre
-            ID = $ID
-        }
-
-        (@($Fav) + $Objet) |
-        ConvertTo-Json -Depth 5 |
-        Set-Content $FavorisFile
-
-        Write-Host ""
-        Write-Host "AJOUTE AUX FAVORIS." -ForegroundColor Green
-
-        Start-Sleep 1
+    param([string]$Titre, [int]$ID)
+    $items = @(Read-JsonList -Path $FavorisFile)
+    if (@($items | Where-Object { [int]$_.ID -eq $ID }).Count -gt 0) {
+        Write-Host "Déjà présent dans les favoris." -ForegroundColor Yellow
+        return
     }
-    catch {}
+    $items += [pscustomobject]@{ Titre = $Titre; ID = $ID }
+    Write-JsonList -Path $FavorisFile -Items $items
+    Write-Host "AJOUTÉ AUX FAVORIS." -ForegroundColor Green
 }
 
 function Rechercher-Wikipedia {
+    param([Parameter(Mandatory)][string]$Recherche)
 
-    param([string]$Recherche)
-
-    # URL de l'API Wikipedia (langue française par défaut, mais on peut changer)
-    $URL = "https://fr.wikipedia.org/w/api.php?action=query&list=search&prop=info&inprop=url&utf8=&format=json&srsearch=$Recherche"
-
+    $query = [uri]::EscapeDataString($Recherche.Trim())
+    $uri = "https://fr.wikipedia.org/w/api.php?action=query&list=search&format=json&utf8=1&srlimit=10&srsearch=$query"
     try {
-        # Augmenter le nombre de résultats et l'offset pour obtenir plus d'extraits
-        $Resultat = Invoke-RestMethod -Uri $URL -UseBasicParsing
-        # Nettoyage : on garde seulement les champs essentiels
-        return [PSCustomObject]@{
-            title   = ($Resultat.query.search | Where-Object { $_.title -like "*$Recherche*" })[0].title
-            snippet = $Resultat.query.search[0].snippet
-            pageid  = $Resultat.query.search[0].pageid
-        }
-    }
-    catch {
-        Write-Host "Erreur API Wikipedia : $_" -ForegroundColor Red
+        $response = Invoke-RestMethod -Uri $uri -Method Get -TimeoutSec 15 -ErrorAction Stop
+        $results = @($response.query.search)
+        return @($results | ForEach-Object {
+            [pscustomobject]@{
+                title = [System.Net.WebUtility]::HtmlDecode([string]$_.title)
+                snippet = [System.Net.WebUtility]::HtmlDecode(([string]$_.snippet -replace '<[^>]+>', ''))
+                pageid = [int]$_.pageid
+            }
+        })
+    } catch {
+        Write-Host "Erreur API Wikipedia : $($_.Exception.Message)" -ForegroundColor Red
         return @()
     }
 }
 
 function Obtenir-Entite-Wikipedia {
-
-    param($ID)
-
-    # Récupère les données de l'article via MediaWiki API
-    $URL = "https://fr.wikipedia.org/w/api.php?action=query&titles=$ID&prop=extracts&exintro&explaintext&format=json"
-
+    param([Parameter(Mandatory)][int]$ID)
+    $uri = "https://fr.wikipedia.org/w/api.php?action=query&pageids=$ID&prop=extracts&exintro=1&explaintext=1&format=json"
     try {
-        $Resultat = Invoke-RestMethod -Uri $URL -UseBasicParsing
-        return $Resultat.query.pages.Values[0]
-    }
-    catch {
-        Write-Host "Erreur API Wikipedia : $_" -ForegroundColor Red
+        $response = Invoke-RestMethod -Uri $uri -Method Get -TimeoutSec 15 -ErrorAction Stop
+        return $response.query.pages.PSObject.Properties.Value | Select-Object -First 1
+    } catch {
+        Write-Host "Erreur API Wikipedia : $($_.Exception.Message)" -ForegroundColor Red
         return $null
     }
 }
 
-function Afficher-Resultats {
-
-    param($Resultats)
-
+function Afficher-Entete {
     Clear-Host
-
     Write-Host ""
-    Write-Host "RESULTATS"
+    Write-Host "========================================================" -ForegroundColor Cyan
+    Write-Host "                     PSYCHODATA" -ForegroundColor Cyan
+    Write-Host "========================================================" -ForegroundColor Cyan
+    Write-Host "TERMINAL DE RECHERCHE PSYCHOLOGIQUE (WIKIPEDIA)"
     Write-Host ""
+}
 
-    $Index = 1
-
-    foreach ($r in $Resultats) {
-
-        # Nettoyage : suppression des entités HTML
-        $TitreNettoye = $r.title -replace '<span class="searchmatch">.*?</span>', ''
-        
-        Write-Host "$Index - $TitreNettoye" -ForegroundColor Yellow
-
-        if ($r.snippet) {
-            # Nettoyage du snippet aussi
-            $SnippetNettoye = $r.snippet -replace '<span class="searchmatch">.*?</span>', ''
-            Write-Host "    $SnippetNettoye"
-        }
-
+function Afficher-Resultats {
+    param([object[]]$Resultats)
+    Clear-Host
+    Write-Host "`nRESULTATS`n"
+    for ($i = 0; $i -lt $Resultats.Count; $i++) {
+        Write-Host "$($i + 1) - $($Resultats[$i].title)" -ForegroundColor Yellow
+        if ($Resultats[$i].snippet) { Write-Host "    $($Resultats[$i].snippet)" }
         Write-Host ""
-
-        $Index++
     }
-
     Write-Host "0 - RETOUR"
 }
 
 function Afficher-Fiche {
-
-    param($Resultat)
-
+    param([Parameter(Mandatory)]$Resultat)
+    $article = Obtenir-Entite-Wikipedia -ID ([int]$Resultat.pageid)
     Clear-Host
-
-    Write-Host ""
-    Write-Host "========================================================" -ForegroundColor Green
+    Write-Host "`n========================================================" -ForegroundColor Green
     Write-Host "                       RESULTAT" -ForegroundColor Green
-    Write-Host "========================================================" -ForegroundColor Green
-    Write-Host ""
-
-    # Nettoyage du titre
-    $TitreNettoye = $Resultat.title -replace '<span class="searchmatch">.*?</span>', ''
-
+    Write-Host "========================================================`n"
     Write-Host "TITRE :" -ForegroundColor Yellow
-    Write-Host $TitreNettoye
-
-    Write-Host ""
-
-    Write-Host "DESCRIPTION :" -ForegroundColor Yellow
-
-    if ($Resultat.extract) {
-        # Tronquer si trop long (max 300 caractères + ...)
-        $Desc = $Resultat.extract
-        if ($Desc.Length -gt 300) {
-            $Desc = $Desc.Substring(0, 297) + "..."
-        }
-        Write-Host $Desc
-    }
-    else {
-        Write-Host "AUCUNE DESCRIPTION."
-    }
-
-    Write-Host ""
-
-    Write-Host "IDENTIFIANT :" -ForegroundColor Yellow
+    Write-Host $Resultat.title
+    Write-Host "`nDESCRIPTION :" -ForegroundColor Yellow
+    $description = [string]$article.extract
+    if ($description.Length -gt 500) { $description = $description.Substring(0, 497) + "..." }
+    if ($description) { Write-Host $description } else { Write-Host "AUCUNE DESCRIPTION." }
+    Write-Host "`nIDENTIFIANT :" -ForegroundColor Yellow
     Write-Host $Resultat.pageid
-
-    Write-Host ""
-
-    Write-Host "URL :" -ForegroundColor Yellow
-    Write-Host "https://fr.wikipedia.org/wiki/$($TitreNettoye)"
-
-    Ajouter-Historique $TitreNettoye $Resultat.pageid
-
-    Write-Host ""
-    Write-Host "-----------------------------------------------------"
-    Write-Host "[F] FAVORI"
+    $url = "https://fr.wikipedia.org/?curid=$($Resultat.pageid)"
+    Write-Host "`nURL :" -ForegroundColor Yellow
+    Write-Host $url
+    Ajouter-Historique -Titre $Resultat.title -ID ([int]$Resultat.pageid)
+    Write-Host "`n[F] FAVORI"
     Write-Host "[ENTREE] RETOUR"
-    Write-Host ""
-
-    $Choix = Read-Host
-
-    if ($Choix -eq "F")
-    {
-        Ajouter-Favori $TitreNettoye $Resultat.pageid
-    }
+    if ((Read-Host) -eq "F") { Ajouter-Favori -Titre $Resultat.title -ID ([int]$Resultat.pageid) }
 }
 
 function Afficher-Favoris {
-
     Clear-Host
-
-    Write-Host ""
-    Write-Host "FAVORIS"
-    Write-Host ""
-
-    try {
-
-        $Fav = Get-Content $FavorisFile -Raw | ConvertFrom-Json
-
-        foreach ($F in $Fav)
-        {
-            Write-Host "- $($F.Titre)"
-        }
-    }
-    catch {}
-
-    Read-Host "`nENTREE POUR CONTINUER"
+    Write-Host "`nFAVORIS`n"
+    foreach ($item in (Read-JsonList -Path $FavorisFile)) { Write-Host "- $($item.Titre)" }
+    Read-Host "`nENTREE POUR CONTINUER" | Out-Null
 }
 
 function Afficher-Historique {
-
     Clear-Host
-
-    Write-Host ""
-    Write-Host "HISTORIQUE"
-    Write-Host ""
-
-    try {
-
-        $Hist = Get-Content $HistoriqueFile -Raw | ConvertFrom-Json
-
-        $Hist |
-        Sort-Object Date -Descending |
-        Select-Object -First 30 |
-        ForEach-Object {
-
-            Write-Host "- $($_.Titre)"
-        }
+    Write-Host "`nHISTORIQUE`n"
+    foreach ($item in (Read-JsonList -Path $HistoriqueFile | Sort-Object Date -Descending | Select-Object -First 30)) {
+        Write-Host "- $($item.Titre)"
     }
-    catch {}
-
-    Read-Host "`nENTREE POUR CONTINUER"
+    Read-Host "`nENTREE POUR CONTINUER" | Out-Null
 }
 
 do {
-
     Afficher-Entete
-
-    Write-Host "1 - RECHERCHE LIBRE"
-    Write-Host ""
-    Write-Host "2 - DECOUVERTE ALEATOIRE"
-    Write-Host ""
-    Write-Host "3 - FAVORIS"
-    Write-Host ""
-    Write-Host "4 - HISTORIQUE"
-    Write-Host ""
-    Write-Host "0 - QUITTER"
-    Write-Host ""
-
+    Write-Host "1 - RECHERCHE LIBRE`n"
+    Write-Host "2 - DECOUVERTE ALEATOIRE`n"
+    Write-Host "3 - FAVORIS`n"
+    Write-Host "4 - HISTORIQUE`n"
+    Write-Host "0 - QUITTER`n"
     $Choix = Read-Host "CHOIX"
 
-    switch ($Choix)
-    {
+    switch ($Choix) {
         "1" {
-
-            $Recherche = Read-Host "RECHERCHE"
-
-            $R = Rechercher-Wikipedia $Recherche
-
-            if ($R.Count -eq 0)
-            {
-                Read-Host "AUCUN RESULTAT"
-                continue
-            }
-
-            Afficher-Resultats $R
-
-            $Num = Read-Host "SELECTION"
-
-            if ($Num -eq "0") { continue }
-
-            $Index = [int]$Num - 1
-
-            if ($Index -lt $R.Count)
-            {
-                Afficher-Fiche $R[$Index]
-            }
+            $Recherche = (Read-Host "RECHERCHE").Trim()
+            if (-not $Recherche) { continue }
+            $R = @(Rechercher-Wikipedia -Recherche $Recherche)
+            if ($R.Count -eq 0) { Write-Host "AUCUN RESULTAT"; Start-Sleep -Seconds 1; continue }
+            Afficher-Resultats -Resultats $R
+            $rawIndex = Read-Host "SELECTION"
+            if ($rawIndex -notmatch '^\d+$') { continue }
+            $index = [int]$rawIndex
+            if ($index -eq 0) { continue }
+            if ($index -ge 1 -and $index -le $R.Count) { Afficher-Fiche -Resultat $R[$index - 1] }
         }
-
         "2" {
-
-            $Themes = @(
-                "psychologie",
-                "biais cognitif",
-                "neuroscience",
-                "memoire",
-                "emotion",
-                "intelligence",
-                "apprentissage",
-                "Bandura",
-                "Piaget",
-                "Milgram",
-                "conformisme"
-            )
-
-            $Mot = Get-Random $Themes
-
-            $R = Rechercher-Wikipedia $Mot
-
-            if ($R.Count -gt 0)
-            {
-                Afficher-Fiche (Get-Random $R)
-            }
+            $themes = @("psychologie","biais cognitif","neuroscience","mémoire","émotion","intelligence","apprentissage","Bandura","Piaget","Milgram","conformisme")
+            $R = @(Rechercher-Wikipedia -Recherche (Get-Random $themes))
+            if ($R.Count -gt 0) { Afficher-Fiche -Resultat (Get-Random $R) }
+            else { Write-Host "Aucun résultat."; Start-Sleep -Seconds 1 }
         }
-
-        "3" {
-            Afficher-Favoris
-        }
-
-        "4" {
-            Afficher-Historique
-        }
-
+        "3" { Afficher-Favoris }
+        "4" { Afficher-Historique }
     }
-
 } while ($Choix -ne "0")
