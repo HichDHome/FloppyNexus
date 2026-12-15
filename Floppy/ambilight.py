@@ -1,37 +1,45 @@
 #!/usr/bin/env python3
 # =====================================================================
-#  ambilight.py (PROTOTYPE) : les lampes suivent la couleur de l'ecran
+#  ambilight.py : les lampes suivent la couleur de l'ecran
 #
 #  Ambilight maison, sans Razer Chroma (ecosysteme ferme, incompatible
-#  Tuya) : capture de l'ecran -> couleur moyenne -> lampes en local
-#  (tinytuya, memes lampes que lampe.py).
+#  Tuya) : capture de l'ecran -> couleur moyenne par zone -> lampes en
+#  local (tinytuya, memes lampes que lampe.py).
 #
-#  Utilisation :
+#  - Chaque lampe a un placement : gauche, droite, ou tout l'ecran
+#    (fichier ambilight.json, reglable aussi depuis lampe_gui.py).
+#  - Image gris/blanc -> mode blanc neutre ; image coloree -> couleur.
+#  - Lissage anti-scintillement, luminosite reduite, plancher anti-extinction.
+#
+#  Ligne de commande :
 #      python ambilight.py                 # Ctrl+C pour arreter
 #      python ambilight.py --duree 15      # essai de 15 secondes
-#      python ambilight.py --fps 10 --lissage 0.4 --luminosite 0.5
+#      python ambilight.py --echange       # inverse gauche et droite
+#      python ambilight.py --diagnostic    # ce que chaque lampe accepte
 #      python ambilight.py --ecrans        # liste des ecrans
 #
+#  Le meme moteur est utilise par le panneau lumiere (lampe_gui.py).
 #  Prerequis : pip install mss   (tinytuya et la config de lampe.py)
-#  Ajuster les reglages ci-dessous si le rendu clignote ou decale.
 # =====================================================================
 
 import argparse
 import colorsys
+import json
 import sys
 import threading
 import time
+from pathlib import Path
 
 try:
     import mss
 except ImportError:
-    sys.exit("mss manquant : python -m pip install mss")
+    mss = None
 
-from lampe import (PAUSE_RGB, find_protocol, load_lamps, load_protocols,
+from lampe import (find_protocol, load_lamps, load_protocols,
                    new_device, write_log)
 
 # ---------------------------------------------------------------------
-#  REGLAGES (modifiables aussi en ligne de commande)
+#  REGLAGES PAR DEFAUT (modifies en ligne de commande ou dans la GUI)
 # ---------------------------------------------------------------------
 FPS          = 12     # mesures par seconde (inutile d'aller plus, Tuya suit pas)
 LISSE        = 0.30   # 0 = fige, 1 = aucune lissage (clignote) ; 0.3 = doux
@@ -40,6 +48,51 @@ LUM_MIN      = 6      # % mini envoye : en dessous, une ampoule s'eteint
 SEUIL_GRIS   = 0.10   # saturation sous laquelle on passe en blanc neutre
 TOLERANCE    = 3      # variation RGB minimale pour merite un envoi
 ECHANTILLONS = 48     # largeur de la grille de mesure de l'ecran
+
+# Placement par defaut des lampes connues (ambilight.json remplace ceci).
+ZONES_LAMPES = {
+    "Ceiling Lamp RGB":                    "gauche",
+    "Battletron Gaming Light Bar (2024)":  "droite",
+}
+
+DOSSIER = Path(__file__).resolve().parent
+FICHIER_CONFIG = DOSSIER / "ambilight.json"
+
+
+# ---------------------------------------------------------------------
+#  Configuration persistee (partagee avec lampe_gui.py)
+# ---------------------------------------------------------------------
+def charger_config():
+    """ambilight.json, avec valeurs par defaut pour tout ce qui manque."""
+    config = {
+        "placements": dict(ZONES_LAMPES),
+        "luminosite": LUMINOSITE,
+        "lissage": LISSE,
+        "fps": FPS,
+        "ecran": 1,
+    }
+    try:
+        with FICHIER_CONFIG.open("r", encoding="utf-8") as fh:
+            donnees = json.load(fh)
+        if isinstance(donnees, dict):
+            for cle in ("luminosite", "lissage", "fps", "ecran"):
+                if cle in donnees:
+                    config[cle] = donnees[cle]
+            if isinstance(donnees.get("placements"), dict):
+                config["placements"].update(donnees["placements"])
+    except FileNotFoundError:
+        pass
+    except Exception as exc:
+        write_log("ambilight.json illisible ({}) : valeurs par defaut".format(exc))
+    return config
+
+
+def enregistrer_config(config):
+    try:
+        with FICHIER_CONFIG.open("w", encoding="utf-8") as fh:
+            json.dump(config, fh, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        write_log("ambilight.json non ecrit : {}".format(exc))
 
 
 # ---------------------------------------------------------------------
@@ -71,13 +124,43 @@ def moyenne_bgra(bgra, largeur, hauteur, echantillons=ECHANTILLONS):
     return (total_r // nombre, total_g // nombre, total_b // nombre)
 
 
+def moyennes_zones(bgra, largeur, hauteur, zones=2, echantillons=ECHANTILLONS):
+    """Moyennes RGB de `zones` bandes verticales (gauche -> droite).
+
+    La moitie gauche de l'ecran donne la zone 0, la moitie droite la
+    derniere. Renvoie une liste de (r, g, b).
+    """
+    zones = max(1, min(8, zones))
+    if largeur <= 0 or hauteur <= 0 or not bgra:
+        return [(0, 0, 0)] * zones
+    colonnes = max(zones, min(echantillons, largeur))
+    lignes = max(1, int(round(colonnes * hauteur / max(1, largeur))))
+    pas_x = max(1, largeur // colonnes)
+    pas_y = max(1, hauteur // lignes)
+    cumuls = [[0, 0, 0, 0] for _ in range(zones)]    # r, g, b, nombre
+    for y in range(pas_y // 2, hauteur, pas_y):
+        ligne = y * largeur
+        for x in range(pas_x // 2, largeur, pas_x):
+            i = (ligne + x) * 4
+            zone = min(zones - 1, x * zones // largeur)
+            c = cumuls[zone]
+            c[0] += bgra[i + 2]
+            c[1] += bgra[i + 1]
+            c[2] += bgra[i]
+            c[3] += 1
+    resultats = []
+    for r, g, b, n in cumuls:
+        resultats.append((r // n, g // n, b // n) if n else (0, 0, 0))
+    return resultats
+
+
 def lisser(courant, precedent, facteur):
     """Melange la nouvelle mesure a l'ancienne (0 = fige, 1 = brut)."""
     facteur = max(0.0, min(1.0, facteur))
     return tuple(int(round(p + facteur * (c - p))) for c, p in zip(courant, precedent))
 
 
-def choisir_mode(rgb, etat):
+def choisir_mode(rgb, etat, luminosite=LUMINOSITE):
     """Decide ce qu'il faut envoyer aux lampes.
 
     etat : memoire du mode courant, (mode, rgb, blanc_lum), ou None.
@@ -88,12 +171,12 @@ def choisir_mode(rgb, etat):
     h, s, v = colorsys.rgb_to_hsv(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255)
 
     if s < SEUIL_GRIS:
-        lum = int(round(max(LUM_MIN, min(100, v * 100 * LUMINOSITE))))
+        lum = int(round(max(LUM_MIN, min(100, v * 100 * luminosite))))
         if mode == 'blanc' and etat[2] is not None and abs(lum - etat[2]) < 2:
             return (None, etat)
         return (('blanc', (lum, 50)), ('blanc', rgb, lum))
 
-    cible = tuple(int(round(c * LUMINOSITE)) for c in rgb)
+    cible = tuple(int(round(c * luminosite)) for c in rgb)
     plus_fort = max(cible)
     if plus_fort < 15:                       # jamais totalement eteinte
         cible = tuple(int(round(c * 15.0 / max(1, plus_fort))) for c in cible)
@@ -103,15 +186,8 @@ def choisir_mode(rgb, etat):
     return (('couleur', cible), ('couleur', cible, None))
 
 
-def attacher_lissage(rgb_lisse, precedent, facteur=LISSE):
-    """Applique le lissage entre la mesure brute et la precedente."""
-    if precedent is None:
-        return rgb_lisse
-    return lisser(rgb_lisse, precedent, facteur)
-
-
 # ---------------------------------------------------------------------
-#  Diffusion vers UNE lampe (un filtre par lampe, aucune ne bloque l'autre)
+#  Diffusion vers UNE lampe (un fil par lampe, aucune ne bloque l'autre)
 # ---------------------------------------------------------------------
 class LampeDiffusion(threading.Thread):
     def __init__(self, lampe, appareil):
@@ -170,9 +246,122 @@ class LampeDiffusion(threading.Thread):
 
 
 # ---------------------------------------------------------------------
-#  Connexion aux lampes (meme config que lampe.py)
+#  Moteur (utilise par la ligne de commande et par lampe_gui.py)
 # ---------------------------------------------------------------------
+class AmbilightMoteur:
+    """Capture l'ecran et diffuse les zones vers les lampes.
+
+    demarrer() / arreter() peuvent etre appeles depuis une interface
+    graphique ; les placements viennent de ambilight.json ou du parametre.
+    """
+
+    def __init__(self, placements=None, luminosite=None, lissage=None,
+                 fps=None, ecran=None, echange=False, journal=None):
+        config = charger_config()
+        self.placements = dict(config["placements"])
+        if placements:
+            self.placements.update(placements)
+        self.luminosite = max(0.05, min(1.0, float(luminosite if luminosite is not None else config["luminosite"])))
+        self.lissage = max(0.0, min(1.0, float(lissage if lissage is not None else config["lissage"])))
+        self.fps = max(0.5, float(fps if fps is not None else config["fps"]))
+        self.ecran = int(ecran if ecran is not None else config.get("ecran", 1))
+        if echange:
+            self.placements = {n: {"gauche": "droite", "droite": "gauche"}.get(z, z)
+                               for n, z in self.placements.items()}
+        self.journal = journal or (lambda m: write_log("ambilight : {}".format(m)))
+        self.actif = False
+        self.dernier_message = ""
+        self.diffuseurs = []
+        self.etats = {}
+        self._fil_capture = None
+
+    def _dire(self, message):
+        self.dernier_message = message
+        self.journal(message)
+
+    def demarrer(self):
+        if self.actif:
+            return
+        if mss is None:
+            raise RuntimeError("mss manquant : python -m pip install mss")
+        lampes = load_lamps()
+        if not lampes:
+            raise RuntimeError("Aucune lampe configuree (lancez : python lampe.py detect).")
+        protocoles = load_protocols()
+        for lampe in lampes:
+            p = protocoles.get(lampe["ip"])
+            if p:
+                d = new_device(lampe, p["version"], p["dev_type"])
+            else:
+                d, p = find_protocol(lampe)
+            dif = LampeDiffusion(lampe, d)
+            dif.start()
+            self.diffuseurs.append(dif)
+            self.etats[lampe["name"]] = {"precedente": None, "mode": None}
+        self.actif = True
+        self._fil_capture = threading.Thread(target=self._boucle_capture, daemon=True)
+        self._fil_capture.start()
+        self._dire("Ambilight demarre sur {} lampe(s).".format(len(self.diffuseurs)))
+
+    def placements_effectifs(self):
+        return {dif.lampe["name"]: self.placements.get(dif.lampe["name"], "tout")
+                for dif in self.diffuseurs}
+
+    def _boucle_capture(self):
+        periode = 1.0 / self.fps
+        try:
+            with mss.mss() as sct:
+                if self.ecran >= len(sct.monitors):
+                    raise RuntimeError("Ecran {} inexistant.".format(self.ecran))
+                mon = sct.monitors[self.ecran]
+                placements = self.placements_effectifs()
+                self._dire(" ; ".join("{} -> {}".format(n, z) for n, z in placements.items()))
+                while self.actif:
+                    image = sct.grab(mon)
+                    zones_rgb = moyennes_zones(image.bgra, image.width, image.height, zones=2)
+                    moyenne = moyenne_bgra(image.bgra, image.width, image.height)
+                    for dif in self.diffuseurs:
+                        nom = dif.lampe["name"]
+                        z = placements.get(nom, "tout")
+                        brut = moyenne if z == "tout" else zones_rgb[0 if z == "gauche" else 1]
+                        st = self.etats.setdefault(nom, {"precedente": None, "mode": None})
+                        lisse = lisse_mesure(brut, st["precedente"], self.lissage)
+                        st["precedente"] = lisse
+                        cible, st["mode"] = choisir_mode(lisse, st["mode"], self.luminosite)
+                        if cible is not None:
+                            dif.pousser(cible)
+                    time.sleep(periode)
+        except Exception as exc:
+            self._dire("Arret : {}".format(exc))
+            self.actif = False
+
+    def arreter(self, retablir_blanc=True):
+        if not self.actif and not self.diffuseurs:
+            return
+        self.actif = False
+        if retablir_blanc:
+            self._dire("Arret : retour a un blanc doux...")
+            for dif in self.diffuseurs:
+                dif.pousser(('blanc', (70, 50)))
+            time.sleep(1.0)
+        for dif in self.diffuseurs:
+            dif.arreter()
+        for dif in self.diffuseurs:
+            dif.join(timeout=3.0)
+        self.diffuseurs = []
+        self.etats = {}
+        self._dire("Ambilight arrete.")
+
+
+def lisse_mesure(brut, precedente, lissage):
+    """Premiere mesure ou lissage entre la mesure brute et la precedente."""
+    if precedente is None:
+        return brut
+    return lisser(brut, precedente, lissage)
+
+
 def connecter():
+    """Connexions aux lampes (gardee pour compatibilite avec les tests)."""
     lampes = load_lamps()
     if not lampes:
         raise RuntimeError("Aucune lampe configuree (lampe.py detect d'abord).")
@@ -188,22 +377,38 @@ def connecter():
     return paires
 
 
+def diagnostic():
+    """Ce que chaque lampe accepte reellement (pour debugger une barre LED)."""
+    for lampe, d in connecter():
+        print("=" * 60)
+        print("LAMPE : {}".format(lampe["name"]))
+        try:
+            print(json.dumps(d.status(), indent=2, ensure_ascii=False, default=str))
+        except Exception as exc:
+            print("status impossible : {}".format(exc))
+        print("set_colour test : ", end="")
+        try:
+            d.set_colour(255, 0, 0)
+            print("OK (rouge envoye)")
+        except Exception as exc:
+            print("ECHEC ({})".format(exc))
+
+
 # ---------------------------------------------------------------------
-#  Boucle principale
+#  Ligne de commande
 # ---------------------------------------------------------------------
 def main():
-    global LUMINOSITE, LISSE
-    parseur = argparse.ArgumentParser(description="Ambilight FloppyNexus (prototype)")
-    parseur.add_argument("--fps", type=float, default=FPS, help="mesures par seconde (defaut %(default)s)")
-    parseur.add_argument("--lissage", type=float, default=LISSE, help="0 fige, 1 brut (defaut %(default)s)")
-    parseur.add_argument("--luminosite", type=float, default=LUMINOSITE, help="0..1 (defaut %(default)s)")
-    parseur.add_argument("--ecran", type=int, default=1, help="numero d'ecran (1 = principal)")
+    parseur = argparse.ArgumentParser(description="Ambilight FloppyNexus")
+    parseur.add_argument("--fps", type=float, help="mesures par seconde (defaut : ambilight.json)")
+    parseur.add_argument("--lissage", type=float, help="0 fige, 1 brut (defaut : ambilight.json)")
+    parseur.add_argument("--luminosite", type=float, help="0..1 (defaut : ambilight.json)")
+    parseur.add_argument("--ecran", type=int, help="numero d'ecran (1 = principal)")
     parseur.add_argument("--duree", type=float, default=0, help="duree d'essai en secondes (0 = jusqu'a Ctrl+C)")
+    parseur.add_argument("--echange", action="store_true", help="inverse gauche et droite")
+    parseur.add_argument("--diagnostic", action="store_true",
+                         help="affiche ce que chaque lampe accepte, puis quitte")
     parseur.add_argument("--ecrans", action="store_true", help="liste les ecrans et quitte")
     args = parseur.parse_args()
-
-    LUMINOSITE = max(0.05, min(1.0, args.luminosite))
-    LISSE = max(0.0, min(1.0, args.lissage))
 
     if args.ecrans:
         with mss.mss() as sct:
@@ -212,47 +417,29 @@ def main():
                 print("{} : {}x{} a +{}+{}".format(nom, mon["width"], mon["height"], mon["left"], mon["top"]))
         return 0
 
-    paires = connecter()
-    diffuseurs = []
-    for lampe, d in paires:
-        dif = LampeDiffusion(lampe, d)
-        dif.start()
-        diffuseurs.append(dif)
-    print("Ambilight demarre sur {} lampe(s) - Ctrl+C pour arreter.".format(len(diffuseurs)))
+    if args.diagnostic:
+        diagnostic()
+        return 0
 
-    periode = 1.0 / max(0.5, args.fps)
-    precedente = None
-    etat = None
+    moteur = AmbilightMoteur(luminosite=args.luminosite, lissage=args.lissage,
+                             fps=args.fps, ecran=args.ecran, echange=args.echange,
+                             journal=print)
+    try:
+        moteur.demarrer()
+    except Exception as exc:
+        print("ERREUR : {}".format(exc))
+        return 1
+
     debut = time.monotonic()
     try:
-        with mss.mss() as sct:
-            if args.ecran >= len(sct.monitors):
-                raise RuntimeError("Ecran {} inexistant (--ecrans pour la liste).".format(args.ecran))
-            mon = sct.monitors[args.ecran]
-            while True:
-                image = sct.grab(mon)
-                mesure = moyenne_bgra(image.bgra, image.width, image.height)
-                lisse = attacher_lissage(mesure, precedente)
-                precedente = lisse
-                cible, etat = choisir_mode(lisse, etat)
-                if cible is not None:
-                    for dif in diffuseurs:
-                        dif.pousser(cible)
-                if args.duree and time.monotonic() - debut >= args.duree:
-                    break
-                time.sleep(periode)
+        while moteur.actif:
+            time.sleep(0.25)
+            if args.duree and time.monotonic() - debut >= args.duree:
+                break
     except KeyboardInterrupt:
         pass
     finally:
-        print("Arret : retour a un blanc doux...")
-        for dif in diffuseurs:
-            dif.pousser(('blanc', (70, 50)))
-        time.sleep(1.0)
-        for dif in diffuseurs:
-            dif.arreter()
-        for dif in diffuseurs:
-            dif.join(timeout=3.0)
-        print("Ambilight arrete.")
+        moteur.arreter()
     return 0
 
 
