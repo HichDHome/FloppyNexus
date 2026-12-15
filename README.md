@@ -174,6 +174,8 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 - **Actions** : déclarées dans `nfc.json` (`"actions": {"lumiere": {"run": [...]}}`) — les mêmes commandes que les disquettes.
 - **Page des tags** : ouvrez `http://127.0.0.1:48721/?t=<token>` sur le PC — elle liste l'URL de chaque action et affiche les **QR codes** prêts à imprimer (`python -m pip install -r requirements-nfc.txt` pour les activer).
 - **Côté téléphone** : URL écrite dans un tag NFC avec l'app gratuite *NFC Tools* (NTAG213/215), ou QR scanné avec l'appareil photo. Un tap/scan → le navigateur ouvre le lien → l'action part, avec une page de confirmation ✅.
+- **Types de lancements** : comme les disquettes — **jeu Steam** (`steam://run/`), **jeu Xbox/Store** (`shell:AppsFolder`), **programme** quelconque, **URL/protocole** (`zaap://`, `https://`…). Scanner le QR ou coller le NFC lance le jeu sur le PC, sans aucun câble.
+- **Générateur de lancements** (menu → « Générateur de lancements ») : une seule définition (nom + type + champs) produit ce que vous cochez — **disquette** (`disquettes/<nom>/launch.cfg`), **tag NFC** (URL à écrire) et/ou **QR code** (PNG imprimable) — les trois à la fois si vous voulez. L'action est ajoutée à `nfc.json` et fonctionne immédiatement (le serveur relit sa config à chaque requête).
 - **Garde-fous** : token obligatoire, seules les actions déclarées sont lançaibles, anti double-tap (2 s), journal `%TEMP%\nfc.log`, écoute **réseau local uniquement**.
 - Prérequis : IP fixe du PC (réservation DHCP dans la box) et PC allumé. Détails dans [`NFC-SETUP.txt`](Floppy/NFC-SETUP.txt).
 
@@ -192,6 +194,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Écrans | `ecrans\*.xml` | `%TEMP%\ecrans.log` |
 | Musique | arguments du `launch.cfg` | `%TEMP%\musique.log` |
 | Serveur NFC | `nfc.json` | `%TEMP%\nfc.log` |
+| Générateur de lancements | écrit dans `nfc.json` + `disquettes/` | `%TEMP%\nfc-generateur.log` |
 
 Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCALAPPDATA%`) : le projet fonctionne quel que soit le nom du compte Windows. Le menu **« Ouvrir le journal »** de l'icône affiche le journal du lanceur ; les autres sont dans `%TEMP%`.
 
@@ -252,6 +255,7 @@ Floppy/
 ├── GameRoulette.ps1                           # Jeu aléatoire Playnite
 ├── ipcamera_funcs*.ps1                        # Fenêtre de contrôle caméra
 ├── nfc-serveur.py / requirements-nfc.txt      # Tags NFC & QR codes → actions
+├── nfc-generateur.py                          # Générateur disquette + NFC + QR
 ├── NFC-SETUP.txt                              # Installation des tags et QR
 ├── enregistrer-identifiants-camera.ps1        # Identifiants RTSP chiffrés
 ├── disquettes/<nom>/launch.cfg                # Un dossier = une disquette
