@@ -170,7 +170,7 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
                    →  nfc-serveur.py vérifie le token et lance l'action
 ```
 
-- **`nfc-serveur.py`** : petit serveur HTTP Python (stdlib uniquement). Menu de l'icône → **« Serveur NFC »**. Au premier lancement, `nfc.json` est créé avec un **token secret** généré automatiquement.
+- **`nfc-serveur.py`** : petit serveur HTTP Python (stdlib uniquement). Menu de l'icône → **« Serveur NFC »**. Au premier lancement, `nfc.json` est créé avec un **token secret** généré automatiquement et la **page des tags** s'ouvre dans le navigateur ; le menu **« Page des tags NFC »** la rouvre à tout moment (token géré pour vous, serveur démarré si besoin).
 - **Actions** : déclarées dans `nfc.json` (`"actions": {"lumiere": {"run": [...]}}`) — les mêmes commandes que les disquettes.
 - **Page des tags** : ouvrez `http://127.0.0.1:48721/?t=<token>` sur le PC — elle liste l'URL de chaque action et affiche les **QR codes** prêts à imprimer (`python -m pip install -r requirements-nfc.txt` pour les activer).
 - **Côté téléphone** : URL écrite dans un tag NFC avec l'app gratuite *NFC Tools* (NTAG213/215), ou QR scanné avec l'appareil photo. Un tap/scan → le navigateur ouvre le lien → l'action part, avec une page de confirmation ✅.
@@ -227,6 +227,8 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | L'icône a disparu de la zone de notification | Relancez `lanceur-disquettes.vbs`, ou **Redémarrer** depuis le menu d'une autre instance |
 | HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
 | Le tap NFC / QR ne fait rien | Serveur NFC non lancé (menu → « Serveur NFC »), PC éteint, ou IP du PC changée — réécrivez le tag / réimprimez le QR |
+| « Token invalide ou manquant » en tapant l'adresse à la main | Vous avez copié un exemple de la doc — utilisez le menu **« Page des tags NFC »**, qui construit la bonne URL tout seul |
+| « nfc.json introuvable » dans le générateur | Réglé : le générateur crée `nfc.json` lui-même (token neuf) si le serveur n'a jamais tourné |
 | « Token invalide » sur le téléphone | L'URL du tag ne correspond plus au token de `nfc.json` (fichier recréé) : régénérez les tags depuis la page des tags |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.

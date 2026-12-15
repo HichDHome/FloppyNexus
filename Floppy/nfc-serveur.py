@@ -33,6 +33,7 @@ import secrets
 import subprocess
 import sys
 import time
+import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -344,13 +345,17 @@ def main() -> int:
         log(f"Serveur NFC a l'ecoute sur le port {port}")
         if cree:
             log(f"Page des tags NFC : {url_reglages}")
+            try:
+                webbrowser.open(url_reglages)
+            except Exception:
+                pass
             if os.name == "nt" and ctypes:
                 try:
                     ctypes.windll.user32.MessageBoxW(
                         0,
                         "Serveur NFC demarre.\n\n"
-                        "Ouvrez cette adresse pour voir les URL a ecrire\n"
-                        "dans vos tags NFC (elles sont aussi dans le journal) :\n\n"
+                        "La page des tags (URL + QR codes) vient de s'ouvrir "
+                        "dans ton navigateur. Elle est aussi dans le journal :\n\n"
                         f"{url_reglages}",
                         "FloppyNexus NFC", 0x40)
                 except Exception:

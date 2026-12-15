@@ -129,6 +129,41 @@ function Start-CameraVlc {
     [System.Diagnostics.Process]::Start($startInfo) | Out-Null
 }
 
+function Read-NfcConfig {
+    # Lit nfc.json du dossier ; renvoie une hashtable ou $null.
+    $nfcPath = Join-Path $script:Dossier 'nfc.json'
+    if (-not (Test-Path -LiteralPath $nfcPath)) { return $null }
+    try { $cfg = Get-Content -LiteralPath $nfcPath -Raw | ConvertFrom-Json } catch { return $null }
+    $port = 48721
+    if ($cfg.port) { $port = [int]$cfg.port }
+    return @{ Port = $port; Token = [string]$cfg.token }
+}
+
+function Test-PortLocal($port) {
+    # Vrai si un serveur repond deja sur ce port local.
+    $client = New-Object System.Net.Sockets.TcpClient
+    $ok = $false
+    try {
+        $async = $client.BeginConnect('127.0.0.1', $port, $null, $null)
+        $ok = $async.AsyncWaitHandle.WaitOne(400) -and $client.Connected
+    } catch { $ok = $false } finally { $client.Close() }
+    return $ok
+}
+
+function Start-NfcServeur {
+    # Demarre nfc-serveur.py sans fenetre, si ce n'est pas deja fait.
+    if (Test-PortLocal 48721) { return }
+    $cfg = Read-NfcConfig
+    $port = if ($cfg) { $cfg.Port } else { 48721 }
+    if (Test-PortLocal $port) { return }
+    $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
+    if (-not (Test-Path -LiteralPath $pythonw)) {
+        $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
+    }
+    Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Dossier 'nfc-serveur.py')) -WorkingDirectory $script:Dossier
+}
+
 function Check-Floppies {
 
     if ($script:quit) { return }
@@ -403,6 +438,7 @@ $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
 $itemNfc = $menu.Items.Add("Serveur NFC")
+$itemTags = $menu.Items.Add("Page des tags NFC")
 $itemGenerateur = $menu.Items.Add("G" + [char]233 + "n" + [char]233 + "rateur de lancements")
 [void]$menu.Items.Add("-")
 $itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
@@ -505,32 +541,33 @@ $itemCamera.Add_Click({
     }
 })
 
+$itemTags.Add_Click({
+    try {
+        $cfgNfc = Read-NfcConfig
+        if (-not $cfgNfc -or -not $cfgNfc.Token) {
+            throw "nfc.json introuvable ou sans token : lance une fois 'Serveur NFC' pour le creer."
+        }
+        if (-not (Test-PortLocal $cfgNfc.Port)) {
+            Start-NfcServeur
+            Start-Sleep -Milliseconds 900
+        }
+        Start-Process ("http://127.0.0.1:{0}/?t={1}" -f $cfgNfc.Port, $cfgNfc.Token)
+        Write-Log "Page des tags NFC ouverte"
+    } catch {
+        Write-Log "  -> ERREUR page des tags : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Page des tags NFC', 'OK', 'Error') | Out-Null
+    }
+})
+
 $itemNfc.Add_Click({
     try {
-        $nfcPath = Join-Path $script:Dossier 'nfc.json'
-        $nfcPort = 48721
-        if (Test-Path -LiteralPath $nfcPath) {
-            try {
-                $nfcCfg = Get-Content -LiteralPath $nfcPath -Raw | ConvertFrom-Json
-                if ($nfcCfg.port) { $nfcPort = [int]$nfcCfg.port }
-            } catch {}
-        }
-        $client = New-Object System.Net.Sockets.TcpClient
-        $dejaLance = $false
-        try {
-            $async = $client.BeginConnect('127.0.0.1', $nfcPort, $null, $null)
-            $dejaLance = $async.AsyncWaitHandle.WaitOne(400) -and $client.Connected
-        } catch { $dejaLance = $false } finally { $client.Close() }
-        if ($dejaLance) {
+        $cfgNfc = Read-NfcConfig
+        $nfcPort = if ($cfgNfc) { $cfgNfc.Port } else { 48721 }
+        if (Test-PortLocal $nfcPort) {
             [System.Windows.Forms.MessageBox]::Show("Le serveur NFC tourne deja sur le port $nfcPort.", 'Serveur NFC', 'OK', 'Information') | Out-Null
             return
         }
-        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
-        if (-not (Test-Path -LiteralPath $pythonw)) {
-            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
-        }
-        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Dossier 'nfc-serveur.py')) -WorkingDirectory $script:Dossier
+        Start-NfcServeur
         Write-Log 'Serveur NFC demarre'
     } catch {
         Write-Log "  -> ERREUR serveur NFC : $($_.Exception.Message)"

@@ -19,9 +19,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
+import secrets
 import shlex
 import socket
 import subprocess
@@ -153,6 +155,23 @@ def ajouter_action_nfc(nom: str, action: dict) -> None:
     config["actions"] = actions
     with NFC_CONFIG.open("w", encoding="utf-8") as fh:
         json.dump(config, fh, indent=2, ensure_ascii=False)
+
+
+def creer_nfc_config() -> dict:
+    """Cree nfc.json avec les defauts du serveur et un token neuf.
+
+    Evite le cercle vicieux : générer un QR ne devrait pas exiger d'avoir
+    deja lance le serveur NFC une fois.
+    """
+    spec = importlib.util.spec_from_file_location("nfc_serveur", DOSSIER / "nfc-serveur.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    config = json.loads(json.dumps(module.CONFIG_PAR_DEFAUT))
+    config["token"] = secrets.token_urlsafe(18)
+    with NFC_CONFIG.open("w", encoding="utf-8") as fh:
+        json.dump(config, fh, indent=2, ensure_ascii=False)
+    log(f"nfc.json cree par le generateur : {NFC_CONFIG}")
+    return config
 
 
 def ecrire_qr(texte: str, cible: Path) -> bool:
@@ -362,10 +381,13 @@ class Generateur:
                  ).pack(side="left")
 
         if not self.token:
-            tk.Label(self.root, fg="#b44f5d",
-                     text="nfc.json introuvable : lance une fois le serveur NFC "
-                          "(menu Floppy -> Serveur NFC) pour activer NFC et QR."
-                     ).pack(anchor="w", padx=16, pady=(6, 0))
+            self.avertissement_nfc = tk.Label(
+                self.root, fg="#b44f5d", justify="left",
+                text="nfc.json introuvable : il sera cree automatiquement a la "
+                     "generation (ou lance une fois le serveur NFC, menu Floppy).")
+            self.avertissement_nfc.pack(anchor="w", padx=16, pady=(6, 0))
+        else:
+            self.avertissement_nfc = None
 
         tk.Button(self.root, text="Générer", font=("Segoe UI", 11, "bold"),
                   command=self.generer, bg="#317a72", fg="white",
@@ -531,8 +553,13 @@ class Generateur:
                 lignes.append("           Copie le dossier sur une cle USB pour en faire une disquette.")
             if self.var_nfc.get() or self.var_qr.get():
                 if not self.token:
-                    raise RuntimeError("nfc.json introuvable : lance une fois le serveur NFC "
-                                       "(menu Floppy -> Serveur NFC).")
+                    config_creee = creer_nfc_config()
+                    self.token = str(config_creee["token"])
+                    self.port = int(config_creee.get("port", 48721))
+                    if getattr(self, "avertissement_nfc", None) is not None:
+                        self.avertissement_nfc.destroy()
+                        self.avertissement_nfc = None
+                    lignes.append("[nfc.json]  cree automatiquement avec un nouveau token")
                 action = construire_action_nfc(t, champs)
                 ajouter_action_nfc(nom, action)
                 url = url_action(champs["ip"], self.port, self.token, nom)
@@ -576,7 +603,7 @@ class Generateur:
             erreurs.append("Indique le chemin du programme.")
         if t == "url" and not re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*://", champs.get("url", "")):
             erreurs.append("L'URL doit commencer par un protocole (https://, zaap://...).")
-        if (self.var_nfc.get() or self.var_qr.get()) and self.token:
+        if self.var_nfc.get() or self.var_qr.get():
             if not re.match(r"^\d{1,3}(\.\d{1,3}){3}$", champs.get("ip", "")):
                 erreurs.append("L'IP du PC n'a pas l'air valide (ex. 192.168.1.20).")
         return erreurs
