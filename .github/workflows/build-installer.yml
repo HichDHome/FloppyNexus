@@ -1,9 +1,10 @@
 name: Build installer
 
+# Manuel uniquement (onglet Actions -> Build installer -> Run workflow).
+# Le build automatique echouait a chaque fusion (makensis capricieux sur
+# le runner) et l'installeur se construit desormais en local via
+# installateur/Construire l'installeur.vbs.
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
