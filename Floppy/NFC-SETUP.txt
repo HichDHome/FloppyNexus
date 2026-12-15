@@ -12,12 +12,12 @@ le navigateur (NFC) ou l'appareil photo (QR) suffisent.
 --------------------------------
 - Menu de l'icone Floppy -> "Serveur NFC" (il se lance en arriere-plan).
   Au premier lancement, nfc.json est cree a cote de nfc-serveur.py avec
-  un token secret genere automatiquement, et une fenetre affiche
-  l'adresse de la page des tags.
-- Pour verifier : ouvrez dans le navigateur du PC
-      http://127.0.0.1:48721/?t=<token>
-  (le token est dans nfc.json). Cette page liste l'URL de chaque action
-  et affiche les QR codes prets a imprimer.
+  un token secret genere automatiquement, la page des tags s'ouvre
+  dans ton navigateur, et une fenetre confirme l'adresse.
+- Astuce : le menu "Page des tags NFC" ouvre la page directement,
+  en gerant le token tout seul (et demarre le serveur si besoin).
+- La page des tags liste l'URL de chaque action et affiche les
+  QR codes prets a imprimer.
 
 2. ADRESSE FIXE DU PC (IMPORTANT)
 ---------------------------------
@@ -48,13 +48,18 @@ L'URL des tags contient l'IP du PC : donnez-lui une adresse fixe.
 --------------------------------------------
 Menu de l'icone Floppy -> "Generateur de lancements" : une seule
 definition produit ce que tu coches :
-    [x] Disquette (launch.cfg) : ecrit disquettes/<nom>/launch.cfg,
+    [x] Launcher disquette : ecrit disquettes/<nom>/launch.cfg,
         a copier sur une cle USB comme n'importe quelle disquette ;
-    [x] Tag NFC (URL)          : ajoute l'action a nfc.json et affiche
+    [x] Launcher NFC       : ajoute l'action a nfc.json et affiche
         l'URL a ecrire dans le tag avec NFC Tools ;
-    [x] QR code (PNG)          : ajoute l'action a nfc.json et cree
+    [x] Launcher QR code   : ajoute l'action a nfc.json et cree
         disquettes/<nom>/qr-<nom>.png, a imprimer et coller.
-Coche les trois : meme lancement, trois medias.
+Coche les trois : meme lancement, trois medias. Tes cochages sont
+memorises d'une ouverture a l'autre.
+S'il n'y a pas encore de nfc.json, le generateur le cree tout seul
+(avec un token neuf) : pas besoin de lancer le serveur avant.
+Boutons "Parcourir" : fichier pour les programmes, liste des jeux
+Steam installes et des applis Xbox/Store du PC pour les autres.
 
 Types pris en charge (identiques au launcher de disquettes) :
     - Jeu Steam (appid)              -> steam://run/<appid>
