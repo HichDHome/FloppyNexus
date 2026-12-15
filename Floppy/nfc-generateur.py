@@ -339,18 +339,15 @@ class Generateur:
                             "(utilise dans l'URL, le dossier et le tag).",
                  fg="#666").pack(anchor="w")
 
-        tk.Label(self.root, text="Type de lancement", font=("Segoe UI", 10, "bold")
-                 ).pack(anchor="w", padx=16)
-        self.var_type = tk.StringVar(value="steam")
-        boite = ttk.Combobox(self.root, textvariable=self.var_type, state="readonly",
-                             values=[f"{t} — {LIBELLES[t]}" for t in TYPES], width=32)
+        tk.Label(self.root, text="Qu'est-ce qu'on lance ?", font=("Segoe UI", 10, "bold")
+                 ).pack(anchor="w", padx=16, pady=(8, 0))
         type_sauve = str(self.medias.get("type", "steam"))
-        if type_sauve in TYPES:
-            boite.current(TYPES.index(type_sauve))
-        else:
-            boite.current(0)
-        boite.pack(anchor="w", padx=16, pady=(2, 6))
-        boite.bind("<<ComboboxSelected>>", lambda _e: self._changer_type())
+        self.var_type = tk.StringVar(value=type_sauve if type_sauve in TYPES else "steam")
+        rang_types = tk.Frame(self.root)
+        rang_types.pack(anchor="w", padx=16, pady=(2, 6))
+        for t in TYPES:
+            tk.Radiobutton(rang_types, text=LIBELLES[t], value=t, variable=self.var_type,
+                           command=self._changer_type).pack(side="left", padx=(0, 14))
 
         cadre = tk.Frame(self.root)
         cadre.pack(fill="x", padx=16)
@@ -520,7 +517,7 @@ class Generateur:
                          ).pack(anchor="w")
 
     def _changer_type(self):
-        t = self.var_type.get().split(" ")[0]
+        t = self.var_type.get()
         for cle, cadre in self.cadre_type.items():
             if cle == t:
                 cadre.grid(row=0, column=0, sticky="w")
@@ -529,7 +526,7 @@ class Generateur:
 
     # --- generation ---------------------------------------------------
     def generer(self):
-        t = self.var_type.get().split(" ")[0]
+        t = self.var_type.get()
         nom = nom_valide(self.champs["nom"].get())
         if not nom:
             messagebox.showwarning("Générateur", "Donne un nom a l'action.", parent=self.root)
@@ -624,7 +621,22 @@ class Generateur:
 
 
 def main() -> int:
-    Generateur().run()
+    try:
+        Generateur().run()
+    except Exception:
+        # pythonw n'affiche rien : sans ce journal, une erreur au demarrage
+        # donne juste l'impression qu'un clic n'a fait aucun effet.
+        import traceback
+        erreur = traceback.format_exc()
+        log("ERREUR au demarrage :\n" + erreur)
+        try:
+            racine = tk.Tk()
+            racine.withdraw()
+            messagebox.showerror("Générateur de lancements",
+                                 "Le générateur n'a pas pu s'ouvrir :\n\n" + erreur[-1200:])
+        except Exception:
+            pass
+        return 1
     return 0
 
 
