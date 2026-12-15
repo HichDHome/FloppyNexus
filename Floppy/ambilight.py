@@ -41,6 +41,14 @@ SEUIL_GRIS   = 0.10   # saturation sous laquelle on passe en blanc neutre
 TOLERANCE    = 3      # variation RGB minimale pour merite un envoi
 ECHANTILLONS = 48     # largeur de la grille de mesure de l'ecran
 
+# Position des lampes autour de l'ecran : chaque lampe suit la zone
+# correspondante. "gauche" / "droite" ; une lampe absente de la liste
+# suit la couleur moyenne de tout l'ecran.
+ZONES_LAMPES = {
+    "Ceiling Lamp RGB":                    "gauche",
+    "Battletron Gaming Light Bar (2024)":  "droite",
+}
+
 
 # ---------------------------------------------------------------------
 #  Mesure de l'ecran (fonctions pures, testables seules)
@@ -69,6 +77,36 @@ def moyenne_bgra(bgra, largeur, hauteur, echantillons=ECHANTILLONS):
     if not nombre:
         return (0, 0, 0)
     return (total_r // nombre, total_g // nombre, total_b // nombre)
+
+
+def moyennes_zones(bgra, largeur, hauteur, zones=2, echantillons=ECHANTILLONS):
+    """Moyennes RGB de `zones` bandes verticales (gauche -> droite).
+
+    La moitie gauche de l'ecran donne la zone 0, la moitie droite la
+    derniere. Renvoie une liste de (r, g, b).
+    """
+    zones = max(1, min(8, zones))
+    if largeur <= 0 or hauteur <= 0 or not bgra:
+        return [(0, 0, 0)] * zones
+    colonnes = max(zones, min(echantillons, largeur))
+    lignes = max(1, int(round(colonnes * hauteur / max(1, largeur))))
+    pas_x = max(1, largeur // colonnes)
+    pas_y = max(1, hauteur // lignes)
+    cumuls = [[0, 0, 0, 0] for _ in range(zones)]    # r, g, b, nombre
+    for y in range(pas_y // 2, hauteur, pas_y):
+        ligne = y * largeur
+        for x in range(pas_x // 2, largeur, pas_x):
+            i = (ligne + x) * 4
+            zone = min(zones - 1, x * zones // largeur)
+            c = cumuls[zone]
+            c[0] += bgra[i + 2]
+            c[1] += bgra[i + 1]
+            c[2] += bgra[i]
+            c[3] += 1
+    resultats = []
+    for r, g, b, n in cumuls:
+        resultats.append((r // n, g // n, b // n) if n else (0, 0, 0))
+    return resultats
 
 
 def lisser(courant, precedent, facteur):
@@ -200,6 +238,9 @@ def main():
     parseur.add_argument("--ecran", type=int, default=1, help="numero d'ecran (1 = principal)")
     parseur.add_argument("--duree", type=float, default=0, help="duree d'essai en secondes (0 = jusqu'a Ctrl+C)")
     parseur.add_argument("--ecrans", action="store_true", help="liste les ecrans et quitte")
+    parseur.add_argument("--echange", action="store_true", help="inverse gauche et droite")
+    parseur.add_argument("--diagnostic", action="store_true",
+                         help="affiche ce que chaque lampe accepte, puis quitte")
     args = parseur.parse_args()
 
     LUMINOSITE = max(0.05, min(1.0, args.luminosite))
@@ -213,16 +254,45 @@ def main():
         return 0
 
     paires = connecter()
+
+    if args.diagnostic:
+        for lampe, d in paires:
+            print("=" * 60)
+            print("LAMPE : {}".format(lampe["name"]))
+            try:
+                import json as _json
+                st = d.status()
+                print(_json.dumps(st, indent=2, ensure_ascii=False, default=str))
+            except Exception as exc:
+                print("status impossible : {}".format(exc))
+            print("set_colour test : ", end="")
+            try:
+                d.set_colour(255, 0, 0)
+                print("OK (rouge envoye)")
+            except Exception as exc:
+                print("ECHEC ({})".format(exc))
+        return 0
+
+    # zone de chaque lampe (gauche/droite), echangeable
+    zones = {}
+    for lampe, _d in paires:
+        z = ZONES_LAMPES.get(lampe["name"], "tout")
+        if args.echange:
+            z = {"gauche": "droite", "droite": "gauche"}.get(z, z)
+        zones[lampe["name"]] = z
+
     diffuseurs = []
     for lampe, d in paires:
         dif = LampeDiffusion(lampe, d)
         dif.start()
         diffuseurs.append(dif)
     print("Ambilight demarre sur {} lampe(s) - Ctrl+C pour arreter.".format(len(diffuseurs)))
+    for lampe, _d in paires:
+        print("  {} -> {}".format(lampe["name"], zones[lampe["name"]]))
 
     periode = 1.0 / max(0.5, args.fps)
-    precedente = None
-    etat = None
+    # etat de lissage et de mode memoire PAR lampe
+    etats = {dif.lampe["name"]: {"precedente": None, "mode": None} for dif in diffuseurs}
     debut = time.monotonic()
     try:
         with mss.mss() as sct:
@@ -231,12 +301,17 @@ def main():
             mon = sct.monitors[args.ecran]
             while True:
                 image = sct.grab(mon)
-                mesure = moyenne_bgra(image.bgra, image.width, image.height)
-                lisse = attacher_lissage(mesure, precedente)
-                precedente = lisse
-                cible, etat = choisir_mode(lisse, etat)
-                if cible is not None:
-                    for dif in diffuseurs:
+                zones_rgb = moyennes_zones(image.bgra, image.width, image.height, zones=2)
+                moyenne = moyenne_bgra(image.bgra, image.width, image.height)
+                for dif in diffuseurs:
+                    nom = dif.lampe["name"]
+                    z = zones[nom]
+                    brut = moyenne if z == "tout" else zones_rgb[0 if z == "gauche" else 1]
+                    st = etats[nom]
+                    lisse = attacher_lissage(brut, st["precedente"])
+                    st["precedente"] = lisse
+                    cible, st["mode"] = choisir_mode(lisse, st["mode"])
+                    if cible is not None:
                         dif.pousser(cible)
                 if args.duree and time.monotonic() - debut >= args.duree:
                     break
