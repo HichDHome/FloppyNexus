@@ -44,7 +44,9 @@ class PhotosImportTests(unittest.TestCase):
                     gui=False,
                 )
             self.assertEqual(result, 0)
-            self.assertTrue((destination / "2026" / "2026-01" / "clip.mp4").is_file())
+            media_date = photos.get_media_date(media)
+            expected = destination / f"{media_date:%Y}" / f"{media_date:%Y-%m}" / "clip.mp4"
+            self.assertTrue(expected.is_file())
 
 
 if __name__ == "__main__":
