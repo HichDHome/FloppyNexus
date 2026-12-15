@@ -162,6 +162,10 @@ class LightController:
         self.ui_config = self._load_ui_config()
         self.current_room = tk.StringVar(value="Toutes les pièces")
         self.linked = tk.BooleanVar(value=False)
+        self.ambilight = None
+        self.ambilight_module = None
+        self.ambilight_erreur = None
+        self.ambilight_placeurs = {}
 
         try:
             lamps = core.load_lamps()
@@ -574,6 +578,8 @@ class LightController:
         PillButton(preset_body, "◉  Normal", lambda: self.apply_all("normal"), variant="quiet", width=108).pack(side="left", padx=(0, 7))
         PillButton(preset_body, "☾  Pause", lambda: self.apply_all("pause"), variant="quiet", width=102).pack(side="left")
 
+        self._build_ambilight(outer)
+
         rooms = tk.Frame(outer, bg=BG)
         rooms.pack(fill="x", pady=(1, 12))
         tk.Label(rooms, text="PIÈCE", bg=BG, fg=MUTED, font=("Consolas", 8, "bold")).pack(side="left", padx=(2, 10))
@@ -609,6 +615,105 @@ class LightController:
         tk.Label(footer, text="CONTRÔLE LOCAL  /  TUYA", bg=BG, fg="#9aa5b7",
                  font=("Consolas", 8)).pack(anchor="w")
         self.footer = footer
+
+    def _build_ambilight(self, parent):
+        panneau = RoundedPanel(parent, fill="#f4f7ff", pad=13, radius=22, shadow=False)
+        panneau.pack(fill="x", pady=(0, 14))
+        corps = panneau.content
+
+        tk.Label(corps, text="AMBILIGHT", bg="#f4f7ff", fg=MUTED,
+                 font=("Consolas", 8, "bold")).pack(side="left", padx=(1, 13))
+        self.ambilight_bouton = PillButton(corps, "▶  Ambilight", self._basculer_ambilight,
+                                           variant="accent", width=118, height=34)
+        self.ambilight_bouton.pack(side="left")
+
+        placements_ligne = tk.Frame(corps, bg="#f4f7ff")
+        placements_ligne.pack(side="left", padx=(16, 0))
+        config = self._ambilight_config()
+        for item in self.items:
+            nom = item["lamp"]["name"]
+            cadre = tk.Frame(placements_ligne, bg="#f4f7ff")
+            cadre.pack(side="left", padx=(0, 12))
+            tk.Label(cadre, text=self._lamp_display_name(item["lamp"]), bg="#f4f7ff", fg=MUTED,
+                     font=("Segoe UI", 8)).pack(side="left", padx=(0, 4))
+            var = tk.StringVar()
+            var.set({"gauche": "Gauche", "droite": "Droite"}.get(
+                config.get("placements", {}).get(nom, "tout"), "Tout l'écran"))
+            menu = ttk.Combobox(cadre, textvariable=var, state="readonly", width=11,
+                                values=("Gauche", "Droite", "Tout l'écran"))
+            menu.pack(side="left")
+            menu.bind("<<ComboboxSelected>>", lambda _e, n=nom, v=var: self._ambilight_placement_change(n, v))
+            self.ambilight_placeurs[nom] = var
+
+        self.ambilight_statut = tk.Label(corps, text="Les lampes suivent les couleurs de l'écran.",
+                                         bg="#f4f7ff", fg=MUTED, font=("Segoe UI", 8))
+        self.ambilight_statut.pack(side="right", padx=(12, 1))
+        self.root.after(600, self._ambilight_surveiller)
+
+    def _ambilight_config(self):
+        self._ambilight_importer()
+        if self.ambilight_module:
+            return self.ambilight_module.charger_config()
+        return {"placements": {}}
+
+    def _ambilight_importer(self):
+        if self.ambilight_module is not None or self.ambilight_erreur is not None:
+            return
+        try:
+            import ambilight as module
+            self.ambilight_module = module
+        except Exception as exc:
+            self.ambilight_erreur = str(exc)
+
+    def _ambilight_placement_change(self, nom, variable):
+        if not self.ambilight_module:
+            return
+        config = self.ambilight_module.charger_config()
+        placements = config.setdefault("placements", {})
+        placements[nom] = {"Gauche": "gauche", "Droite": "droite"}.get(variable.get(), "tout")
+        self.ambilight_module.enregistrer_config(config)
+        if self.ambilight is not None and self.ambilight.actif:
+            self.ambilight.placements.update(placements)
+            self.ambilight._dire("Placement mis à jour : {} -> {}".format(nom, placements[nom]))
+
+    def _basculer_ambilight(self):
+        self._ambilight_importer()
+        if self.ambilight_module is None:
+            self.ambilight_statut.config(
+                text="Module ambilight indisponible : {}".format(self.ambilight_erreur), fg=DANGER)
+            return
+        if self.ambilight is not None and self.ambilight.actif:
+            self.ambilight_bouton.set_text("▶  Ambilight")
+            self.ambilight_statut.config(text="Arrêt en cours…", fg=MUTED)
+            self.pool.submit(self.ambilight.arreter)
+            self.ambilight = None
+            return
+        try:
+            config = self.ambilight_module.charger_config()
+            placements = {nom: {"Gauche": "gauche", "Droite": "droite"}.get(var.get(), "tout")
+                          for nom, var in self.ambilight_placeurs.items()}
+            config["placements"] = placements
+            self.ambilight_module.enregistrer_config(config)
+            self.ambilight = self.ambilight_module.AmbilightMoteur(
+                placements=placements,
+                journal=lambda m: self.events.put(("ambilight", -1, m)))
+            self.ambilight.demarrer()
+            self.ambilight_bouton.set_text("■  Arrêter")
+            self.ambilight_statut.config(text="Ambilight démarré.", fg=MUTED)
+        except Exception as exc:
+            self.ambilight = None
+            self.ambilight_bouton.set_text("▶  Ambilight")
+            self.ambilight_statut.config(text="Ambilight impossible : {}".format(exc), fg=DANGER)
+
+    def _ambilight_surveiller(self):
+        try:
+            if self.ambilight is not None and self.ambilight.actif:
+                message = self.ambilight.dernier_message
+                if message:
+                    self.ambilight_statut.config(text=message[:110], fg=MUTED)
+        except Exception:
+            pass
+        self.root.after(600, self._ambilight_surveiller)
 
     def _on_root_resize(self, event):
         if event.widget is self.root:
