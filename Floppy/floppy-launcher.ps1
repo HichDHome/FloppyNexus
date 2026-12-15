@@ -142,16 +142,37 @@ function Read-NfcConfig {
     return @{ Port = $port; Token = [string]$cfg.token }
 }
 
+function Test-Tkinter($pythonExe) {
+    # Vrai si ce python sait importer tkinter (indispensable aux interfaces).
+    $log = Join-Path $env:TEMP 'floppy-tk-test.log'
+    try {
+        $p = Start-Process -FilePath $pythonExe -ArgumentList '-c "import tkinter"' `
+            -WindowStyle Hidden -PassThru -RedirectStandardError $log
+        if (-not $p.WaitForExit(8000)) { try { $p.Kill() } catch {}; return $false }
+        return ($p.ExitCode -eq 0)
+    } catch { return $false }
+}
+
 function Get-PythonW {
-    # Chemin de pythonw.exe : Python embarque de l'installeur, Python installe,
-    # puis le PATH. Retourne $null si aucun des trois.
-    $embarque = Join-Path $script:Dossier 'runtime\Python\pythonw.exe'
-    if (Test-Path -LiteralPath $embarque) { return $embarque }
-    $installe = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
-    if (Test-Path -LiteralPath $installe) { return $installe }
+    # Chemin de pythonw.exe : runtime embarque de l'installeur, Python
+    # installe, puis le PATH. Le runtime embarque des premieres versions
+    # n'avait pas tkinter : on ne le garde que s'il sait ouvrir une GUI,
+    # sinon on descend a la candidate suivante. Resultat mis en cache.
+    if ($script:pythonwCache) { return $script:pythonwCache }
+    $candidats = @(
+        (Join-Path $script:Dossier 'runtime\Python\pythonw.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe')
+    )
     $commande = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($commande) { return $commande.Source }
-    return $null
+    if ($commande) { $candidats += $commande.Source }
+    $sansTk = $null
+    foreach ($c in $candidats) {
+        if (-not ($c -and (Test-Path -LiteralPath $c))) { continue }
+        if (Test-Tkinter $c) { $script:pythonwCache = $c; return $c }
+        if (-not $sansTk) { $sansTk = $c }
+    }
+    $script:pythonwCache = $sansTk
+    return $sansTk
 }
 
 function Start-FloppyGui {
