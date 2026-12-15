@@ -26,14 +26,23 @@ L'URL des tags contient l'IP du PC : donnez-lui une adresse fixe.
   statique" : l'adresse MAC du PC -> toujours la meme IP).
 - Notez l'IP (ex. 192.168.1.20) : elle remplace <IP-DU-PC> partout.
 
-3. TAGS NFC
------------
+3. TAGS NFC (PUCE ECRITE AVEC LE TELEPHONE)
+-------------------------------------------
 - Tags compatibles : NTAG213 / NTAG215 (autocollants ou cartes, ~1 EUR).
-- Application gratuite "NFC Tools" (Android/iOS) :
-    Ecrire > Ajouter un enregistrement > Autre > URL/Fichier
-    -> collez l'URL de l'action -> Ecrire > approchez le tag.
+- Menu de l'icone -> "NFC et QR code" -> "Ecrire une puce NFC" :
+  la page affiche un QR a scanner avec le telephone pour s'ouvrir
+  dessus, puis un bouton "Ecrire sur la puce" (ecriture directe Web
+  NFC : Chrome sur Android) et un bouton "Copier l'URL" par action.
+- L'ecriture directe demande une connexion securisee ; ce serveur est
+  en HTTP local, Chrome la desactive donc le plus souvent. Le chemin
+  normal reste l'application gratuite "NFC Tools" (Android/iOS) :
+    Ecrire > Ajouter un enregistrement > URL
+    -> collez l'URL copiee -> Ecrire > approchez le tag.
 - Verifiez ensuite avec "Lire" : le tap doit ouvrir l'URL.
 - Un tag par action (cours, photos, lumiere, ecrans, musique...).
+- Les URL contiennent l'IP locale du PC, calculee automatiquement par
+  la page (jamais 127.0.0.1) ; apres un changement d'IP, reecrivez
+  les puces.
 
 4. QR CODES
 -----------

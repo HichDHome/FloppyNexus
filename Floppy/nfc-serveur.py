@@ -30,6 +30,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -191,6 +192,29 @@ def lancer_action(nom: str, actions: dict) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------------
+#  IP du PC pour les URL des tags
+# ---------------------------------------------------------------------
+def ip_locale() -> str:
+    """IP locale du PC sur le reseau (aucun paquet envoye).
+
+    Les URL ecrites dans les tags doivent etre joignables depuis le
+    telephone : jamais 127.0.0.1, meme si la page est ouverte en
+    localhost sur le PC.
+    """
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))     # routage seulement, rien n'est emis
+            return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+
+
+def ip_serveur(config: dict) -> str:
+    """IP a mettre dans les URL des tags : interface imposee sinon IP locale."""
+    return str(config.get("interface") or "") or ip_locale()
+
+
+# ---------------------------------------------------------------------
 #  Pages HTML (volontairement minuscules)
 # ---------------------------------------------------------------------
 def page(message: str, ok: bool = True) -> bytes:
@@ -225,6 +249,113 @@ def qr_svg(texte: str) -> str | None:
         return None
 
 
+def page_ecriture(config: dict, ip: str) -> bytes:
+    """Page d'ecriture d'une puce NFC depuis le telephone (protegee par token).
+
+    Deux chemins :
+      - Web NFC (Chrome Android) : ecriture directe, mais exige une
+        connexion securisee (HTTPS) ; en HTTP local Chrome desactive
+        NDEFReader, d'ou le chemin de secours ;
+      - application gratuite NFC Tools : on copie l'URL, on la colle
+        dans « Ecrire > Ajouter un enregistrement > URL ».
+
+    Les URL pointent toujours vers l'IP du PC (jamais 127.0.0.1).
+    """
+    port = config["port"]
+    token = config["token"]
+    url_page = f"http://{ip}:{port}/ecriture?t={token}"
+
+    cartes = []
+    for i, nom in enumerate(config["actions"]):
+        url = f"http://{ip}:{port}/launch/{nom}?t={token}"
+        cartes.append(f"""<div class="carte">
+  <div class="nom">{nom}</div>
+  <div class="url">{url}</div>
+  <button data-id="{i}" onclick="ecrire(this, '{url}')">Ecrire sur la puce</button>
+  <button data-id="{i}" onclick="copier(this, '{url}')">Copier l'URL</button>
+  <div class="etat" id="etat-{i}"></div>
+</div>""")
+    bloc_cartes = "\n".join(cartes) or "<p>Aucune action declaree dans nfc.json.</p>"
+
+    svg_page = qr_svg(url_page)
+    ouverture = f"""<p>Ouvrez cette page sur le telephone :<br>
+<code style="overflow-wrap:anywhere">{url_page}</code></p>
+{f'<div>{svg_page}</div><p style="color:#888;font-size:13px">Scannez ce QR avec le telephone pour ouvrir la page.</p>' if svg_page else ''}"""
+
+    gabarit = """<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloppyNexus - Ecrire une puce NFC</title>
+<style>
+ body{background:#1f1f1f;color:#eee;font-family:sans-serif;margin:24px}
+ h1{font-size:24px}
+ .carte{margin:14px 0;padding:16px;background:#2a2a2a;border-radius:12px}
+ .nom{font-size:18px;margin-bottom:6px}
+ .url{color:#9ab;font-size:12px;overflow-wrap:anywhere;margin-bottom:10px}
+ button{background:#3a6ea5;color:#fff;border:0;border-radius:8px;
+        padding:10px 14px;margin-right:8px;margin-top:4px;font-size:14px}
+ .etat{margin-top:8px;color:#ffd479;min-height:18px;font-size:14px}
+ .secours{background:#333;border-radius:12px;padding:16px;margin-top:24px;
+          font-size:14px;color:#ccc}
+</style></head>
+<body>
+<h1>Ecrire une puce NFC</h1>
+__OUVERTURE__
+<p>Approchez la puce (autocollant, badge...) de l'arriere du telephone,
+puis cliquez sur son bouton.</p>
+__CARTES__
+<div class="secours">
+<b>Le bouton « Ecrire » reste sans effet ?</b> L'ecriture directe (Web NFC)
+demande <b>Chrome sur Android</b> et une connexion securisee ; ce serveur
+tourne en HTTP local, Chrome la desactive donc souvent. Dans ce cas,
+avec l'application gratuite <b>NFC Tools</b> : <i>Ecrire</i> &gt;
+<i>Ajouter un enregistrement</i> &gt; <i>URL</i>, collez l'URL copiee,
+puis <i>Ecrire</i> en approchant la puce. La puce se reecrit autant de
+fois que voulu tant qu'elle n'est pas verrouillee.
+</div>
+<script>
+function etat(id, texte) {
+  document.getElementById('etat-' + id).textContent = texte;
+}
+function copier(bouton, url) {
+  var id = bouton.dataset.id;
+  var fini = function() {
+    etat(id, "URL copiee : collez-la dans NFC Tools (Ecrire > Ajouter un enregistrement > URL).");
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(url).then(fini, function() { copierAncien(url, fini); });
+  } else {
+    copierAncien(url, fini);
+  }
+}
+function copierAncien(url, fini) {
+  var z = document.createElement('textarea');
+  z.value = url;
+  document.body.appendChild(z);
+  z.select();
+  try { document.execCommand('copy'); fini(); } catch (e) { }
+  document.body.removeChild(z);
+}
+function ecrire(bouton, url) {
+  var id = bouton.dataset.id;
+  if (!('NDEFReader' in window)) {
+    etat(id, "Ecriture directe indisponible ici (navigateur ou HTTP local) : utilisez NFC Tools avec l'URL copiee.");
+    return;
+  }
+  etat(id, 'Approchez la puce de l\\'arriere du telephone...');
+  new NDEFReader().write({ records: [{ recordType: 'url', data: url }] }).then(function() {
+    etat(id, 'Puce ecrite ! Testez-la : approchez le telephone du tag, le PC doit reagir.');
+  }, function(erreur) {
+    etat(id, 'Echec : ' + erreur + ' (puce verrouillee ? reapprochez-la et reessayez)');
+  });
+}
+</script>
+</body></html>"""
+    html = (gabarit.replace("__OUVERTURE__", ouverture)
+                   .replace("__CARTES__", bloc_cartes))
+    return html.encode("utf-8")
+
+
 def page_reglages(config: dict, host: str) -> bytes:
     """Liste les URL a ecrire dans les tags NFC ou a imprimer en QR (protegee par token)."""
     port = config["port"]
@@ -240,14 +371,17 @@ def page_reglages(config: dict, host: str) -> bytes:
     note_qr = ("Les QR codes s'impriment tels quels : scannez-les avec l'appareil photo."
                if qrcode is not None else
                "QR codes indisponibles : <code>python -m pip install -r requirements-nfc.txt</code>")
+    lien_ecriture = f"/ecriture?t={config['token']}"
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FloppyNexus NFC & QR - tags</title></head>
 <body style="background:#1f1f1f;color:#eee;font-family:sans-serif;margin:32px">
 <h1>Tags NFC &amp; QR codes FloppyNexus</h1>
-<p><b>NFC</b> : copiez chaque URL dans un tag NFC avec l'application <b>NFC Tools</b>
-(categorie « Autre » &gt; « URL/Fichier »), puis collez le tag ou vous voulez.<br>
+<p><a href="{lien_ecriture}" style="color:#8cf;font-size:18px">Ecrire une puce NFC avec le telephone &#8594;</a></p>
+<p><b>NFC</b> : copiez chaque URL dans un tag NFC (bouton « Copier l'URL » de la
+page d'ecriture, ou l'application <b>NFC Tools</b>, categorie « Autre » &gt;
+« URL/Fichier »), puis collez le tag ou vous voulez.<br>
 <b>QR</b> : {note_qr}</p>
 {"".join(cartes)}
 <p style="color:#888">Ce token est secret : quiconque connait une de ces URL ou
@@ -285,9 +419,11 @@ class RequeteHandler(BaseHTTPRequestHandler):
             return
 
         if url.path in ("/", "/reglages"):
-            host = (self.headers.get("Host", "").split(":")[0]
-                    or self.config.get("interface") or "IP-DU-PC")
-            self._repondre(200, page_reglages(self.config, host))
+            self._repondre(200, page_reglages(self.config, ip_serveur(self.config)))
+            return
+
+        if url.path == "/ecriture":
+            self._repondre(200, page_ecriture(self.config, ip_serveur(self.config)))
             return
 
         correspondance = url.path.startswith("/launch/")

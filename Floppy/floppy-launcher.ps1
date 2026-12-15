@@ -446,9 +446,13 @@ $itemCamera.Enabled = $false  # visible toujours, sera désactivé si pas de dis
 $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
-$itemNfc = $menu.Items.Add("Serveur NFC")
-$itemTags = $menu.Items.Add("Page des tags NFC")
-$itemGenerateur = $menu.Items.Add("G" + [char]233 + "n" + [char]233 + "rateur de lancements")
+# Toute la partie NFC / QR code est regroupee dans un sous-menu
+$menuNfc = [System.Windows.Forms.ToolStripMenuItem]::new("NFC et QR code")
+[void]$menu.Items.Add($menuNfc)
+$itemNfc = $menuNfc.DropDownItems.Add("Serveur NFC")
+$itemTags = $menuNfc.DropDownItems.Add("Page des tags NFC")
+$itemEcrire = $menuNfc.DropDownItems.Add("Ecrire une puce NFC")
+$itemGenerateur = $menuNfc.DropDownItems.Add("G" + [char]233 + "n" + [char]233 + "rateur de lancements")
 [void]$menu.Items.Add("-")
 $itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
 $itemQuit    = $menu.Items.Add("Quitter")
@@ -544,21 +548,36 @@ $itemCamera.Add_Click({
     }
 })
 
+function Open-PageNfc {
+    # Ouvre une page du serveur NFC (token gere, serveur demarre si besoin).
+    param([string]$Chemin, [string]$Titre)
+    $cfgNfc = Read-NfcConfig
+    if (-not $cfgNfc -or -not $cfgNfc.Token) {
+        throw "nfc.json introuvable ou sans token : lance une fois 'Serveur NFC' pour le creer."
+    }
+    if (-not (Test-PortLocal $cfgNfc.Port)) {
+        Start-NfcServeur
+        Start-Sleep -Milliseconds 900
+    }
+    Start-Process ("http://127.0.0.1:{0}/{1}?t={2}" -f $cfgNfc.Port, $Chemin.Trim('/'), $cfgNfc.Token)
+    Write-Log ("Page NFC ouverte : {0}" -f $Titre)
+}
+
 $itemTags.Add_Click({
     try {
-        $cfgNfc = Read-NfcConfig
-        if (-not $cfgNfc -or -not $cfgNfc.Token) {
-            throw "nfc.json introuvable ou sans token : lance une fois 'Serveur NFC' pour le creer."
-        }
-        if (-not (Test-PortLocal $cfgNfc.Port)) {
-            Start-NfcServeur
-            Start-Sleep -Milliseconds 900
-        }
-        Start-Process ("http://127.0.0.1:{0}/?t={1}" -f $cfgNfc.Port, $cfgNfc.Token)
-        Write-Log "Page des tags NFC ouverte"
+        Open-PageNfc -Chemin 'reglages' -Titre 'tags NFC'
     } catch {
         Write-Log "  -> ERREUR page des tags : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Page des tags NFC', 'OK', 'Error') | Out-Null
+    }
+})
+
+$itemEcrire.Add_Click({
+    try {
+        Open-PageNfc -Chemin 'ecriture' -Titre 'ecriture puce NFC'
+    } catch {
+        Write-Log "  -> ERREUR ecriture NFC : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Ecrire une puce NFC', 'OK', 'Error') | Out-Null
     }
 })
 
