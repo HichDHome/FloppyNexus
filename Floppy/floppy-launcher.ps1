@@ -13,6 +13,9 @@ param([switch]$Restart)
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+# SetForegroundWindow : sans lui, le menu de l'icone s'affiche mais ne
+# repond pas aux clics (Windows envoie les clics a la fenetre active).
+Add-Type -Namespace Floppy -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);'
 
 $script:quit = $false
 $script:busy = $false
@@ -139,16 +142,75 @@ function Read-NfcConfig {
     return @{ Port = $port; Token = [string]$cfg.token }
 }
 
+function Test-Tkinter($pythonExe) {
+    # Vrai si ce python sait importer tkinter (indispensable aux interfaces).
+    $log = Join-Path $env:TEMP 'floppy-tk-test.log'
+    try {
+        $p = Start-Process -FilePath $pythonExe -ArgumentList '-c "import tkinter"' `
+            -WindowStyle Hidden -PassThru -RedirectStandardError $log
+        if (-not $p.WaitForExit(8000)) { try { $p.Kill() } catch {}; return $false }
+        return ($p.ExitCode -eq 0)
+    } catch { return $false }
+}
+
 function Get-PythonW {
-    # Chemin de pythonw.exe : Python embarque de l'installeur, Python installe,
-    # puis le PATH. Retourne $null si aucun des trois.
-    $embarque = Join-Path $script:Dossier 'runtime\Python\pythonw.exe'
-    if (Test-Path -LiteralPath $embarque) { return $embarque }
-    $installe = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
-    if (Test-Path -LiteralPath $installe) { return $installe }
+    # Chemin de pythonw.exe : runtime embarque de l'installeur, Python
+    # installe, puis le PATH. Le runtime embarque des premieres versions
+    # n'avait pas tkinter : on ne le garde que s'il sait ouvrir une GUI,
+    # sinon on descend a la candidate suivante. Resultat mis en cache.
+    if ($script:pythonwCache) { return $script:pythonwCache }
+    $candidats = @(
+        (Join-Path $script:Dossier 'runtime\Python\pythonw.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe')
+    )
     $commande = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($commande) { return $commande.Source }
-    return $null
+    if ($commande) { $candidats += $commande.Source }
+    $sansTk = $null
+    foreach ($c in $candidats) {
+        if (-not ($c -and (Test-Path -LiteralPath $c))) { continue }
+        if (Test-Tkinter $c) { $script:pythonwCache = $c; return $c }
+        if (-not $sansTk) { $sansTk = $c }
+    }
+    $script:pythonwCache = $sansTk
+    return $sansTk
+}
+
+function Start-FloppyGui {
+    # Lance une interface (pythonw). pythonw n'affiche pas les erreurs :
+    # si le processus sort dans les 2,5 s, on montre pourquoi au lieu de
+    # laisser un clic sans effet.
+    param([string]$Fichier, [string]$Titre)
+    $pythonw = Get-PythonW
+    if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
+    $nom = [IO.Path]::GetFileNameWithoutExtension($Fichier)
+    $errLog = Join-Path $env:TEMP ("floppy-gui-{0}.log" -f $nom)
+    $proc = Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $Fichier) `
+        -WorkingDirectory $script:Dossier -PassThru -WindowStyle Hidden `
+        -RedirectStandardError $errLog
+    $surveil = New-Object System.Windows.Forms.Timer
+    $surveil.Interval = 2500
+    # Les variables locales ne sont pas capturees par le handler : tout
+    # passe par $sender.Tag.
+    $surveil.Tag = @{ Proc = $proc; ErrLog = $errLog; Titre = $Titre }
+    $surveil.Add_Tick({
+        param($sender, $e)
+        try {
+            $info = $sender.Tag
+            $sender.Stop()
+            if ($info.Proc.HasExited) {
+                $detail = (Get-Content -LiteralPath $info.ErrLog -ErrorAction SilentlyContinue |
+                    Select-Object -First 6) -join "`r`n"
+                Write-Log ("  -> ERREUR {0} : ferme des l'ouverture (code {1})" -f $info.Titre, $info.Proc.ExitCode)
+                if ($detail) { Write-Log $detail }
+                [System.Windows.Forms.MessageBox]::Show(
+                    ("{0} n'a pas pu s'ouvrir.`r`n`r`n{1}" -f $info.Titre, $detail), $info.Titre,
+                    'OK', 'Error') | Out-Null
+            } else {
+                Write-Log ("{0} ouvert" -f $info.Titre)
+            }
+        } catch {}
+    })
+    $surveil.Start()
 }
 
 function Test-PortLocal($port) {
@@ -173,15 +235,52 @@ function Start-NfcServeur {
     Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Dossier 'nfc-serveur.py')) -WorkingDirectory $script:Dossier
 }
 
+# --- Scan des disques amovibles, hors fil d'interface ---
+# Get-CimInstance peut bloquer plus d'une seconde : sur le fil d'interface,
+# il gelait l'icone (clics ignores). Le resultat est stocke dans
+# $script:scan.Drives et lu par Check-Floppies au tick suivant.
+$script:scan = [hashtable]::Synchronized(@{ Busy = $false; Drives = $null })
+$script:scanRunspace = [runspacefactory]::CreateRunspace()
+$script:scanRunspace.Open()
+$script:scanPs = $null
+$script:scanJob = $null
+
+function Start-ScanDrives {
+    if ($script:scan.Busy) { return }
+    if ($script:scanPs) {
+        try { $script:scanPs.EndInvoke($script:scanJob) } catch {}
+        $script:scanPs.Dispose()
+        $script:scanPs = $null
+    }
+    $script:scan.Busy = $true
+    $ps = [powershell]::Create()
+    $ps.Runspace = $script:scanRunspace
+    [void]$ps.AddScript({
+        param($etat)
+        try {
+            $etat.Drives = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" |
+                Where-Object { $_.Size } | ForEach-Object {
+                    [pscustomobject]@{ Device = $_.DeviceID; Serial = [string]$_.VolumeSerialNumber }
+                })
+        } catch { $etat.Drives = @() }
+        $etat.Busy = $false
+    }).AddArgument($script:scan)
+    $script:scanJob = $ps.BeginInvoke()
+    $script:scanPs = $ps
+}
+
 function Check-Floppies {
 
     if ($script:quit) { return }
-    
+
     $script:status = "En veille"
     Update-Tip
-    
-    $drives  = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" | Where-Object { $_.Size })
-    $present = @($drives | ForEach-Object { "$($_.DeviceID)|$($_.VolumeSerialNumber)" })
+
+    # Le scan WMI tourne hors du fil d'interface (Start-ScanDrives) : ici on
+    # ne lit que le dernier instantane, jamais un appel bloquant.
+    if ($null -eq $script:scan.Drives) { return }
+    $drives  = @($script:scan.Drives)
+    $present = @($drives | ForEach-Object { "$($_.Device)|$($_.Serial)" })
 
     foreach ($k in @($seen.Keys)) {
         if ($k -notin $present) {
@@ -191,12 +290,12 @@ function Check-Floppies {
     }
 
     foreach ($d in $drives) {
-        $key = "$($d.DeviceID)|$($d.VolumeSerialNumber)"
+        $key = "$($d.Device)|$($d.Serial)"
         if ($seen.ContainsKey($key)) { continue }
         $seen[$key] = $true
-        Write-Log "Disquette detectee dans $($d.DeviceID)"
+        Write-Log "Disquette detectee dans $($d.Device)"
 
-        $root    = "$($d.DeviceID)\"
+        $root    = "$($d.Device)\"
         
         # --- Recherche de launch.cfg: d'abord dans la racine, puis dans "CAM IP" ---
         $cfgPath = Join-Path $root "launch.cfg"
@@ -470,9 +569,7 @@ $itemLights.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'lampe_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
-        $pythonw = Get-PythonW
-        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
-        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
+        Start-FloppyGui -Fichier $guiPath -Titre 'Eclairage'
     } catch {
         Write-Log "  -> ERREUR interface lumiere : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Eclairage', 'OK', 'Error') | Out-Null
@@ -482,9 +579,7 @@ $itemDaikin.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'scripts\dashboard\daikin_controller.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface Daikin introuvable : $guiPath" }
-        $pythonw = Get-PythonW
-        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
-        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
+        Start-FloppyGui -Fichier $guiPath -Titre 'Climat'
     } catch {
         Write-Log "  -> ERREUR interface Daikin : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Climatisation', 'OK', 'Error') | Out-Null
@@ -601,9 +696,7 @@ $itemGenerateur.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'nfc-generateur.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw ("G" + [char]233 + "n" + [char]233 + "rateur introuvable : $guiPath") }
-        $pythonw = Get-PythonW
-        if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
-        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
+        Start-FloppyGui -Fichier $guiPath -Titre 'Générateur de lancements'
     } catch {
         Write-Log ("  -> ERREUR g" + [char]233 + "n" + [char]233 + "rateur : $($_.Exception.Message)")
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Lancements', 'OK', 'Error') | Out-Null
@@ -628,7 +721,28 @@ $itemRestart.Add_Click({
 })
 
 # --- Interactions Souris ---
-$notify.Add_MouseClick({ param($sender, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { try { $menu.Show([System.Windows.Forms.Cursor]::Position) } catch {} } })
+# Fenetre invisible : hote du menu. SetForegroundWindow sur son handle
+# avant Show() rend le menu cliquable (sinon Windows ignore les clics).
+$formMenu = New-Object System.Windows.Forms.Form
+$formMenu.ShowInTaskbar = $false
+$formMenu.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+$formMenu.StartPosition = 'Manual'
+$formMenu.Location = New-Object System.Drawing.Point(-32000, -32000)
+$formMenu.Size = New-Object System.Drawing.Size(1, 1)
+$formMenu.Show()
+$formMenu.Hide()
+
+# MouseUp plutot que MouseClick : MouseClick est ignore la plupart du temps
+# par NotifyIcon quand le message loop est charge.
+$notify.Add_MouseUp({
+    param($sender, $e)
+    if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+        try {
+            [Floppy.Native]::SetForegroundWindow($formMenu.Handle) | Out-Null
+            $menu.Show([System.Windows.Forms.Cursor]::Position)
+        } catch { Write-Log "  -> ERREUR menu : $($_.Exception.Message)" }
+    }
+})
 
 # --- Double-clic : ouvrir le journal ---
 $notify.Add_DoubleClick({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f $logFile) })
@@ -636,7 +750,7 @@ $notify.Add_DoubleClick({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f 
 # --- Minuteurs et boucle de messages ---
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 2000
-$timer.Add_Tick({ try { Check-Floppies } catch { Write-Log "  -> ERREUR scan : $($_.Exception.Message)" } })
+$timer.Add_Tick({ try { Start-ScanDrives; Check-Floppies } catch { Write-Log "  -> ERREUR scan : $($_.Exception.Message)" } })
 
 $uiTimer = New-Object System.Windows.Forms.Timer
 $uiTimer.Interval = 500
@@ -684,6 +798,9 @@ try {
     $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop()
     $notify.Visible = $false
     $notify.Dispose(); $menu.Dispose()
+    try { $script:scanRunspace.Close(); $script:scanRunspace.Dispose() } catch {}
+    try { if ($script:scanPs) { $script:scanPs.Dispose() } } catch {}
+    try { if ($formMenu) { $formMenu.Dispose() } } catch {}
     try { $mutex.ReleaseMutex() } catch {}
     $mutex.Dispose()
 }
