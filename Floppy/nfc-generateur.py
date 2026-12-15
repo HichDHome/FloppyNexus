@@ -24,12 +24,18 @@ import os
 import re
 import shlex
 import socket
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
 
 try:
     from PIL import Image, ImageTk
@@ -44,6 +50,7 @@ except Exception:
 
 DOSSIER = Path(__file__).resolve().parent
 NFC_CONFIG = DOSSIER / "nfc.json"
+MEDIAS_CONFIG = DOSSIER / "nfc-generateur.json"
 LOG_PATH = Path(os.environ.get("TEMP", ".")) / "nfc-generateur.log"
 
 TYPES = ("steam", "xbox", "exe", "url")
@@ -167,6 +174,119 @@ def log(message: str) -> None:
 
 
 # ---------------------------------------------------------------------
+#  Parcours des jeux Steam et des applis Xbox/Store installees
+# ---------------------------------------------------------------------
+def parse_appmanifest(texte: str) -> tuple[str, str] | None:
+    """Lit un appmanifest_*.acf : renvoie (appid, nom) ou None."""
+    appid = re.search(r'"appid"\s+"(\d+)"', texte)
+    nom = re.search(r'"name"\s+"([^"]+)"', texte)
+    if not appid or not nom:
+        return None
+    return appid.group(1), nom.group(1)
+
+
+def parse_bibliotheques_steam(texte: str) -> list[str]:
+    """Lit libraryfolders.vdf : renvoie la liste des dossiers de jeux."""
+    chemins = []
+    for brut in re.findall(r'"path"\s+"([^"]+)"', texte):
+        chemins.append(brut.replace("\\\\", "\\"))
+    return chemins
+
+
+def dossier_steam() -> Path | None:
+    """Dossier d'installation de Steam, lu dans le registre Windows."""
+    if winreg is None:
+        return None
+    for cle in (r"Software\Valve\Steam", r"SOFTWARE\WOW6432Node\Valve\Steam"):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER if "Software\\Valve" in cle else winreg.HKEY_LOCAL_MACHINE, cle) as k:
+                valeur, _type = winreg.QueryValueEx(k, "SteamPath")
+                return Path(valeur)
+        except OSError:
+            continue
+    return None
+
+
+def jeux_steam() -> list[tuple[str, str]]:
+    """Jeux Steam installes, tous dossiers de bibliotheque confondus."""
+    base = dossier_steam()
+    if base is None:
+        return []
+    manifestes = [base / "steamapps"]
+    fichier_biblio = base / "steamapps" / "libraryfolders.vdf"
+    try:
+        for chemin in parse_bibliotheques_steam(fichier_biblio.read_text(encoding="utf-8", errors="ignore")):
+            manifestes.append(Path(chemin) / "steamapps")
+    except OSError:
+        pass
+
+    jeux: dict[str, str] = {}
+    for dossier in manifestes:
+        if not dossier.is_dir():
+            continue
+        for fichier in sorted(dossier.glob("appmanifest_*.acf")):
+            try:
+                lu = parse_appmanifest(fichier.read_text(encoding="utf-8", errors="ignore"))
+            except OSError:
+                continue
+            if lu:
+                jeux.setdefault(lu[0], lu[1])
+    return sorted(jeux.items(), key=lambda couple: couple[1].casefold())
+
+
+def applis_store() -> list[tuple[str, str]]:
+    """Applis Xbox / Microsoft Store installees : [(nom, AUMID)] via Get-StartApps."""
+    if os.name != "nt":
+        return []
+    commande = ("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
+                "Get-StartApps | Where-Object { $_.AppID -like '*!*' } | "
+                "Sort-Object Name | ConvertTo-Json -Compress")
+    try:
+        resultat = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", commande],
+            capture_output=True, text=True, encoding="utf-8", timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log(f"Get-StartApps impossible : {exc}")
+        return []
+    try:
+        donnees = json.loads(resultat.stdout)
+    except json.JSONDecodeError:
+        return []
+    if isinstance(donnees, dict):
+        donnees = [donnees]
+    liste = []
+    for appli in donnees:
+        nom = str(appli.get("Name", "")).strip()
+        aumid = str(appli.get("AppID", "")).strip()
+        if nom and "!" in aumid:
+            liste.append((nom, aumid))
+    return liste
+
+
+# ---------------------------------------------------------------------
+#  Memoire des medias coches (nfc-generateur.json)
+# ---------------------------------------------------------------------
+def charger_medias() -> dict:
+    if not MEDIAS_CONFIG.exists():
+        return {}
+    try:
+        with MEDIAS_CONFIG.open("r", encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def sauver_medias(medias: dict) -> None:
+    try:
+        with MEDIAS_CONFIG.open("w", encoding="utf-8") as fh:
+            json.dump(medias, fh, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        log(f"Sauvegarde des medias impossible : {exc}")
+
+
+# ---------------------------------------------------------------------
 #  Interface
 # ---------------------------------------------------------------------
 class Generateur:
@@ -179,6 +299,7 @@ class Generateur:
         self.nfc_cfg = lire_nfc_config()
         self.token = str(self.nfc_cfg.get("token", ""))
         self.port = int(self.nfc_cfg.get("port", 48721))
+        self.medias = charger_medias()
 
         self.champs: dict[str, tk.StringVar] = {}
         self.cadre_type: dict[str, tk.Frame] = {}
@@ -204,7 +325,11 @@ class Generateur:
         self.var_type = tk.StringVar(value="steam")
         boite = ttk.Combobox(self.root, textvariable=self.var_type, state="readonly",
                              values=[f"{t} — {LIBELLES[t]}" for t in TYPES], width=32)
-        boite.current(0)
+        type_sauve = str(self.medias.get("type", "steam"))
+        if type_sauve in TYPES:
+            boite.current(TYPES.index(type_sauve))
+        else:
+            boite.current(0)
         boite.pack(anchor="w", padx=16, pady=(2, 6))
         boite.bind("<<ComboboxSelected>>", lambda _e: self._changer_type())
 
@@ -212,24 +337,25 @@ class Generateur:
         cadre.pack(fill="x", padx=16)
         self._construire_champs(cadre)
 
-        tk.Label(self.root, text="Medias a produire", font=("Segoe UI", 10, "bold")
+        tk.Label(self.root, text="Launchers a produire", font=("Segoe UI", 10, "bold")
                  ).pack(anchor="w", padx=16, pady=(10, 0))
         medias = tk.Frame(self.root)
         medias.pack(anchor="w", padx=16, pady=2)
-        self.var_cfg = tk.BooleanVar(value=True)
-        self.var_nfc = tk.BooleanVar(value=True)
-        self.var_qr = tk.BooleanVar(value=True)
-        tk.Checkbutton(medias, text="Disquette (launch.cfg)", variable=self.var_cfg
+        saved = self.medias.get("medias", {})
+        self.var_cfg = tk.BooleanVar(value=bool(saved.get("cfg", True)))
+        self.var_nfc = tk.BooleanVar(value=bool(saved.get("nfc", True)))
+        self.var_qr = tk.BooleanVar(value=bool(saved.get("qr", True)))
+        tk.Checkbutton(medias, text="Launcher disquette (launch.cfg)", variable=self.var_cfg
                        ).pack(side="left", padx=(0, 12))
-        tk.Checkbutton(medias, text="Tag NFC (URL)", variable=self.var_nfc
+        tk.Checkbutton(medias, text="Launcher NFC (URL)", variable=self.var_nfc
                        ).pack(side="left", padx=(0, 12))
-        tk.Checkbutton(medias, text="QR code (PNG)", variable=self.var_qr
+        tk.Checkbutton(medias, text="Launcher QR code (PNG)", variable=self.var_qr
                        ).pack(side="left")
 
         ligne_ip = tk.Frame(self.root)
         ligne_ip.pack(fill="x", padx=16, pady=(10, 0))
         tk.Label(ligne_ip, text="IP du PC sur le reseau local").pack(side="left")
-        self.champs["ip"] = tk.StringVar(value=ip_locale())
+        self.champs["ip"] = tk.StringVar(value=str(self.medias.get("ip") or ip_locale()))
         tk.Entry(ligne_ip, textvariable=self.champs["ip"], width=16).pack(side="left", padx=8)
         tk.Label(ligne_ip, fg="#666",
                  text="Elle est dans l'URL des tags : donnez une IP fixe au PC (voir NFC-SETUP.txt)"
@@ -265,14 +391,88 @@ class Generateur:
         if chemin:
             self.champs[cle].set(chemin)
 
+    # --- selecteurs d'applications installees -------------------------
+    def _choisir_dans_liste(self, titre, entrees: list[tuple[str, str]]) -> tuple[str, str] | None:
+        """Fenetre de choix avec recherche ; renvoie l'entree choisie ou None."""
+        if not entrees:
+            messagebox.showinfo(titre, "Aucune entree trouvee sur ce PC.", parent=self.root)
+            return None
+        fenetre = tk.Toplevel(self.root)
+        fenetre.title(titre)
+        fenetre.geometry("520x420")
+        fenetre.transient(self.root)
+
+        ligne = tk.Frame(fenetre)
+        ligne.pack(fill="x", padx=10, pady=(10, 4))
+        tk.Label(ligne, text="Recherche :").pack(side="left")
+        recherche = tk.StringVar()
+        tk.Entry(ligne, textvariable=recherche).pack(side="left", fill="x", expand=True, padx=6)
+
+        cadre = tk.Frame(fenetre)
+        cadre.pack(fill="both", expand=True, padx=10)
+        ascenseur = tk.Scrollbar(cadre)
+        ascenseur.pack(side="right", fill="y")
+        liste = tk.Listbox(cadre, yscrollcommand=ascenseur.set, font=("Segoe UI", 10))
+        liste.pack(side="left", fill="both", expand=True)
+        ascenseur.config(command=liste.yview)
+
+        def rafraichir(*_args):
+            filtre = recherche.get().casefold()
+            liste.delete(0, "end")
+            for nom, _valeur in entrees:
+                if filtre in nom.casefold():
+                    liste.insert("end", nom)
+
+        recherche.trace_add("write", rafraichir)
+        rafraichir()
+
+        choix: list[tuple[str, str] | None] = [None]
+
+        def valider(_event=None):
+            selection = liste.curselection()
+            if selection:
+                nom = liste.get(selection[0])
+                choix[0] = next((e for e in entrees if e[0] == nom), None)
+            fenetre.destroy()
+
+        liste.bind("<Double-Button-1>", valider)
+        liste.bind("<Return>", valider)
+        tk.Button(fenetre, text="Choisir", command=valider).pack(pady=8)
+        fenetre.grab_set()
+        fenetre.wait_window()
+        return choix[0]
+
+    def _choisir_jeu_steam(self):
+        self.root.config(cursor="watch")
+        self.root.update()
+        try:
+            jeu = self._choisir_dans_liste("Jeux Steam installes", jeux_steam())
+        finally:
+            self.root.config(cursor="")
+        if jeu:
+            self.champs["appid"].set(jeu[1])
+
+    def _choisir_appli_store(self):
+        self.root.config(cursor="watch")
+        self.root.update()
+        try:
+            appli = self._choisir_dans_liste("Applis Xbox / Store installees", applis_store())
+        finally:
+            self.root.config(cursor="")
+        if appli:
+            self.champs["name"].set(appli[0])
+            self.champs["aumid"].set(appli[1])
+
     def _construire_champs(self, parent):
         for t in TYPES:
             cadre = tk.Frame(parent)
             self.cadre_type[t] = cadre
             if t == "steam":
                 self._champ(cadre, "AppID Steam", "appid", 16).pack(anchor="w", pady=2)
+                tk.Button(cadre, text="Parcourir les jeux Steam installes…",
+                          command=self._choisir_jeu_steam).pack(anchor="w", pady=(0, 2))
                 tk.Label(cadre, fg="#666",
-                         text="Le numero dans l'URL de la page Steam du jeu (ex. 39150)."
+                         text="Ou le numero dans l'URL de la page Steam du jeu (ex. 39150)."
                          ).pack(anchor="w")
                 self.var_page = tk.BooleanVar()
                 tk.Checkbutton(cadre, text="Ouvrir la boutique si le jeu n'est pas installe",
@@ -281,9 +481,11 @@ class Generateur:
                 self._champ(cadre, "Nom (recherche)", "name").pack(anchor="w", pady=2)
                 self._champ(cadre, "AUMID (precis)", "aumid").pack(anchor="w", pady=2)
                 self._champ(cadre, "ProductID Store", "productid", 16).pack(anchor="w", pady=2)
+                tk.Button(cadre, text="Parcourir les applis installees…",
+                          command=self._choisir_appli_store).pack(anchor="w", pady=(0, 2))
                 tk.Label(cadre, fg="#666",
-                         text="Le nom suffit la plupart du temps ; AUMID ou ProductID "
-                              "pour un resultat exact."
+                         text="Le nom suffit la plupart du temps ; la liste des applis "
+                              "installees remplit le nom et l'AUMID."
                          ).pack(anchor="w")
             elif t == "exe":
                 self._champ(cadre, "Chemin du programme", "path", 46, bouton=True
@@ -358,6 +560,10 @@ class Generateur:
         lignes.append("le jeu ou le programme doit se lancer sur le PC.")
         self.resultat.delete("1.0", "end")
         self.resultat.insert("1.0", "\n".join(lignes))
+        sauver_medias({
+            "medias": {"cfg": self.var_cfg.get(), "nfc": self.var_nfc.get(), "qr": self.var_qr.get()},
+            "type": t, "ip": champs.get("ip", ""),
+        })
         log(f"Genere '{nom}' ({t}) : cfg={self.var_cfg.get()} nfc={self.var_nfc.get()} qr={self.var_qr.get()}")
 
     def _valider(self, t: str, champs: dict) -> list[str]:
