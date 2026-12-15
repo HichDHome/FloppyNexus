@@ -19,6 +19,10 @@ jobs:
         shell: pwsh
         run: ./installateur/preparer-build.ps1
 
+      - name: Copier le programme pour NSIS
+        shell: pwsh
+        run: Copy-Item -Path Floppy -Destination installateur/build/programme -Recurse -Force
+
       - name: Installer NSIS
         shell: pwsh
         run: choco install nsis -y --no-progress
