@@ -44,14 +44,36 @@ L'URL des tags contient l'IP du PC : donnez-lui une adresse fixe.
 - Gardez les QR codes chez vous : quiconque scanne le code peut lancer
   les actions du PC.
 
-5. PERSONNALISER LES ACTIONS
-----------------------------
-Dans nfc.json, la cle "actions" associe un nom a une commande :
+5. PERSONNALISER LES ACTIONS : LE GENERATEUR
+--------------------------------------------
+Menu de l'icone Floppy -> "Generateur de lancements" : une seule
+definition produit ce que tu coches :
+    [x] Disquette (launch.cfg) : ecrit disquettes/<nom>/launch.cfg,
+        a copier sur une cle USB comme n'importe quelle disquette ;
+    [x] Tag NFC (URL)          : ajoute l'action a nfc.json et affiche
+        l'URL a ecrire dans le tag avec NFC Tools ;
+    [x] QR code (PNG)          : ajoute l'action a nfc.json et cree
+        disquettes/<nom>/qr-<nom>.png, a imprimer et coller.
+Coche les trois : meme lancement, trois medias.
+
+Types pris en charge (identiques au launcher de disquettes) :
+    - Jeu Steam (appid)              -> steam://run/<appid>
+    - Jeu Xbox / Store (nom, AUMID)  -> shell:AppsFolder\<aumid>
+    - Programme (chemin + arguments) -> lancement direct
+    - Lien / protocole (zaap://...)  -> ouverture par Windows
+Le serveur NFC reLit nfc.json a chaque requete : une action generee
+fonctionne immediatement, sans redemarrer le serveur.
+C'est ainsi qu'un simple scan QR ou un tap NFC lance un jeu Steam,
+un jeu Xbox ou n'importe quel programme, sans cable.
+
+A LA MAIN DANS nfc.json
+-----------------------
     "actions": {
         "netflix": { "run": ["C:\\Path\\netflix.exe"] },
+        "ffvii":   { "type": "steam", "appid": "3837340" },
         "travail": { "run": ["pythonw", "C:\\Floppy\\lampe.py", "travail"] }
     }
-Le nom devient l'URL : http://<IP>:48721/launch/netflix?t=<token>
+Le nom devient l'URL : http://<IP>:48721/launch/ffvii?t=<token>
 Les defauts (cours, photos, lumiere, ecrans, musique) sont remplaces
 par votre liste si vous redefinissez "actions".
 

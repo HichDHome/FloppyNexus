@@ -28,6 +28,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -35,7 +36,7 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 try:
     import ctypes
@@ -131,6 +132,14 @@ def charger_config() -> tuple[dict, bool]:
 # ---------------------------------------------------------------------
 #  Lancement des actions
 # ---------------------------------------------------------------------
+def ouvrir_lien(uri: str) -> None:
+    """Ouvre un URI via le shell Windows (steam://, shell:AppsFolder, zaap://...)."""
+    if os.name == "nt":
+        os.startfile(uri)  # noqa: S606 (intentionnel : protocoles systeme)
+    else:
+        raise RuntimeError("Ouverture de liens possible sous Windows uniquement")
+
+
 dernier_lancement: dict[str, float] = {}
 
 
@@ -139,9 +148,36 @@ def lancer_action(nom: str, actions: dict) -> tuple[bool, str]:
     if not isinstance(action, dict):
         return False, f"Action inconnue : {nom}"
 
-    run = action.get("run")
-    if not isinstance(run, list) or not run:
-        return False, f"Action '{nom}' mal configuree (clé 'run' absente)"
+    type_action = str(action.get("type", "script")).lower()
+    try:
+        if type_action == "steam":
+            appid = str(action.get("appid", "")).strip()
+            if not appid.isdigit():
+                return False, f"Action '{nom}' : appid Steam invalide (chiffres uniquement)"
+            ouvrir_lien(f"steam://run/{appid}")
+        elif type_action == "xbox":
+            aumid = str(action.get("aumid", "")).strip()
+            nom_app = str(action.get("name", "")).strip()
+            if aumid:
+                ouvrir_lien(f"shell:AppsFolder\\{aumid}")
+            elif nom_app:
+                ouvrir_lien("ms-windows-store://search/?query=" + quote(nom_app))
+            else:
+                return False, f"Action '{nom}' : indique aumid= ou name="
+        elif type_action == "url":
+            url = str(action.get("url", "")).strip()
+            if not re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*://", url):
+                return False, f"Action '{nom}' : URL invalide"
+            ouvrir_lien(url)
+        else:
+            run = action.get("run")
+            if not isinstance(run, list) or not run:
+                return False, f"Action '{nom}' mal configuree (cle 'run' absente)"
+            drapeaux = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+            subprocess.Popen([str(arg) for arg in run], cwd=DOSSIER, creationflags=drapeaux)
+    except Exception as exc:
+        log(f"ERREUR lancement '{nom}' : {exc}")
+        return False, f"Echec du lancement de '{nom}' (voir %TEMP%\\nfc.log)"
 
     maintenant = time.monotonic()
     precedent = dernier_lancement.get(nom, 0.0)
@@ -149,13 +185,7 @@ def lancer_action(nom: str, actions: dict) -> tuple[bool, str]:
         return True, f"{nom} : deja lance a l'instant (double tap ignore)"
     dernier_lancement[nom] = maintenant
 
-    drapeaux = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    try:
-        subprocess.Popen([str(arg) for arg in run], cwd=DOSSIER, creationflags=drapeaux)
-    except Exception as exc:
-        log(f"ERREUR lancement '{nom}' : {exc}")
-        return False, f"Echec du lancement de '{nom}' (voir %TEMP%\\nfc.log)"
-    log(f"Action lancee : {nom}")
+    log(f"Action lancee : {nom} ({type_action})")
     return True, f"'{nom}' lance"
 
 
@@ -236,6 +266,16 @@ class RequeteHandler(BaseHTTPRequestHandler):
         return bool(fourni) and hmac.compare_digest(fourni, self.config["token"])
 
     def do_GET(self) -> None:  # noqa: N802 (API http.server)
+        # Relecture de nfc.json a chaque requete : une action ajoutee par
+        # le generateur (ou a la main) fonctionne sans redemarrer le serveur.
+        try:
+            config, _cree = charger_config()
+        except Exception as exc:
+            log(f"nfc.json illisible : {exc}")
+            self._repondre(500, page("nfc.json illisible (voir %TEMP%\\nfc.log)", ok=False))
+            return
+        self.config = config
+
         url = urlparse(self.path)
         query = parse_qs(url.query)
 
@@ -288,7 +328,6 @@ def main() -> int:
     log("=== Serveur NFC FloppyNexus ===")
     try:
         config, cree = charger_config()
-        RequeteHandler.config = config
 
         port = int(config.get("port", PORT_PAR_DEFAUT))
         interface = str(config.get("interface", "") or "")

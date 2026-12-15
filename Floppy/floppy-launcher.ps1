@@ -403,6 +403,7 @@ $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
 $itemNfc = $menu.Items.Add("Serveur NFC")
+$itemGenerateur = $menu.Items.Add("G" + [char]233 + "n" + [char]233 + "rateur de lancements")
 [void]$menu.Items.Add("-")
 $itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
 $itemQuit    = $menu.Items.Add("Quitter")
@@ -534,6 +535,22 @@ $itemNfc.Add_Click({
     } catch {
         Write-Log "  -> ERREUR serveur NFC : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Serveur NFC', 'OK', 'Error') | Out-Null
+    }
+})
+
+$itemGenerateur.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Dossier 'nfc-generateur.py'
+        $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw ("G" + [char]233 + "n" + [char]233 + "rateur introuvable : $guiPath") }
+        if (-not (Test-Path -LiteralPath $pythonw)) {
+            $pythonCommand = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pythonCommand) { $pythonw = $pythonCommand.Source } else { throw 'pythonw.exe est introuvable.' }
+        }
+        Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $guiPath) -WorkingDirectory $script:Dossier
+    } catch {
+        Write-Log ("  -> ERREUR g" + [char]233 + "n" + [char]233 + "rateur : $($_.Exception.Message)")
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Lancements', 'OK', 'Error') | Out-Null
     }
 })
 
