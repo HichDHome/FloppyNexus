@@ -182,6 +182,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(403, {"ok": False, "error": "Jeton invalide."})
             return
         path = urlparse(self.path).path
+        if path == "/action/arret":
+            self._json(202, {"ok": True, "action": "arret"})
+            threading.Thread(target=stop_service, name="arret-c411", daemon=True).start()
+            return
         if ENGINE is None:
             self._json(409, {"ok": False, "error": LAST_ERROR or "Moteur non initialisé."})
             return
@@ -189,10 +193,6 @@ class Handler(BaseHTTPRequestHandler):
         if path in actions:
             ENGINE.submit(actions[path])
             self._json(202, {"ok": True, "action": actions[path]})
-            return
-        if path == "/action/arret":
-            self._json(202, {"ok": True, "action": "arret"})
-            threading.Thread(target=stop_service, name="arret-c411", daemon=True).start()
             return
         self._json(404, {"ok": False, "error": "Action inconnue."})
 
@@ -250,6 +250,8 @@ def main() -> int:
         write_status()
         HTTP_SERVER = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
         HTTP_SERVER.daemon_threads = True
+        http_thread = threading.Thread(target=HTTP_SERVER.serve_forever, name="api-c411", daemon=True)
+        http_thread.start()
         write_service_log(f"API locale disponible sur http://127.0.0.1:{PORT}/")
         while not STOP_EVENT.is_set():
             write_status()
