@@ -6,6 +6,7 @@ Le paquet contient le dossier de skin FloppyNexusPanel (panneau, Launch.vbs,
 Lanceur.ini, Camera.ps1) et s'installe via l'installateur de skins Rainmeter.
 """
 
+import struct
 import zipfile
 from pathlib import Path
 
@@ -22,7 +23,13 @@ Version={VERSION}
 LoadType=Skin
 Load={SKIN}\\FloppyNexusPanel.ini
 MinimumRainmeter=4.3
-"""
+""".replace("\n", "\r\n")
+
+
+def pied_paquet(donnees: bytes) -> bytes:
+    """Footer binaire obligatoire de l'installateur Rainmeter (16 octets) :
+    taille du zip (int64), drapeaux (1 octet, 0), cle 'RMSKIN\\0' (7 octets)."""
+    return struct.pack("<qB7s", len(donnees), 0, b"RMSKIN\x00")
 
 
 def construire() -> Path:
@@ -33,6 +40,10 @@ def construire() -> Path:
         paquet.writestr("RMSKIN.ini", RMSKIN_INI)
         for nom in FICHIERS:
             paquet.write(DOSSIER / nom, f"{SKIN}/{nom}")
+    with open(PAQUET, "rb") as f:
+        donnees = f.read()
+    with open(PAQUET, "ab") as f:
+        f.write(pied_paquet(donnees))
     return PAQUET
 
 
