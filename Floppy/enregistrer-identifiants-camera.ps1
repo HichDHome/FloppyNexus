@@ -11,7 +11,7 @@ if (Test-Path -LiteralPath $credentialPath) {
     }
 }
 
-$credential = Get-Credential -Message 'Identifiants de la caméra IP (192.168.1.XXX)'
+$credential = Get-Credential -Message 'Identifiants de la caméra IP'
 if ($null -eq $credential -or [string]::IsNullOrWhiteSpace($credential.UserName)) {
     throw 'Enregistrement annule : un nom utilisateur est requis.'
 }
