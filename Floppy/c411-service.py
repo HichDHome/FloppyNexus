@@ -227,6 +227,8 @@ def main() -> int:
         from autodl.reglages import ConfigStore
 
         os.chdir(C411_ROOT)
+        # setup_logging crée son fichier dans donnees/ : garantir le dossier avant l'ouverture.
+        (C411_ROOT / "donnees").mkdir(parents=True, exist_ok=True)
         setup_logging(False)
         store = ConfigStore()
         cfg, CFG_ERRORS = build_cfg(store.values())
