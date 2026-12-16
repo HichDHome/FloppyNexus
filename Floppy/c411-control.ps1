@@ -1,0 +1,90 @@
+param(
+    [ValidateSet('start','stop','pause','resume','restart','config','dashboard','logs')]
+    [string]$Action = 'dashboard'
+)
+$ErrorActionPreference = 'Stop'
+$configPath = Join-Path $env:LOCALAPPDATA 'FloppyNexus\c411-service.json'
+$servicePath = Join-Path $PSScriptRoot 'c411-service.py'
+$logPath = Join-Path $env:TEMP 'floppynexus-c411-service.log'
+
+function Read-Config {
+    if (-not (Test-Path -LiteralPath $configPath)) {
+        throw "C411 n'est pas configuré. Lance d'abord Configurer C411."
+    }
+    $cfg = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+    if (-not $cfg.token -or -not $cfg.port -or -not $cfg.install_dir) {
+        throw 'Configuration C411 incomplète.'
+    }
+    return $cfg
+}
+function Get-Status {
+    param($Cfg)
+    try { return Invoke-RestMethod -Uri "http://127.0.0.1:$($Cfg.port)/status" -TimeoutSec 2 }
+    catch { return $null }
+}
+function Send-Action {
+    param($Cfg,[string]$Name)
+    $headers = @{ 'X-Floppy-Token' = [string]$Cfg.token }
+    Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$($Cfg.port)/action/$Name" -Headers $headers -TimeoutSec 5 | Out-Null
+}
+function Start-Service {
+    param($Cfg)
+    if (Get-Status $Cfg) { return }
+    if (-not (Test-Path -LiteralPath $servicePath)) { throw "Service FloppyNexus introuvable : $servicePath" }
+    $root = [string]$Cfg.install_dir
+    if (-not (Test-Path -LiteralPath (Join-Path $root 'c411_autodl.py'))) { throw "Installation c411-autodl introuvable : $root" }
+    $python = @(
+        (Join-Path $root 'runtime\Python\python.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe')
+    ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $python) {
+        $cmd = Get-Command python.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) { $python = $cmd.Source }
+    }
+    if (-not $python) { throw 'Python 3.12 est introuvable.' }
+    Start-Process -FilePath $python -ArgumentList ('"{0}"' -f $servicePath) -WorkingDirectory $root -WindowStyle Hidden | Out-Null
+    for ($i=0; $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 500
+        if (Get-Status $Cfg) { return }
+    }
+    throw "Le service ne répond pas. Consulte le journal : $logPath"
+}
+try {
+    if ($Action -eq 'config') {
+        $configScript = Join-Path $PSScriptRoot 'c411-configurer.ps1'
+        if (-not (Test-Path -LiteralPath $configScript)) { throw "Configurateur introuvable : $configScript" }
+        Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "{0}"' -f $configScript)
+        exit 0
+    }
+    if ($Action -eq 'logs') {
+        if (Test-Path -LiteralPath $logPath) { Start-Process notepad.exe -ArgumentList ('"{0}"' -f $logPath) }
+        else { [System.Windows.Forms.MessageBox]::Show('Aucun journal C411 disponible.','FloppyNexus - C411') | Out-Null }
+        exit 0
+    }
+    $cfg = Read-Config
+    switch ($Action) {
+        'start' { Start-Service $cfg }
+        'stop' {
+            if (Get-Status $cfg) {
+                Send-Action $cfg 'arret'
+                for ($i=0; $i -lt 30; $i++) { Start-Sleep -Milliseconds 500; if (-not (Get-Status $cfg)) { break } }
+            }
+        }
+        'pause' { Send-Action $cfg 'pause' }
+        'resume' { Send-Action $cfg 'reprise' }
+        'restart' {
+            if (Get-Status $cfg) {
+                Send-Action $cfg 'arret'
+                $stopped = $false
+                for ($i=0; $i -lt 30; $i++) { Start-Sleep -Milliseconds 500; if (-not (Get-Status $cfg)) { $stopped=$true; break } }
+                if (-not $stopped) { throw "Le service C411 ne s'est pas arrêté." }
+            }
+            Start-Service $cfg
+        }
+        'dashboard' { Start-Process "http://127.0.0.1:$($cfg.port)/" }
+    }
+} catch {
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'FloppyNexus - C411','OK','Error') | Out-Null
+    exit 1
+}

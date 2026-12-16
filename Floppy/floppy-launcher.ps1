@@ -235,6 +235,57 @@ function Start-NfcServeur {
     Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Dossier 'nfc-serveur.py')) -WorkingDirectory $script:Dossier
 }
 
+# --- Contrôle du service C411 local ---
+$script:c411ConfigPath = Join-Path $env:LOCALAPPDATA 'FloppyNexus\c411-service.json'
+$script:c411ServicePath = Join-Path $script:Dossier 'c411-service.py'
+$script:c411ServiceLog = Join-Path $env:TEMP 'floppynexus-c411-service.log'
+function Get-C411Config {
+ if (-not (Test-Path -LiteralPath $script:c411ConfigPath)) { throw "C411 n'est pas configuré. Utilise Configurer C411." }
+ $cfg = Get-Content -LiteralPath $script:c411ConfigPath -Raw | ConvertFrom-Json
+ if (-not $cfg.token -or -not $cfg.port) { throw "Configuration du service C411 invalide." }
+ return $cfg
+}
+function Get-C411Status {
+ $cfg = Get-C411Config
+ try { return Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/status" -f $cfg.port) -TimeoutSec 2 } catch { return $null }
+}
+function Invoke-C411Action {
+ param([Parameter(Mandatory=$true)][string]$Action)
+ $cfg = Get-C411Config
+ $headers = @{ 'X-Floppy-Token' = [string]$cfg.token }
+ return Invoke-RestMethod -Method Post -Uri ("http://127.0.0.1:{0}/action/{1}" -f $cfg.port, $Action) -Headers $headers -TimeoutSec 5
+}
+function Start-C411Service {
+ $cfg = Get-C411Config
+ $existing = Get-C411Status
+ if ($existing) { Write-Log "C411 est déjà démarré (état : $($existing.state))."; return }
+ if (-not (Test-Path -LiteralPath $script:c411ServicePath)) { throw "Module de service introuvable : $script:c411ServicePath" }
+ $root = [string]$cfg.install_dir
+ if (-not (Test-Path -LiteralPath (Join-Path $root 'c411_autodl.py'))) { throw "Installation c411-autodl introuvable : $root" }
+ $python = @((Join-Path $root 'runtime\Python\python.exe'), (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+ if (-not $python) { $cmd = Get-Command 'python.exe' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($cmd) { $python = $cmd.Source } }
+ if (-not $python) { throw "Python 3.12 est introuvable. Vérifie son installation." }
+ Start-Process -FilePath $python -ArgumentList ('"{0}"' -f $script:c411ServicePath) -WorkingDirectory $script:Dossier -WindowStyle Hidden | Out-Null
+ $ready = $false
+ for ($i = 0; $i -lt 15; $i++) { Start-Sleep -Milliseconds 500; if (Get-C411Status) { $ready = $true; break } }
+ if (-not $ready) { throw "Le service C411 ne répond pas. Consulte le journal : $script:c411ServiceLog" }
+ Write-Log "Service C411 démarré."
+}
+function Stop-C411Service {
+ $status = Get-C411Status
+ if (-not $status) { Write-Log "Service C411 déjà arrêté."; return }
+ [void](Invoke-C411Action -Action 'arret')
+ for ($i = 0; $i -lt 20; $i++) {
+  Start-Sleep -Milliseconds 500
+  if (-not (Get-C411Status)) { Write-Log "Service C411 arrêté."; return }
+ }
+ throw "Le service C411 ne s’est pas arrêté dans le délai prévu."
+}
+function Show-C411Error {
+ param([string]$Action, [string]$Message)
+ Write-Log "ERREUR C411 ($Action) : $Message"
+ [System.Windows.Forms.MessageBox]::Show($Message, 'FloppyNexus - C411', 'OK', 'Error') | Out-Null
+}
 # --- Scan des disques amovibles, hors fil d'interface ---
 # Get-CimInstance peut bloquer plus d'une seconde : sur le fil d'interface,
 # il gelait l'icone (clics ignores). Le resultat est stocke dans
@@ -540,6 +591,18 @@ function New-FloppyIcon {
 }
 
 $menu        = New-Object System.Windows.Forms.ContextMenuStrip
+$menuC411 = [System.Windows.Forms.ToolStripMenuItem]::new("C411 - Surveillance")
+[void]$menu.Items.Add($menuC411)
+$itemC411Start = $menuC411.DropDownItems.Add("Démarrer")
+$itemC411Stop = $menuC411.DropDownItems.Add("Arrêter")
+$itemC411Pause = $menuC411.DropDownItems.Add("Suspendre la surveillance")
+$itemC411Resume = $menuC411.DropDownItems.Add("Reprendre la surveillance")
+$itemC411Restart = $menuC411.DropDownItems.Add("Redémarrer le service")
+[void]$menuC411.DropDownItems.Add("-")
+$itemC411Config = $menuC411.DropDownItems.Add("Configurer C411")
+$itemC411Dashboard = $menuC411.DropDownItems.Add("Tableau de bord")
+$itemC411Logs = $menuC411.DropDownItems.Add("Journaux")
+[void]$menu.Items.Add("-")
 $itemCamera = $menu.Items.Add("Cam" + [char]233 + "ra IP")
 $itemCamera.Enabled = $false  # visible toujours, sera désactivé si pas de disquette IP active
 $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
@@ -563,6 +626,24 @@ try { $notify.Icon = New-FloppyIcon } catch { $notify.Icon = [System.Drawing.Sys
 $notify.Text = "Lanceur de disquettes"
 $notify.ContextMenuStrip = $menu
 
+# --- Menu C411 ---
+$itemC411Start.Add_Click({ try { Start-C411Service } catch { Show-C411Error -Action 'démarrage' -Message $_.Exception.Message } })
+$itemC411Stop.Add_Click({ try { Stop-C411Service } catch { Show-C411Error -Action 'arrêt' -Message $_.Exception.Message } })
+$itemC411Pause.Add_Click({ try { [void](Invoke-C411Action -Action 'pause'); Write-Log 'Surveillance C411 suspendue.' } catch { Show-C411Error -Action 'pause' -Message $_.Exception.Message } })
+$itemC411Resume.Add_Click({ try { [void](Invoke-C411Action -Action 'reprise'); Write-Log 'Surveillance C411 reprise.' } catch { Show-C411Error -Action 'reprise' -Message $_.Exception.Message } })
+$itemC411Restart.Add_Click({ try { Stop-C411Service; Start-Sleep -Seconds 2; Start-C411Service } catch { Show-C411Error -Action 'redémarrage' -Message $_.Exception.Message } })
+$itemC411Config.Add_Click({
+ try { $configScript = Join-Path $script:Dossier 'c411-configurer.ps1'; if (-not (Test-Path -LiteralPath $configScript)) { throw "Configurateur introuvable : $configScript" }; Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "{0}"' -f $configScript) }
+ catch { Show-C411Error -Action 'configuration' -Message $_.Exception.Message }
+})
+$itemC411Dashboard.Add_Click({
+ try { $cfg = Get-C411Config; Start-Process ("http://127.0.0.1:{0}/" -f $cfg.port) }
+ catch { Show-C411Error -Action 'tableau de bord' -Message $_.Exception.Message }
+})
+$itemC411Logs.Add_Click({
+ try { if (Test-Path -LiteralPath $script:c411ServiceLog) { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"{0}"' -f $script:c411ServiceLog) } else { [System.Windows.Forms.MessageBox]::Show('Aucun journal C411 disponible pour le moment.', 'FloppyNexus - C411', 'OK', 'Information') | Out-Null } }
+ catch { Show-C411Error -Action 'journaux' -Message $_.Exception.Message }
+})
 # --- Menu : Ouvrir le journal ---
 $itemJournal.Add_Click({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f $logFile) })
 $itemLights.Add_Click({
