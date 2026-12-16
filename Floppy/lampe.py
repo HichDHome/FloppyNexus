@@ -144,6 +144,10 @@ class OpenRgbDevice:
             self._activer_mode_direct()
             self._echec = None
             return True
+        except ImportError:
+            self._echec = "module 'openrgb' absent : lance python -m pip install openrgb-python avec le Python qui execute ce panneau"
+            self._client = None
+            return False
         except Exception as exc:
             self._echec = "OpenRGB injoignable sur {}:{} ({})".format(self.host, self.port, exc)
             self._client = None
