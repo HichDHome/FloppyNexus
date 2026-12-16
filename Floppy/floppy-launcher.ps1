@@ -275,7 +275,11 @@ function Stop-C411Service {
  $status = Get-C411Status
  if (-not $status) { Write-Log "Service C411 déjà arrêté."; return }
  [void](Invoke-C411Action -Action 'arret')
- Write-Log "Arrêt du service C411 demandé."
+ for ($i = 0; $i -lt 20; $i++) {
+  Start-Sleep -Milliseconds 500
+  if (-not (Get-C411Status)) { Write-Log "Service C411 arrêté."; return }
+ }
+ throw "Le service C411 ne s’est pas arrêté dans le délai prévu."
 }
 function Show-C411Error {
  param([string]$Action, [string]$Message)
