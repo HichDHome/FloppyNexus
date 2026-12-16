@@ -24,7 +24,7 @@ L’application utilise Python 3.12 et `aiohttp` (`requirements-daikin.txt`). Au
 
 ## Première connexion ONECTA
 
-Le fichier `C:\Users\Hichem\Documents\Secret DAIKIN.txt` doit contenir les champs `Client ID`, `Client Secret` et `Reference ID` (ou `Ref Id`). Le Reference ID est envoyé à l’API dans l’en-tête `x-api-key`; il ne remplace pas le refresh token OAuth.
+Le fichier `%USERPROFILE%\Documents\Secret DAIKIN.txt` doit contenir les champs `Client ID`, `Client Secret` et `Reference ID` (ou `Ref Id`). Le Reference ID est envoyé à l’API dans l’en-tête `x-api-key`; il ne remplace pas le refresh token OAuth.
 
 Dans l’interface :
 
