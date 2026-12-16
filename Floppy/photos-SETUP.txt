@@ -6,7 +6,7 @@ PHOTOS / TELEPHONE - installation sans fil (Android)
 2. Sur Android : installer Syncthing-Fork (F-Droid) ou Syncthing (Play Store).
 
 3. Sur le PC, ajouter le dossier :
-      C:\Users\Hichem\Pictures\PhoneSync
+      %USERPROFILE%\Pictures\PhoneSync
    Type : Receive Only (recevoir uniquement).
 
 4. Sur le telephone, ajouter le dossier :
@@ -22,7 +22,7 @@ PHOTOS / TELEPHONE - installation sans fil (Android)
 
 7. Inserer la disquette Photos :
    - les nouvelles photos sont copiees dans
-     C:\Users\Hichem\Pictures\Phototheque
+     %USERPROFILE%\Pictures\Phototheque
    - elles sont rangees par annee / mois
    - un album HTML s'ouvre automatiquement
    - le journal est dans %TEMP%\photos.log
