@@ -186,7 +186,7 @@ class LightController:
                 active_keys.add(key)
 
         for lamp in lamps:
-            proto = self.protocols.get(lamp["ip"])
+            proto = self.protocols.get(self._cle_protocole(lamp))
             device = None
             if proto:
                 try:
@@ -271,6 +271,10 @@ class LightController:
     @staticmethod
     def _lamp_key(lamp):
         return "{}|{}".format(lamp.get("name", "").strip(), lamp.get("ip", "").strip())
+
+    @staticmethod
+    def _cle_protocole(lamp):
+        return lamp.get("ip") or "openrgb:" + lamp.get("name", "").strip()
 
     def _lamp_display_name(self, lamp):
         return self.ui_config.get("lamp_names", {}).get(self._lamp_key(lamp), lamp["name"])
@@ -483,7 +487,7 @@ class LightController:
                 var = available_vars.get(key)
                 if var and var.get():
                     enabled.add(key)
-                    proto = self.protocols.get(lamp["ip"])
+                    proto = self.protocols.get(self._cle_protocole(lamp))
                     device = None
                     if proto:
                         try:
@@ -814,7 +818,7 @@ class LightController:
         if not proto:
             raise RuntimeError("Lampe introuvable sur le réseau local. Vérifie le Wi-Fi et l'adresse IP.")
         with self.protocol_lock:
-            self.protocols[lamp["ip"]] = proto
+            self.protocols[self._cle_protocole(lamp)] = proto
             core.save_protocols(self.protocols)
         item["device"] = device
         return device
