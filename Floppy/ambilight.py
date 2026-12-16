@@ -186,6 +186,11 @@ def choisir_mode(rgb, etat, luminosite=LUMINOSITE):
     return (('couleur', cible), ('couleur', cible, None))
 
 
+def cle_protocole(lampe: dict) -> str:
+    """Clé du dictionnaire de protocoles : IP Tuya, ou identifiant nommé pour les lampes non-Tuya (OpenRGB)."""
+    return lampe.get("ip") or "openrgb:" + str(lampe.get("name", "")).strip()
+
+
 # ---------------------------------------------------------------------
 #  Diffusion vers UNE lampe (un fil par lampe, aucune ne bloque l'autre)
 # ---------------------------------------------------------------------
@@ -289,7 +294,7 @@ class AmbilightMoteur:
             raise RuntimeError("Aucune lampe configuree (lancez : python lampe.py detect).")
         protocoles = load_protocols()
         for lampe in lampes:
-            p = protocoles.get(lampe["ip"])
+            p = protocoles.get(cle_protocole(lampe))
             if p:
                 d = new_device(lampe, p["version"], p["dev_type"])
             else:
@@ -371,7 +376,7 @@ def connecter():
     protocoles = load_protocols()
     paires = []
     for lampe in lampes:
-        p = protocoles.get(lampe["ip"])
+        p = protocoles.get(cle_protocole(lampe))
         if p:
             d = new_device(lampe, p["version"], p["dev_type"])
         else:
