@@ -9,13 +9,19 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import os
 import sys
 import threading
 import time
+import unicodedata
+from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from urllib.request import build_opener, HTTPCookieProcessor, Request
+import urllib.error
+import urllib.parse
 
 
 APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
@@ -97,7 +103,10 @@ def write_status() -> None:
     temp.replace(STATUS_PATH)
 
 
-GROUPES_FILTRES = ("favoris", "filtres", "qualite", "upload")
+GROUPES_FILTRES = ("filtres", "qualite", "upload")
+REGLAGES_AUTO = ("REGEX_EXCLUSION",)
+CLE_SURVEILLANCES = "FLOPPY_SURVEILLANCES"
+MAX_SURVEILLANCES = 15
 
 
 def demarrer_moteur() -> None:
@@ -155,7 +164,7 @@ def reglages_payload() -> dict:
     reglages = []
     for groupe in GROUPES_FILTRES:
         for s in SETTINGS:
-            if s.group != groupe or s.secret:
+            if s.group != groupe or s.secret or s.env in REGLAGES_AUTO:
                 continue
             reglages.append({
                 "env": s.env,
@@ -177,6 +186,153 @@ def reglages_payload() -> dict:
     }
 
 
+def _normaliser(texte: str) -> str:
+    decompose = unicodedata.normalize("NFKD", str(texte))
+    sans_accents = "".join(c for c in decompose if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[._\-]+", " ", sans_accents).casefold().split())
+
+
+def lire_surveillances(store) -> list:
+    brut = store.values().get(CLE_SURVEILLANCES, "")
+    if not brut:
+        return []
+    try:
+        data = json.loads(brut)
+    except ValueError:
+        return []
+    if not isinstance(data, list):
+        return []
+    return [s for s in data if isinstance(s, dict) and str(s.get("nom", "")).strip()]
+
+
+def surveillances_payload() -> dict:
+    from autodl.reglages import ConfigStore
+
+    store = ConfigStore()
+    return {"ok": True, "surveillances": lire_surveillances(store), "max": MAX_SURVEILLANCES}
+
+
+def _motif_exclusion(surveillances: list) -> str:
+    """Exclut tout titre qui ne contient aucun des titres surveillés (espaces/points/tirets équivalents)."""
+    alternatives = []
+    for s in surveillances:
+        mots = [re.escape(m) for m in _normaliser(s["nom"]).replace(".", " ").split() if m]
+        if mots:
+            alternatives.append(r"[\s._\-]*".join(mots))
+    if not alternatives:
+        return ""
+    return "^(?!.*(" + "|".join(alternatives) + "))"
+
+
+def valider_enregistrer_surveillances(liste) -> list:
+    from autodl.config import BY_ENV
+    from autodl.reglages import ConfigStore
+
+    if not isinstance(liste, list):
+        return ["Corps de requête invalide."]
+    if len(liste) > MAX_SURVEILLANCES:
+        return [f"{MAX_SURVEILLANCES} surveillances maximum (limite du moteur c411)."]
+    nettoiees = []
+    vus = set()
+    for item in liste:
+        if not isinstance(item, dict):
+            return ["Surveillance invalide."]
+        nom = str(item.get("nom", "")).strip()
+        categorie = str(item.get("categorie", "")).strip()
+        if not nom:
+            return ["Chaque surveillance doit avoir un titre."]
+        cle = _normaliser(nom)
+        if cle in vus:
+            return [f"Surveillance en double : {nom}"]
+        vus.add(cle)
+        nettoiees.append({"nom": nom, "categorie": categorie})
+    motif = _motif_exclusion(nettoiees)
+    if motif:
+        try:
+            re.compile(motif, re.IGNORECASE)
+        except re.error as exc:
+            return [f"Exclusion automatique invalide : {exc}"]
+    store = ConfigStore()
+    valeurs = store.values()
+    valeurs[CLE_SURVEILLANCES] = json.dumps(nettoiees, ensure_ascii=False)
+    valeurs["FAVORIS"] = ", ".join(s["nom"] for s in nettoiees)
+    valeurs["FAVORIS_RECHERCHE"] = "true"
+    valeurs["REGEX_EXCLUSION"] = motif
+    store.save({**{k: v for k, v in valeurs.items() if k in BY_ENV},
+                CLE_SURVEILLANCES: valeurs[CLE_SURVEILLANCES]},
+               origine="Surveillances FloppyNexus")
+    write_service_log(f"Surveillances enregistrées ({len(nettoiees)}) : rien d'autre ne sera téléchargé.")
+    return []
+
+
+def _session_qbittorrent(base: str, cfg: dict):
+    ouvrir = build_opener(HTTPCookieProcessor(CookieJar()))
+    identifiants = urllib.parse.urlencode({
+        "username": cfg.get("qbit_user") or "",
+        "password": cfg.get("qbit_pass") or "",
+    }).encode()
+    reponse = ouvrir.open(Request(base + "/login", data=identifiants), timeout=8)
+    if reponse.read().strip() != b"Ok.":
+        raise RuntimeError("Connexion qBittorrent refusée.")
+    return ouvrir
+
+
+def sync_categories_qbittorrent() -> None:
+    """Range les torrents du tag géré dans la catégorie choisie pour la surveillance correspondante."""
+    try:
+        from autodl.config import build_cfg
+        from autodl.reglages import ConfigStore
+    except ImportError:
+        return
+    try:
+        store = ConfigStore()
+        cfg, _ = build_cfg(store.values())
+        gerees = [(str(s["categorie"]).strip(), _normaliser(s["nom"]))
+                  for s in lire_surveillances(store) if str(s.get("categorie", "")).strip()]
+        gerees = [(cat, mot) for cat, mot in gerees if len(mot) >= 3]
+        if not gerees or not cfg.get("qbit_url") or not cfg.get("qbit_user"):
+            return
+        base = str(cfg["qbit_url"]).rstrip("/") + "/api/v2"
+        ouvrir = _session_qbittorrent(base, cfg)
+        torrents = json.loads(ouvrir.open(base + "/torrents/info", timeout=8).read().decode("utf-8"))
+        prefixe = str(cfg.get("cat_prefix") or "c411")
+        tag_gere = _normaliser(str(cfg.get("own_tag") or "autodl"))
+        changees = 0
+        for torrent in torrents:
+            tags = {_normaliser(t) for t in str(torrent.get("tags", "")).split(",") if t.strip()}
+            if tag_gere not in tags:
+                continue
+            nom = _normaliser(str(torrent.get("name", "")))
+            categorie = str(torrent.get("category") or "")
+            if categorie and not categorie.startswith(prefixe):
+                continue
+            for cible, mot in gerees:
+                if mot in nom and categorie != cible:
+                    corps = urllib.parse.urlencode({"category": cible}).encode()
+                    try:
+                        ouvrir.open(Request(base + "/torrents/createCategory", data=corps), timeout=8)
+                    except urllib.error.HTTPError as exc:
+                        if exc.code != 409:
+                            raise
+                    corps = urllib.parse.urlencode({"hashes": torrent.get("hash", ""), "category": cible}).encode()
+                    ouvrir.open(Request(base + "/torrents/setCategory", data=corps), timeout=8)
+                    write_service_log(f"Catégorie qBittorrent : « {torrent.get('name', '')} » -> {cible}")
+                    changees += 1
+                    break
+        if changees:
+            write_service_log(f"{changees} torrent(s) rangé(s) dans leur catégorie.")
+    except Exception as exc:
+        write_service_log("Sync catégories qBittorrent : " + str(exc))
+
+
+def boucle_sync_qbittorrent() -> None:
+    time.sleep(20)
+    while not STOP_EVENT.is_set():
+        sync_categories_qbittorrent()
+        if STOP_EVENT.wait(300):
+            break
+
+
 def dashboard_html(token: str = "") -> bytes:
     page = r"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -193,18 +349,27 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 nav{display:flex;gap:8px;margin-bottom:18px}
 .onglet{border:1px solid var(--line);background:white;color:var(--muted);padding:8px 18px;border-radius:999px;font:inherit;font-weight:600;cursor:pointer}
 .onglet.actif{background:var(--blue);border-color:var(--blue);color:white}
+.ligne{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.ligne input[type=text]{flex:1;min-width:170px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font:inherit;background:white}
+.bouton{background:var(--teal);border:none;color:white;font:inherit;font-weight:650;padding:11px 22px;border-radius:999px;cursor:pointer}
+.msg{white-space:pre-wrap;margin:0 0 14px;color:var(--muted);min-height:18px}
+.msg.ko{color:#a33}
+.surv{display:flex;justify-content:space-between;align-items:center;gap:10px;background:white;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 8px}
+.surv .nom{font-weight:600}
+.surv .cat{background:#eef1ff;color:var(--blue);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;margin-left:8px}
+.surv button{border:1px solid var(--line);background:white;border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;color:var(--muted)}
+.compte{color:var(--muted);font-size:12px;margin:0 0 10px}
+.vide{color:var(--muted)}
 .groupe{margin:0 0 20px}.groupe h3{margin:0 0 4px;font-size:16px}.groupe>p{margin:0 0 12px;font-size:13px}
 .champ{margin:0 0 14px}.champ label{display:block;font-weight:600;margin-bottom:4px}
 .champ code{color:var(--muted);font-weight:400;font-size:12px}
 .champ input[type=text],.champ input[type=number],.champ select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font:inherit;background:white}
 .champ small{margin:4px 0 0}
 .case{display:flex;align-items:center;gap:8px;font-weight:400}
-#filtres-save{background:var(--teal);border:none;color:white;font:inherit;font-weight:650;padding:11px 22px;border-radius:999px;cursor:pointer}
-#filtres-msg{white-space:pre-wrap;margin:0 0 14px;color:var(--muted)}
-#filtres-msg.ko{color:#a33}
 </style></head><body><main><h1>FloppyNexus / C411</h1>
 <nav><button class="onglet actif" id="ong-etat" type="button">État</button>
-<button class="onglet" id="ong-filtres" type="button">Filtres</button></nav>
+<button class="onglet" id="ong-surv" type="button">Surveillances</button>
+<button class="onglet" id="ong-avance" type="button">Réglages avancés</button></nav>
 <section id="vue-etat">
 <p>Surveillance automatique · qBittorrent local · état actualisé toutes les 3 secondes</p>
 <div class="grid">
@@ -216,17 +381,30 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 <article><small>Erreurs consécutives</small><div class="value" id="errors">—</div></article>
 </div><div id="error"></div>
 </section>
-<section id="vue-filtres" hidden>
-<p>Favoris à surveiller et critères d'ajout. Enregistrer redémarre le moteur pour appliquer.</p>
-<div id="filtres-msg"></div>
-<div id="filtres-form">Chargement des filtres…</div>
-<button id="filtres-save" type="button" hidden>Enregistrer et redémarrer</button>
+<section id="vue-surv" hidden>
+<p>Ce que tu attends : série, saison, film, jeu… Chaque surveillance est recherchée à chaque passage, rangée dans la catégorie qBittorrent choisie — et <b>rien d'autre n'est téléchargé</b>.</p>
+<div class="msg" id="surv-msg"></div>
+<div class="ligne">
+<input type="text" id="surv-nom" placeholder="Titre, série, saison, jeu… (ex : One Piece T101)">
+<input type="text" id="surv-cat" list="cats" placeholder="Catégorie qBittorrent (ex : c411-serie)">
+<button class="bouton" id="surv-add" type="button">＋ Ajouter</button>
+<button class="onglet" id="surv-annuler" type="button" hidden>Annuler</button>
+</div>
+<datalist id="cats"><option>c411-film</option><option>c411-serie</option><option>c411-ebook</option><option>c411-bd</option><option>c411-presse</option><option>c411-livre-audio</option><option>c411-musique</option><option>c411-jeu</option></datalist>
+<p class="compte"><span id="surv-compte">0 / 15</span></p>
+<div id="surv-list" class="chargement">Chargement…</div>
+</section>
+<section id="vue-avance" hidden>
+<p>S'appliquent à toutes les surveillances. L'exclusion globale est gérée automatiquement par tes Surveillances.</p>
+<div class="msg" id="reg-msg"></div>
+<div id="reg-form" class="chargement">Chargement…</div>
+<button class="bouton" id="reg-save" type="button" hidden>Enregistrer et redémarrer</button>
 </section>
 <footer>Interface locale uniquement · aucune commande n'est accessible depuis le réseau.</footer></main>
 <script>
 const el=id=>document.getElementById(id);
 const JETON="__JETON__";
-let REG=[];
+let REG=[],SURV=[],EDITE=-1;
 function date(v){if(!v)return "—";try{return new Date(v*1000).toLocaleString("fr-FR")}catch{return "—"}}
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 async function refresh(){try{const r=await fetch("/status",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");const s=await r.json();
@@ -234,6 +412,36 @@ const names={actif:"Actif",demarrage:"Démarrage",pause:"Suspendu",pause_ratio:"
 el("state").textContent=names[s.state]||s.state||"—";el("ratio").textContent=s.ratio==null?"—":Number(s.ratio).toFixed(2);
 el("last").textContent=date(s.last_pass_at);el("added").textContent=s.last_added??"—";el("total").textContent=s.total_added??"—";el("errors").textContent=s.errors??"—";
 el("error").textContent=s.last_error||"";}catch(e){el("state").textContent="Hors ligne";el("error").textContent=e.message}}
+function activerOnglet(id){["etat","surv","avance"].forEach(v=>{el("ong-"+v).classList.toggle("actif",v===id);el("vue-"+v).hidden=v!==id});}
+el("ong-etat").onclick=()=>activerOnglet("etat");
+el("ong-surv").onclick=()=>{activerOnglet("surv");if(!SURV.charge){SURV.charge=true;chargerSurv()}};
+el("ong-avance").onclick=()=>{activerOnglet("avance");if(!REG.length)chargerReglages()};
+function smsg(t,ko){const m=el("surv-msg");m.textContent=t;m.className="msg"+(ko?" ko":"")}
+async function chargerSurv(){try{const r=await fetch("/surveillances",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");SURV=(await r.json()).surveillances||[];rendreSurv()}catch(e){el("surv-list").textContent="Surveillances indisponibles : "+e.message}}
+function rendreSurv(){
+el("surv-compte").textContent=SURV.length+" / 15";
+const l=el("surv-list");l.className="";
+if(!SURV.length){l.innerHTML='<p class="vide">Aucune surveillance pour l\'instant. Ajoute un titre ci-dessus : série, saison, film, jeu…</p>';return}
+l.innerHTML=SURV.map((s,i)=>'<div class="surv"><div><span class="nom">'+esc(s.nom)+'</span>'+(s.categorie?'<span class="cat">'+esc(s.categorie)+'</span>':'')+'</div><div><button type="button" data-a="mod" data-i="'+i+'">Modifier</button> <button type="button" data-a="sup" data-i="'+i+'">Supprimer</button></div></div>').join("");}
+el("surv-list").addEventListener("click",e=>{
+const b=e.target.closest("button");if(!b)return;const i=+b.dataset.i;
+if(b.dataset.a==="sup"){SURV.splice(i,1);envoyerSurv();return}
+EDITE=i;el("surv-nom").value=SURV[i].nom;el("surv-cat").value=SURV[i].categorie||"";
+el("surv-add").textContent="Enregistrer";el("surv-annuler").hidden=false;el("surv-nom").focus();});
+el("surv-annuler").onclick=()=>{EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true;el("surv-nom").value="";el("surv-cat").value="";smsg("")};
+el("surv-add").onclick=()=>{
+const nom=el("surv-nom").value.trim(),cat=el("surv-cat").value.trim();
+if(!nom){smsg("Indique d'abord un titre à surveiller.",true);return}
+if(EDITE<0&&SURV.length>=15){smsg("15 surveillances maximum (limite du moteur).",true);return}
+if(EDITE>=0){SURV[EDITE]={nom,categorie:cat};EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true}
+else SURV.push({nom,categorie:cat});
+el("surv-nom").value="";el("surv-cat").value="";envoyerSurv();};
+async function envoyerSurv(){
+smsg("Enregistrement…");
+try{const r=await fetch("/surveillances",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Floppy-Token":JETON},body:JSON.stringify({surveillances:SURV})});
+const d=await r.json().catch(()=>({}));
+if(!r.ok){smsg((d.erreurs||["Erreur inconnue"]).join("\n"),true);return}
+smsg("Enregistré — le moteur redémarre et ne cherchera que tes surveillances…");setTimeout(refresh,2000)}catch(e){smsg("Échec : "+e.message,true)}}
 function champ(r){
 const id="env-"+r.env;let input;
 if(r.type==="bool"){input=`<label class="case"><input type="checkbox" id="${id}" ${/^(1|true|oui|on|yes)$/i.test(r.valeur)?"checked":""}> Activé</label>`;}
@@ -241,31 +449,25 @@ else if(r.type==="choice"){input=`<select id="${id}">`+r.choix.map(c=>`<option v
 else if(r.type==="int"||r.type==="float"){input=`<input type="number" id="${id}" value="${esc(r.valeur)}" step="any"${r.minimum!=null?` min="${r.minimum}"`:""}>`;}
 else{input=`<input type="text" id="${id}" value="${esc(r.valeur)}" placeholder="${esc(r.defaut||"")}">`;}
 return `<div class="champ"><label for="${id}">${esc(r.label)} <code>${esc(r.env)}</code></label>${input}${r.aide?`<small>${esc(r.aide)}</small>`:""}</div>`;}
-function fmsg(t,ko){const m=el("filtres-msg");m.textContent=t;m.className=ko?"ko":""}
-async function chargerFiltres(){
-try{const r=await fetch("/reglages",{cache:"no-store"});if(!r.ok)throw Error((await r.json()).error||"Service indisponible");
+function rmsg(t,ko){const m=el("reg-msg");m.textContent=t;m.className="msg"+(ko?" ko":"")}
+async function chargerReglages(){
+try{const r=await fetch("/reglages",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");
 const data=await r.json();REG=data.reglages;
 let html="";
 for(const g of Object.keys(data.groupes)){
-html+=`<div class="groupe"><h3>${esc(data.groupes[g])}</h3>`;
-if(g==="favoris")html+=`<p>Ce que tu attends, séparé par des virgules. À chaque passage, le moteur cherche chaque favori — sans jamais re-télécharger ce qu'il connaît déjà.</p>`;
-html+=REG.filter(r=>r.groupe===g).map(champ).join("")+`</div>`;}
-el("filtres-form").innerHTML=html;el("filtres-save").hidden=false;
-}catch(e){el("filtres-form").textContent="Filtres indisponibles : "+e.message}}
-async function enregistrer(){
+html+=`<div class="groupe"><h3>${esc(data.groupes[g])}</h3>`+REG.filter(x=>x.groupe===g).map(champ).join("")+`</div>`;}
+el("reg-form").innerHTML=html;el("reg-save").hidden=false;
+}catch(e){el("reg-form").textContent="Réglages indisponibles : "+e.message}}
+async function envoyerReglages(){
 const valeurs={};
 for(const r of REG){const c=document.getElementById("env-"+r.env);
 valeurs[r.env]=r.type==="bool"?(c.checked?"true":"false"):c.value.trim();}
-fmsg("Enregistrement…");
+rmsg("Enregistrement…");
 try{const r=await fetch("/reglages",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Floppy-Token":JETON},body:JSON.stringify({valeurs})});
-const data=await r.json().catch(()=>({}));
-if(!r.ok){fmsg((data.erreurs||["Erreur inconnue"]).join("\n"),true);return}
-fmsg("Filtres enregistrés — le moteur redémarre pour les appliquer…");
-setTimeout(refresh,2000);}catch(e){fmsg("Échec : "+e.message,true)}}
-el("ong-etat").onclick=()=>{el("ong-etat").classList.add("actif");el("ong-filtres").classList.remove("actif");el("vue-etat").hidden=false;el("vue-filtres").hidden=true};
-el("ong-filtres").onclick=()=>{el("ong-filtres").classList.add("actif");el("ong-etat").classList.remove("actif");el("vue-etat").hidden=true;el("vue-filtres").hidden=false;
-if(!REG.length)chargerFiltres()};
-el("filtres-save").onclick=enregistrer;
+const d=await r.json().catch(()=>({}));
+if(!r.ok){rmsg((d.erreurs||["Erreur inconnue"]).join("\n"),true);return}
+rmsg("Enregistré — le moteur redémarre pour les appliquer…");setTimeout(refresh,2000)}catch(e){rmsg("Échec : "+e.message,true)}}
+el("reg-save").onclick=envoyerReglages;
 refresh();setInterval(refresh,3000);
 </script></body></html>"""
     return page.replace("__JETON__", token).encode("utf-8")
@@ -315,6 +517,9 @@ class Handler(BaseHTTPRequestHandler):
         erreurs = []
         for nom, brut in envoyes.items():
             setting = BY_ENV.get(str(nom))
+            if setting.env in REGLAGES_AUTO:
+                erreurs.append(f"Réglage géré automatiquement par les Surveillances : {nom}")
+                continue
             if setting is None or setting.secret or setting.group not in GROUPES_FILTRES:
                 erreurs.append(f"Réglage inconnu ou non modifiable ici : {nom}")
                 continue
@@ -328,8 +533,28 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"ok": False, "erreurs": erreurs})
             return
         valeurs = {k: v for k, v in valeurs.items() if k in BY_ENV}
+        valeurs.update({k: v for k, v in store.values().items() if k not in BY_ENV})
         store.save(valeurs, origine="Tableau de bord FloppyNexus")
         write_service_log(f"Réglages mis à jour depuis le tableau de bord ({len(envoyes)} champ(s)).")
+        self._json(202, {"ok": True, "redemarrage": True})
+        threading.Thread(target=redemarrer_moteur, name="redemarrage-c411", daemon=True).start()
+
+    def _enregistrer_surveillances(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+        except (ValueError, UnicodeDecodeError):
+            self._json(400, {"ok": False, "erreurs": ["Corps de requête invalide."]})
+            return
+        liste = body.get("surveillances") if isinstance(body, dict) else None
+        try:
+            erreurs = valider_enregistrer_surveillances(liste)
+        except ImportError as exc:
+            self._json(503, {"ok": False, "erreurs": [f"Moteur c411-autodl indisponible : {exc}"]})
+            return
+        if erreurs:
+            self._json(400, {"ok": False, "erreurs": erreurs})
+            return
         self._json(202, {"ok": True, "redemarrage": True})
         threading.Thread(target=redemarrer_moteur, name="redemarrage-c411", daemon=True).start()
 
@@ -345,6 +570,11 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/reglages":
             try:
                 self._json(200, reglages_payload())
+            except ImportError as exc:
+                self._json(503, {"ok": False, "error": f"Moteur c411-autodl indisponible : {exc}"})
+        elif path == "/surveillances":
+            try:
+                self._json(200, surveillances_payload())
             except ImportError as exc:
                 self._json(503, {"ok": False, "error": f"Moteur c411-autodl indisponible : {exc}"})
         elif path == "/rainmeter":
@@ -376,6 +606,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/reglages":
             self._enregistrer_reglages()
+            return
+        if path == "/surveillances":
+            self._enregistrer_surveillances()
             return
         if ENGINE is None:
             self._json(409, {"ok": False, "error": LAST_ERROR or "Moteur non initialisé."})
@@ -429,6 +662,7 @@ def main() -> int:
         HTTP_SERVER.daemon_threads = True
         http_thread = threading.Thread(target=HTTP_SERVER.serve_forever, name="api-c411", daemon=True)
         http_thread.start()
+        threading.Thread(target=boucle_sync_qbittorrent, name="sync-qbittorrent", daemon=True).start()
         write_service_log(f"API locale disponible sur http://127.0.0.1:{PORT}/")
         while not STOP_EVENT.is_set():
             write_status()
