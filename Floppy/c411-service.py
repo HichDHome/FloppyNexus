@@ -420,6 +420,39 @@ def boucle_sync_qbittorrent() -> None:
             break
 
 
+def torrents_payload() -> dict:
+    """Liste détaillée des torrents qBittorrent, la plus récente d'abord."""
+    try:
+        from autodl.config import build_cfg
+        from autodl.reglages import ConfigStore
+    except ImportError as exc:
+        return {"ok": False, "error": f"Moteur c411-autodl indisponible : {exc}"}
+    try:
+        store = ConfigStore()
+        cfg, _ = build_cfg(store.values())
+        if not cfg.get("qbit_url") or not cfg.get("qbit_user"):
+            return {"ok": False, "error": "qBittorrent n'est pas configuré dans les réglages."}
+        base = str(cfg["qbit_url"]).rstrip("/") + "/api/v2"
+        ouvrir = _session_qbittorrent(base, cfg)
+        torrents = json.loads(ouvrir.open(base + "/torrents/info", timeout=8).read().decode("utf-8"))
+        tag_gere = _normaliser(str(cfg.get("own_tag") or "autodl"))
+        tri = sorted(torrents, key=lambda t: t.get("added_on") or 0, reverse=True)
+        return {"ok": True, "tag_gere": tag_gere, "torrents": [{
+            "nom": t.get("name", ""),
+            "categorie": t.get("category") or "",
+            "tags": t.get("tags", ""),
+            "taille": t.get("size", 0),
+            "progression": t.get("progress", 0),
+            "etat": t.get("state", ""),
+            "vitesse_dl": t.get("dlspeed", 0),
+            "ratio": t.get("ratio", 0),
+            "ajoute": t.get("added_on", 0),
+            "surveille": tag_gere in {_normaliser(x) for x in str(t.get("tags", "")).split(",") if x.strip()},
+        } for t in tri]}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def dashboard_html(token: str = "") -> bytes:
     page = r"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -678,6 +711,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, surveillances_payload())
             except ImportError as exc:
                 self._json(503, {"ok": False, "error": f"Moteur c411-autodl indisponible : {exc}"})
+        elif path == "/torrents":
+            self._json(200, torrents_payload())
         elif path == "/rainmeter":
             s = snapshot()
             state = str(s.get("state", "hors_ligne")).replace(";", " ")
