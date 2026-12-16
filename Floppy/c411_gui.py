@@ -37,6 +37,34 @@ ETIQUETTES_ETAT = {
     "hors_ligne": "Service non lancé",
 }
 
+ETATS_QBIT = {
+    "downloading": "Téléchargement", "forcedDL": "Téléchargement",
+    "stalledDL": "En attente (DL)", "metaDL": "Métadonnées",
+    "queuedDL": "En file (DL)", "uploading": "Partagé", "forcedUP": "Partagé",
+    "stalledUP": "Partagé", "queuedUP": "En file (UP)",
+    "pausedDL": "En pause", "stoppedDL": "En pause",
+    "pausedUP": "Terminé", "stoppedUP": "Terminé",
+    "checkingDL": "Vérification", "checkingUP": "Vérification",
+    "moving": "Déplacement", "error": "Erreur", "missingFiles": "Fichiers manquants",
+}
+
+
+def format_taille(n) -> str:
+    n = float(n or 0)
+    for unite in ("o", "Ko", "Mo", "Go", "To"):
+        if n < 1024 or unite == "To":
+            return f"{n:.1f} {unite}"
+        n /= 1024
+    return f"{n:.1f} To"
+
+
+def format_vitesse(n) -> str:
+    return "—" if float(n or 0) < 1024 else format_taille(n) + "/s"
+
+
+def format_etat_qbit(code: str) -> str:
+    return ETATS_QBIT.get(code, code or "—")
+
 
 def _round_points(x1, y1, x2, y2, radius):
     r = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
@@ -174,18 +202,57 @@ def demarrer_service() -> str:
     return "c411-control.ps1 introuvable : lance le service depuis le tableau de bord web."
 
 
+def arbre_depuis_service_local() -> dict:
+    """Arborescence C411 lue dans c411-service.py voisin (source unique, si à jour)."""
+    try:
+        import importlib.util
+        chemin = Path(__file__).resolve().parent / "c411-service.py"
+        spec = importlib.util.spec_from_file_location("c411_service_voisin", chemin)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return dict(module.ARBRE_C411)
+    except Exception:
+        return dict(ARBRE_SECOURS)
+
+
+ARBRE_SECOURS = {
+    "Films & Vidéos": {
+        "Film": ["2000"], "Série TV": ["5000"], "Animation": ["2000", "5060"],
+        "Animation Série": ["5060"], "Documentaire": ["5070"], "Série Documentaire": ["5070"],
+        "Emission TV": ["5050"], "Concert": ["3020"], "Spectacle": ["2000"], "Sport": ["2000"],
+        "Vidéo-clips": ["2000"], "Autre": ["2000"],
+    },
+    "Ebook": {
+        "Ebooks": ["7020"], "BDs": ["7030"], "Comics": ["7030"],
+        "Magazines": ["7010"], "Livres audio": ["3030"],
+    },
+    "Musique": {"Musique": ["3000"], "Podcast Radio": ["3000"], "Samples": ["3000"]},
+    "Logiciel": {
+        "Windows": ["4000"], "Linux": ["4000"], "Mac": ["4000"],
+        "Smartphone": ["4000"], "Formation": ["4000"], "Autre": ["4000"],
+    },
+    "Jeu Vidéo": {
+        "Windows": ["4050"], "Linux": ["4050"], "Mac": ["4050"],
+        "PlayStation": ["1080", "1110", "1150"], "Xbox": ["1040", "1050", "1140"],
+        "Wii": ["1030"], "NDS / 3DS": ["1010"], "Autre": ["1000", "4050"],
+    },
+    "Émulation": {"Émulateurs": ["1000"], "Roms": ["1000"]},
+    "GPS": {"GPS": ["4000"], "Android": ["4000"], "Autre": ["4000"]},
+}
+
+
 class SurveillanceC411:
     def __init__(self, root: tk.Tk):
         self.root = root
         root.title("FloppyNexus · Surveillance C411")
         root.configure(bg=BG)
-        root.geometry("720x680")
-        root.minsize(640, 560)
+        root.geometry("760x820")
+        root.minsize(680, 640)
 
         cfg = lire_config()
         self.base = f"http://127.0.0.1:{int(cfg.get('port') or 8412)}"
         self.jeton = str(cfg.get("token") or "")
-        self.arbre = {}
+        self.arbre = arbre_depuis_service_local()
         self.surveillances = []
         self.editee = -1
 
@@ -193,6 +260,7 @@ class SurveillanceC411:
         self._construire()
         self.actualiser_surveillances()
         self.poll_etat()
+        self.poll_torrents()
 
     def _style(self):
         style = ttk.Style(self.root)
@@ -258,6 +326,7 @@ class SurveillanceC411:
         self.champ_libre = tk.Entry(formulaire, font=("Segoe UI", 9), relief="flat",
                                     highlightthickness=1, highlightbackground=LINE,
                                     highlightcolor=ACCENT, width=16)
+        self._afficher_arbre()
 
         boutons = tk.Frame(contenu, bg=PANEL)
         boutons.pack(anchor="w", pady=8)
@@ -275,8 +344,60 @@ class SurveillanceC411:
         self.zone_liste = tk.Frame(contenu, bg=PANEL)
         self.zone_liste.pack(fill="both", expand=True, pady=(4, 0))
 
+        self._construire_telechargements()
+
+    def _construire_telechargements(self):
+        panneau = RoundedPanel(self.root, pad=16)
+        panneau.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+        contenu = panneau.content
+        entete = tk.Frame(contenu, bg=PANEL)
+        entete.pack(fill="x")
+        tk.Label(entete, text="TÉLÉCHARGEMENTS QBITTORRENT", bg=PANEL, fg=MUTED,
+                 font=("Consolas", 8, "bold")).pack(side="left")
+        self.compte_dl_var = tk.StringVar(value="")
+        tk.Label(entete, textvariable=self.compte_dl_var, bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8)).pack(side="right")
+
+        cadre = tk.Frame(contenu, bg=PANEL)
+        cadre.pack(fill="both", expand=True, pady=(6, 0))
+        colonnes = ("nom", "categorie", "taille", "prog", "vitesse", "ratio", "etat")
+        self.tableau = ttk.Treeview(cadre, columns=colonnes, show="headings", height=8)
+        largeurs = {"nom": 250, "categorie": 120, "taille": 60, "prog": 70,
+                    "vitesse": 75, "ratio": 45, "etat": 100}
+        titres = {"nom": "Nom", "categorie": "Catégorie", "taille": "Taille", "prog": "Progression",
+                  "vitesse": "Vitesse", "ratio": "Ratio", "etat": "État"}
+        for col in colonnes:
+            self.tableau.heading(col, text=titres[col])
+            self.tableau.column(col, width=largeurs[col], anchor="w" if col in ("nom", "categorie", "etat") else "e",
+                                stretch=(col in ("nom", "categorie")))
+        barre = ttk.Scrollbar(cadre, orient="vertical", command=self.tableau.yview)
+        self.tableau.configure(yscrollcommand=barre.set)
+        self.tableau.pack(side="left", fill="both", expand=True)
+        barre.pack(side="right", fill="y")
+        self.tableau.tag_configure("surveille", foreground=ACCENT)
+        style = ttk.Style(self.root)
+        style.configure("Telechargements.Treeview", background=PANEL, fieldbackground=PANEL,
+                        foreground=TEXT, rowheight=24, font=("Segoe UI", 9), borderwidth=0)
+        style.configure("Telechargements.Treeview.Heading", background=BG, foreground=MUTED,
+                        font=("Consolas", 8, "bold"), borderwidth=0)
+        self.tableau.configure(style="Telechargements.Treeview")
+        style.map("Telechargements.Treeview", background=[("selected", "#e5e8ff")],
+                  foreground=[("selected", TEXT)])
+        self.tableau.tag_configure("surveille", foreground=ACCENT)
+
+        self.erreur_dl_var = tk.StringVar(value="")
+        tk.Label(contenu, textvariable=self.erreur_dl_var, bg=PANEL, fg=DANGER,
+                 font=("Segoe UI", 8), wraplength=640, justify="left").pack(fill="x", pady=(6, 0))
+
     def _url_etat(self) -> str:
         return f"Connecté à {self.base}"
+
+    def _afficher_arbre(self):
+        domaines = [""] + list(self.arbre)
+        self.combo_domaine.configure(values=domaines)
+        domaine = self.combo_domaine.get()
+        if domaine and domaine in self.arbre:
+            self.combo_sous.configure(values=[""] + list(self.arbre[domaine]))
 
     def poll_etat(self):
         def travail():
@@ -304,6 +425,35 @@ class SurveillanceC411:
     def _demarrer_service(self):
         self.statut_var.set(demarrer_service())
 
+    def poll_torrents(self):
+        def travail():
+            try:
+                data = api_get(self.base, "/torrents")
+                self.root.after(0, lambda: self._afficher_torrents(data))
+            except Exception as exc:
+                self.root.after(0, lambda: self._afficher_torrents({"ok": False, "error": str(exc)}))
+        threading.Thread(target=travail, daemon=True).start()
+        self.root.after(5000, self.poll_torrents)
+
+    def _afficher_torrents(self, data):
+        self.tableau.delete(*self.tableau.get_children())
+        if not data.get("ok"):
+            self.erreur_dl_var.set(f"qBittorrent injoignable : {data.get('error', 'erreur inconnue')}")
+            self.compte_dl_var.set("")
+            return
+        self.erreur_dl_var.set("")
+        torrents = data.get("torrents") or []
+        en_cours = sum(1 for t in torrents if t.get("vitesse_dl", 0) > 0 or str(t.get("etat", "")).endswith("DL"))
+        self.compte_dl_var.set(f"{len(torrents)} torrents · {en_cours} en cours")
+        for t in torrents:
+            progression = f"{float(t.get('progression') or 0) * 100:.0f} %"
+            valeurs = (t.get("nom", ""), t.get("categorie") or "—",
+                       format_taille(t.get("taille")), progression,
+                       format_vitesse(t.get("vitesse_dl")), f"{float(t.get('ratio') or 0):.2f}",
+                       format_etat_qbit(str(t.get("etat", ""))))
+            self.tableau.insert("", "end", values=valeurs,
+                                tags=("surveille",) if t.get("surveille") else ())
+
     def actualiser_surveillances(self):
         def travail():
             try:
@@ -319,14 +469,14 @@ class SurveillanceC411:
         self.zone_liste.pack(fill="both", expand=True, pady=(4, 0))
         if erreur:
             self.statut_var.set(f"Service injoignable ({erreur}) — clique « Démarrer le service ».")
-            self.arbre, self.surveillances = {}, []
+            self.surveillances = []
         else:
             self.statut_var.set(self._url_etat())
-            self.arbre = data.get("arbre") or {}
+            if not data.get("arbre"):
+                self.statut_var.set(self._url_etat() + "  ·  service ancien : mets à jour c411-service.py puis redémarre-le pour les catégories automatiques.")
+            self.arbre = data.get("arbre") or self.arbre
             self.surveillances = [s for s in (data.get("surveillances") or []) if isinstance(s, dict)]
-            if not self.combo_domaine.cget("values"):
-                domaines = [""] + list(self.arbre)
-                self.combo_domaine.configure(values=domaines)
+            self._afficher_arbre()
         self.compte_var.set(f"{len(self.surveillances)} / {data.get('max', 15) if data else 15}")
         if not self.surveillances:
             tk.Label(self.zone_liste, text="Aucune surveillance. Ajoute un titre ci-dessus.",
