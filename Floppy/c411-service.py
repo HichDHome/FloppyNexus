@@ -97,7 +97,87 @@ def write_status() -> None:
     temp.replace(STATUS_PATH)
 
 
-def dashboard_html() -> bytes:
+GROUPES_FILTRES = ("favoris", "filtres", "qualite", "upload")
+
+
+def demarrer_moteur() -> None:
+    """Construit et démarre le moteur d'après les réglages actuels."""
+    global ENGINE, CFG_ERRORS, SERVICE_STATE, LAST_ERROR
+    from autodl.config import build_cfg
+    from autodl.contexte import build_context
+    from autodl.engine import Engine
+    from autodl.reglages import ConfigStore
+
+    ENGINE = None
+    CFG_ERRORS = []
+    store = ConfigStore()
+    cfg, CFG_ERRORS = build_cfg(store.values())
+    if CFG_ERRORS:
+        SERVICE_STATE = "configuration_incomplete"
+        LAST_ERROR = " ; ".join(CFG_ERRORS)
+        write_service_log("Configuration incomplète : " + LAST_ERROR)
+        return
+    interval = max(int(cfg.get("boucle") or 300), 1)
+    ENGINE = Engine(cfg, interval=interval, ctx=build_context(cfg))
+    ENGINE.start()
+    SERVICE_STATE = "actif"
+    write_service_log(f"Moteur c411-autodl démarré depuis {C411_ROOT} (intervalle {interval}s).")
+
+
+def redemarrer_moteur() -> None:
+    """Arrête le moteur puis le relance avec les réglages à jour."""
+    global SERVICE_STATE, LAST_ERROR
+    try:
+        if ENGINE is not None:
+            ENGINE.stop(timeout=60)
+    except Exception as exc:
+        write_service_log("Erreur à l'arrêt du moteur (redémarrage) : " + str(exc))
+    SERVICE_STATE = "demarrage"
+    try:
+        demarrer_moteur()
+    except Exception as exc:
+        SERVICE_STATE = "erreur"
+        LAST_ERROR = str(exc)
+        write_service_log("Redémarrage impossible : " + LAST_ERROR)
+    try:
+        write_status()
+    except Exception:
+        pass
+
+
+def reglages_payload() -> dict:
+    """Schéma et valeurs brutes des réglages exposés au tableau de bord (sans les secrets)."""
+    from autodl.config import GROUPS, SETTINGS
+    from autodl.reglages import ConfigStore
+
+    store = ConfigStore()
+    values = store.values()
+    reglages = []
+    for groupe in GROUPES_FILTRES:
+        for s in SETTINGS:
+            if s.group != groupe or s.secret:
+                continue
+            reglages.append({
+                "env": s.env,
+                "label": s.label,
+                "aide": s.help,
+                "type": s.kind,
+                "groupe": s.group,
+                "valeur": values.get(s.env, ""),
+                "defaut": "" if s.default is None or s.kind in ("list", "words", "profiles") else str(s.default),
+                "choix": list(s.choices),
+                "minimum": s.minimum,
+            })
+    groupes = {g: GROUPS[g][0] for g in GROUPES_FILTRES}
+    return {
+        "ok": True,
+        "source": "donnees/config.json" if store.exists() else ".env",
+        "groupes": groupes,
+        "reglages": reglages,
+    }
+
+
+def dashboard_html(token: str = "") -> bytes:
     page = r"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FloppyNexus · C411</title>
@@ -110,7 +190,22 @@ article{background:white;border:1px solid var(--line);border-radius:15px;padding
 small{display:block;color:var(--muted);margin-bottom:8px}.value{font-size:20px;font-weight:650;overflow-wrap:anywhere}
 #state{color:var(--teal)}#error{white-space:pre-wrap;color:#a33;margin-top:16px}
 footer{margin-top:22px;color:var(--muted);font-size:12px}
+nav{display:flex;gap:8px;margin-bottom:18px}
+.onglet{border:1px solid var(--line);background:white;color:var(--muted);padding:8px 18px;border-radius:999px;font:inherit;font-weight:600;cursor:pointer}
+.onglet.actif{background:var(--blue);border-color:var(--blue);color:white}
+.groupe{margin:0 0 20px}.groupe h3{margin:0 0 4px;font-size:16px}.groupe>p{margin:0 0 12px;font-size:13px}
+.champ{margin:0 0 14px}.champ label{display:block;font-weight:600;margin-bottom:4px}
+.champ code{color:var(--muted);font-weight:400;font-size:12px}
+.champ input[type=text],.champ input[type=number],.champ select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font:inherit;background:white}
+.champ small{margin:4px 0 0}
+.case{display:flex;align-items:center;gap:8px;font-weight:400}
+#filtres-save{background:var(--teal);border:none;color:white;font:inherit;font-weight:650;padding:11px 22px;border-radius:999px;cursor:pointer}
+#filtres-msg{white-space:pre-wrap;margin:0 0 14px;color:var(--muted)}
+#filtres-msg.ko{color:#a33}
 </style></head><body><main><h1>FloppyNexus / C411</h1>
+<nav><button class="onglet actif" id="ong-etat" type="button">État</button>
+<button class="onglet" id="ong-filtres" type="button">Filtres</button></nav>
+<section id="vue-etat">
 <p>Surveillance automatique · qBittorrent local · état actualisé toutes les 3 secondes</p>
 <div class="grid">
 <article><small>État du moteur</small><div class="value" id="state">Connexion…</div></article>
@@ -119,18 +214,61 @@ footer{margin-top:22px;color:var(--muted);font-size:12px}
 <article><small>Ajouts au dernier passage</small><div class="value" id="added">—</div></article>
 <article><small>Total ajouté depuis démarrage</small><div class="value" id="total">—</div></article>
 <article><small>Erreurs consécutives</small><div class="value" id="errors">—</div></article>
-</div><div id="error"></div><footer>Interface locale uniquement · aucune commande n'est accessible depuis le réseau.</footer></main>
+</div><div id="error"></div>
+</section>
+<section id="vue-filtres" hidden>
+<p>Favoris à surveiller et critères d'ajout. Enregistrer redémarre le moteur pour appliquer.</p>
+<div id="filtres-msg"></div>
+<div id="filtres-form">Chargement des filtres…</div>
+<button id="filtres-save" type="button" hidden>Enregistrer et redémarrer</button>
+</section>
+<footer>Interface locale uniquement · aucune commande n'est accessible depuis le réseau.</footer></main>
 <script>
 const el=id=>document.getElementById(id);
+const JETON="__JETON__";
+let REG=[];
 function date(v){if(!v)return "—";try{return new Date(v*1000).toLocaleString("fr-FR")}catch{return "—"}}
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 async function refresh(){try{const r=await fetch("/status",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");const s=await r.json();
 const names={actif:"Actif",demarrage:"Démarrage",pause:"Suspendu",pause_ratio:"Pause ratio",passage:"Passage en cours",tache:"Tâche en cours",panne:"En panne",configuration_incomplete:"Configuration incomplète",arrete:"Arrêté"};
 el("state").textContent=names[s.state]||s.state||"—";el("ratio").textContent=s.ratio==null?"—":Number(s.ratio).toFixed(2);
 el("last").textContent=date(s.last_pass_at);el("added").textContent=s.last_added??"—";el("total").textContent=s.total_added??"—";el("errors").textContent=s.errors??"—";
 el("error").textContent=s.last_error||"";}catch(e){el("state").textContent="Hors ligne";el("error").textContent=e.message}}
+function champ(r){
+const id="env-"+r.env;let input;
+if(r.type==="bool"){input=`<label class="case"><input type="checkbox" id="${id}" ${/^(1|true|oui|on|yes)$/i.test(r.valeur)?"checked":""}> Activé</label>`;}
+else if(r.type==="choice"){input=`<select id="${id}">`+r.choix.map(c=>`<option value="${esc(c)}" ${r.valeur===c?"selected":""}>${esc(c)}</option>`).join("")+`</select>`;}
+else if(r.type==="int"||r.type==="float"){input=`<input type="number" id="${id}" value="${esc(r.valeur)}" step="any"${r.minimum!=null?` min="${r.minimum}"`:""}>`;}
+else{input=`<input type="text" id="${id}" value="${esc(r.valeur)}" placeholder="${esc(r.defaut||"")}">`;}
+return `<div class="champ"><label for="${id}">${esc(r.label)} <code>${esc(r.env)}</code></label>${input}${r.aide?`<small>${esc(r.aide)}</small>`:""}</div>`;}
+function fmsg(t,ko){const m=el("filtres-msg");m.textContent=t;m.className=ko?"ko":""}
+async function chargerFiltres(){
+try{const r=await fetch("/reglages",{cache:"no-store"});if(!r.ok)throw Error((await r.json()).error||"Service indisponible");
+const data=await r.json();REG=data.reglages;
+let html="";
+for(const g of Object.keys(data.groupes)){
+html+=`<div class="groupe"><h3>${esc(data.groupes[g])}</h3>`;
+if(g==="favoris")html+=`<p>Ce que tu attends, séparé par des virgules. À chaque passage, le moteur cherche chaque favori — sans jamais re-télécharger ce qu'il connaît déjà.</p>`;
+html+=REG.filter(r=>r.groupe===g).map(champ).join("")+`</div>`;}
+el("filtres-form").innerHTML=html;el("filtres-save").hidden=false;
+}catch(e){el("filtres-form").textContent="Filtres indisponibles : "+e.message}}
+async function enregistrer(){
+const valeurs={};
+for(const r of REG){const c=document.getElementById("env-"+r.env);
+valeurs[r.env]=r.type==="bool"?(c.checked?"true":"false"):c.value.trim();}
+fmsg("Enregistrement…");
+try{const r=await fetch("/reglages",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Floppy-Token":JETON},body:JSON.stringify({valeurs})});
+const data=await r.json().catch(()=>({}));
+if(!r.ok){fmsg((data.erreurs||["Erreur inconnue"]).join("\n"),true);return}
+fmsg("Filtres enregistrés — le moteur redémarre pour les appliquer…");
+setTimeout(refresh,2000);}catch(e){fmsg("Échec : "+e.message,true)}}
+el("ong-etat").onclick=()=>{el("ong-etat").classList.add("actif");el("ong-filtres").classList.remove("actif");el("vue-etat").hidden=false;el("vue-filtres").hidden=true};
+el("ong-filtres").onclick=()=>{el("ong-filtres").classList.add("actif");el("ong-etat").classList.remove("actif");el("vue-etat").hidden=true;el("vue-filtres").hidden=false;
+if(!REG.length)chargerFiltres()};
+el("filtres-save").onclick=enregistrer;
 refresh();setInterval(refresh,3000);
 </script></body></html>"""
-    return page.encode("utf-8")
+    return page.replace("__JETON__", token).encode("utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -154,15 +292,61 @@ class Handler(BaseHTTPRequestHandler):
     def _local_only(self) -> bool:
         return self.client_address[0] in ("127.0.0.1", "::1")
 
+    def _enregistrer_reglages(self) -> None:
+        """Valide puis enregistre les filtres envoyés par le tableau de bord, puis redémarre le moteur."""
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+        except (ValueError, UnicodeDecodeError):
+            self._json(400, {"ok": False, "erreurs": ["Corps de requête invalide."]})
+            return
+        envoyes = body.get("valeurs") if isinstance(body, dict) else None
+        if not isinstance(envoyes, dict) or not envoyes:
+            self._json(400, {"ok": False, "erreurs": ["Aucune valeur reçue."]})
+            return
+        try:
+            from autodl.config import BY_ENV, parse_value
+            from autodl.reglages import ConfigStore
+        except ImportError as exc:
+            self._json(503, {"ok": False, "erreurs": [f"Moteur c411-autodl indisponible : {exc}"]})
+            return
+        store = ConfigStore()
+        valeurs = store.values()
+        erreurs = []
+        for nom, brut in envoyes.items():
+            setting = BY_ENV.get(str(nom))
+            if setting is None or setting.secret or setting.group not in GROUPES_FILTRES:
+                erreurs.append(f"Réglage inconnu ou non modifiable ici : {nom}")
+                continue
+            try:
+                parse_value(setting, str(brut))
+            except ValueError as exc:
+                erreurs.append(str(exc))
+                continue
+            valeurs[setting.env] = str(brut).strip()
+        if erreurs:
+            self._json(400, {"ok": False, "erreurs": erreurs})
+            return
+        valeurs = {k: v for k, v in valeurs.items() if k in BY_ENV}
+        store.save(valeurs, origine="Tableau de bord FloppyNexus")
+        write_service_log(f"Réglages mis à jour depuis le tableau de bord ({len(envoyes)} champ(s)).")
+        self._json(202, {"ok": True, "redemarrage": True})
+        threading.Thread(target=redemarrer_moteur, name="redemarrage-c411", daemon=True).start()
+
     def do_GET(self):
         if not self._local_only():
             self._json(403, {"ok": False, "error": "Accès local uniquement."})
             return
         path = urlparse(self.path).path
         if path == "/":
-            self._send(200, dashboard_html(), "text/html; charset=utf-8")
+            self._send(200, dashboard_html(TOKEN), "text/html; charset=utf-8")
         elif path == "/status":
             self._json(200, snapshot())
+        elif path == "/reglages":
+            try:
+                self._json(200, reglages_payload())
+            except ImportError as exc:
+                self._json(503, {"ok": False, "error": f"Moteur c411-autodl indisponible : {exc}"})
         elif path == "/rainmeter":
             s = snapshot()
             state = str(s.get("state", "hors_ligne")).replace(";", " ")
@@ -185,6 +369,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/action/arret":
             self._json(202, {"ok": True, "action": "arret"})
             threading.Thread(target=stop_service, name="arret-c411", daemon=True).start()
+            return
+        if path == "/action/redemarrer":
+            self._json(202, {"ok": True, "action": "redemarrer"})
+            threading.Thread(target=redemarrer_moteur, name="redemarrage-c411", daemon=True).start()
+            return
+        if path == "/reglages":
+            self._enregistrer_reglages()
             return
         if ENGINE is None:
             self._json(409, {"ok": False, "error": LAST_ERROR or "Moteur non initialisé."})
@@ -221,28 +412,12 @@ def main() -> int:
         C411_ROOT, TOKEN, PORT = cfg_file["root"], cfg_file["token"], cfg_file["port"]
         sys.path.insert(0, str(C411_ROOT))
         from autodl.cli import setup_logging
-        from autodl.config import build_cfg
-        from autodl.contexte import build_context
-        from autodl.engine import Engine
-        from autodl.reglages import ConfigStore
 
         os.chdir(C411_ROOT)
         # setup_logging crée son fichier dans donnees/ : garantir le dossier avant l'ouverture.
         (C411_ROOT / "donnees").mkdir(parents=True, exist_ok=True)
         setup_logging(False)
-        store = ConfigStore()
-        cfg, CFG_ERRORS = build_cfg(store.values())
-        if CFG_ERRORS:
-            SERVICE_STATE = "configuration_incomplete"
-            LAST_ERROR = " ; ".join(CFG_ERRORS)
-            write_service_log("Configuration incomplète : " + LAST_ERROR)
-        else:
-            interval = max(int(cfg.get("boucle") or 300), 1)
-            context = build_context(cfg)
-            ENGINE = Engine(cfg, interval=interval, ctx=context)
-            ENGINE.start()
-            SERVICE_STATE = "actif"
-            write_service_log(f"Moteur c411-autodl démarré depuis {C411_ROOT} (intervalle {interval}s).")
+        demarrer_moteur()
     except Exception as exc:
         SERVICE_STATE = "erreur"
         LAST_ERROR = str(exc)
