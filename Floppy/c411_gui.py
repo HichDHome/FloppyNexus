@@ -1,0 +1,450 @@
+# -*- coding: utf-8 -*-
+"""Fenêtre locale de surveillance C411 (état + surveillances) pour FloppyNexus."""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import tkinter as tk
+import urllib.error
+import urllib.request
+import webbrowser
+from pathlib import Path
+from tkinter import ttk
+
+APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
+CONFIG_PATH = APPDATA / "FloppyNexus" / "c411-service.json"
+
+BG = "#eff1f7"
+PANEL = "#ffffff"
+TEXT = "#202943"
+MUTED = "#78829a"
+ACCENT = "#5868f5"
+TEAL = "#219991"
+DANGER = "#d65e7c"
+LINE = "#e1e5ef"
+ETIQUETTES_ETAT = {
+    "actif": "Actif",
+    "demarrage": "Démarrage",
+    "pause": "Suspendu",
+    "pause_ratio": "Pause ratio",
+    "passage": "Passage en cours",
+    "tache": "Tâche en cours",
+    "panne": "En panne",
+    "configuration_incomplete": "Configuration incomplète",
+    "arret": "Arrêté",
+    "hors_ligne": "Service non lancé",
+}
+
+
+def _round_points(x1, y1, x2, y2, radius):
+    r = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
+    return [x1+r,y1, x2-r,y1, x2-r/2,y1, x2,y1+r/2,
+            x2,y1+r, x2,y2-r, x2,y2-r/2, x2-r/2,y2,
+            x2-r,y2, x1+r,y2, x1+r/2,y2, x1,y2-r/2,
+            x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
+
+
+class RoundedPanel(tk.Frame):
+    """Panneau clair aux coins doux, dessiné sur Canvas (même style que lampe_gui)."""
+
+    def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
+        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
+        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
+        self.fill, self.pad, self.radius, self.shadow = fill, pad, radius, shadow
+        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
+        self.canvas.pack(fill="both", expand=True)
+        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
+        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
+        self.canvas.bind("<Configure>", self._resize)
+        self.content.bind("<Configure>", self._content_resize)
+        self._background = []
+
+    def _content_resize(self, event=None):
+        height = self.content.winfo_reqheight() + self.pad * 2 + 5
+        if abs(self.canvas.winfo_height() - height) > 2:
+            self.canvas.configure(height=height)
+        self._draw()
+
+    def _resize(self, event):
+        self.canvas.coords(self.window, self.pad, self.pad)
+        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
+        self._draw(event.width, event.height)
+
+    def _draw(self, width=None, height=None):
+        width = width or self.canvas.winfo_width()
+        height = height or self.canvas.winfo_height()
+        if width < 3 or height < 3:
+            return
+        for item in self._background:
+            self.canvas.delete(item)
+        self._background.clear()
+        if self.shadow:
+            ombre = self.canvas.create_polygon(
+                *_round_points(3, 5, width-3, height-2, self.radius),
+                smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
+            self._background.append(ombre)
+        panneau = self.canvas.create_polygon(
+            *_round_points(2, 1, width-4, height-6, self.radius),
+            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
+        self._background.append(panneau)
+        if self.shadow:
+            self.canvas.tag_lower(ombre)
+            self.canvas.tag_raise(panneau, ombre)
+        self.canvas.tag_raise(self.window, panneau)
+
+
+class PillButton(tk.Canvas):
+    """Bouton doux façon mobile (même style que lampe_gui)."""
+
+    PALETTES = {
+        "accent": ("#5868f5", "#ffffff"),
+        "primary": ("#202943", "#ffffff"),
+        "quiet": ("#eff1f7", "#303b58"),
+        "valider": ("#219991", "#ffffff"),
+        "danger": ("#d65e7c", "#ffffff"),
+    }
+
+    def __init__(self, parent, text, command, variant="quiet", width=None, height=36):
+        self.label, self.command, self.variant = text, command, variant
+        self.button_width = width or max(72, len(text) * 7 + 28)
+        self.button_height = height
+        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
+        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self._paint(False)
+        self.bind("<Enter>", lambda _e: self._paint(True))
+        self.bind("<Leave>", lambda _e: self._paint(False))
+        self.bind("<ButtonRelease-1>", self._click)
+
+    def _paint(self, hover):
+        bg, fg = self.PALETTES[self.variant]
+        if hover:
+            bg = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0",
+                  "valider": "#2bb3a9", "danger": "#e1738f"}[self.variant]
+        self.delete("all")
+        self.create_polygon(*_round_points(1, 1, self.button_width-1, self.button_height-1, self.button_height/2),
+                            smooth=True, splinesteps=16, fill=bg, outline="")
+        self.create_text(self.button_width/2, self.button_height/2, text=self.label,
+                         fill=fg, font=("Segoe UI Semibold", 9))
+
+    def _click(self, _event):
+        if self.command:
+            self.command()
+
+    def set_text(self, text):
+        self.label = text
+        self._paint(False)
+
+
+def lire_config() -> dict:
+    """Port et jeton du service C411, depuis %LOCALAPPDATA%\\FloppyNexus\\c411-service.json."""
+    try:
+        return json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+def api_get(base: str, chemin: str, timeout: float = 4.0) -> dict:
+    with urllib.request.urlopen(base.rstrip("/") + chemin, timeout=timeout) as reponse:
+        return json.loads(reponse.read().decode("utf-8"))
+
+
+def api_post(base: str, chemin: str, jeton: str, donnees: dict, timeout: float = 15.0) -> dict:
+    corps = json.dumps(donnees, ensure_ascii=False).encode("utf-8")
+    requete = urllib.request.Request(base.rstrip("/") + chemin, data=corps, method="POST",
+                                     headers={"Content-Type": "application/json",
+                                              "X-Floppy-Token": jeton})
+    with urllib.request.urlopen(requete, timeout=timeout) as reponse:
+        return json.loads(reponse.read().decode("utf-8"))
+
+
+def demarrer_service() -> str:
+    """Tente de démarrer le service via c411-control.ps1, à côté du script ou à la racine."""
+    candidats = [Path(__file__).resolve().parent / "c411-control.ps1",
+                 Path(__file__).resolve().parent.parent / "c411-control.ps1"]
+    for controle in candidats:
+        if controle.is_file():
+            subprocess.Popen(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(controle), "-Action", "start"],
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return "Service relancé, reconnecte-toi dans quelques secondes."
+    return "c411-control.ps1 introuvable : lance le service depuis le tableau de bord web."
+
+
+class SurveillanceC411:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        root.title("FloppyNexus · Surveillance C411")
+        root.configure(bg=BG)
+        root.geometry("720x680")
+        root.minsize(640, 560)
+
+        cfg = lire_config()
+        self.base = f"http://127.0.0.1:{int(cfg.get('port') or 8412)}"
+        self.jeton = str(cfg.get("token") or "")
+        self.arbre = {}
+        self.surveillances = []
+        self.editee = -1
+
+        self._style()
+        self._construire()
+        self.actualiser_surveillances()
+        self.poll_etat()
+
+    def _style(self):
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure("TFrame", background=BG)
+        style.configure("TLabel", background=BG, foreground=TEXT, font=("Segoe UI", 10))
+        style.configure("TCombobox", fieldbackground=PANEL, background=PANEL,
+                        foreground=TEXT, arrowcolor=TEXT)
+
+    def _construire(self):
+        titre = tk.Frame(self.root, bg=BG)
+        titre.pack(fill="x", padx=24, pady=(20, 8))
+        tk.Label(titre, text="FloppyNexus / C411", bg=BG, fg=TEXT,
+                 font=("Segoe UI Semibold", 18)).pack(side="left")
+        tk.Label(titre, text="SURVEILLANCE LOCALE", bg=BG, fg=MUTED,
+                 font=("Consolas", 8, "bold")).pack(side="right")
+
+        etat = RoundedPanel(self.root, pad=16)
+        etat.pack(fill="x", padx=24, pady=6)
+        ligne = etat.content
+        self.etat_var = tk.StringVar(value="Connexion…")
+        self.ratio_var = tk.StringVar(value="—")
+        self.dernier_var = tk.StringVar(value="—")
+        for txt, var, coul in (("État du moteur", self.etat_var, TEAL),
+                               ("Ratio c411", self.ratio_var, TEXT),
+                               ("Dernier passage", self.dernier_var, TEXT)):
+            col = tk.Frame(ligne, bg=PANEL)
+            col.pack(side="left", expand=True, fill="x")
+            tk.Label(col, text=txt.upper(), bg=PANEL, fg=MUTED,
+                     font=("Consolas", 8, "bold")).pack(anchor="w")
+            tk.Label(col, textvariable=var, bg=PANEL, fg=coul,
+                     font=("Segoe UI Semibold", 13)).pack(anchor="w")
+
+        self.statut_var = tk.StringVar(value="")
+        tk.Label(self.root, textvariable=self.statut_var, bg=BG, fg=MUTED,
+                 font=("Segoe UI", 9), wraplength=640, justify="left").pack(fill="x", padx=28)
+
+        panneau = RoundedPanel(self.root, pad=16)
+        panneau.pack(fill="both", expand=True, padx=24, pady=(6, 20))
+        contenu = panneau.content
+
+        tk.Label(contenu, text="SURVEILLANCES", bg=PANEL, fg=MUTED,
+                 font=("Consolas", 8, "bold")).pack(anchor="w")
+        tk.Label(contenu, text="Chaque titre est recherché à chaque passage et rangé dans sa catégorie — rien d'autre n'est téléchargé.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=640,
+                 justify="left").pack(anchor="w", pady=(2, 8))
+
+        formulaire = tk.Frame(contenu, bg=PANEL)
+        formulaire.pack(fill="x")
+        self.champ_nom = tk.Entry(formulaire, font=("Segoe UI", 10), relief="flat",
+                                  highlightthickness=1, highlightbackground=LINE,
+                                  highlightcolor=ACCENT)
+        self.champ_nom.pack(side="left", fill="x", expand=True, ipady=5)
+        self.champ_nom.bind("<Return>", lambda _e: self.enregistrer())
+        self.combo_domaine = ttk.Combobox(formulaire, state="readonly", width=16)
+        self.combo_domaine.pack(side="left", padx=(6, 0))
+        self.combo_domaine.bind("<<ComboboxSelected>>", lambda _e: self._remplir_sous())
+        self.combo_sous = ttk.Combobox(formulaire, state="readonly", width=16)
+        self.combo_sous.pack(side="left", padx=(6, 0))
+        self.champ_libre = tk.Entry(formulaire, font=("Segoe UI", 9), relief="flat",
+                                    highlightthickness=1, highlightbackground=LINE,
+                                    highlightcolor=ACCENT, width=16)
+
+        boutons = tk.Frame(contenu, bg=PANEL)
+        boutons.pack(anchor="w", pady=8)
+        self.bouton_principal = PillButton(boutons, "＋ Ajouter", self.enregistrer, variant="valider")
+        self.bouton_principal.pack(side="left")
+        PillButton(boutons, "Annuler", self.annuler_edition).pack(side="left", padx=(8, 8))
+        PillButton(boutons, "Actualiser", self.actualiser_surveillances).pack(side="left")
+        PillButton(boutons, "Tableau de bord web", lambda: webbrowser.open(self.base + "/")).pack(side="left", padx=(8, 0))
+        PillButton(boutons, "Démarrer le service", self._demarrer_service).pack(side="left", padx=(8, 0))
+
+        self.compte_var = tk.StringVar(value="0 / 15")
+        tk.Label(contenu, textvariable=self.compte_var, bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8)).pack(anchor="w")
+
+        self.zone_liste = tk.Frame(contenu, bg=PANEL)
+        self.zone_liste.pack(fill="both", expand=True, pady=(4, 0))
+
+    def _url_etat(self) -> str:
+        return f"Connecté à {self.base}"
+
+    def poll_etat(self):
+        def travail():
+            try:
+                s = api_get(self.base, "/status")
+                self.root.after(0, lambda: self._afficher_etat(s, None))
+            except Exception as exc:
+                self.root.after(0, lambda: self._afficher_etat(None, exc))
+        threading.Thread(target=travail, daemon=True).start()
+        self.root.after(3000, self.poll_etat)
+
+    def _afficher_etat(self, s, erreur):
+        if erreur or not s:
+            self.etat_var.set("Service non lancé")
+            self.ratio_var.set("—")
+            self.dernier_var.set("—")
+            return
+        self.etat_var.set(ETIQUETTES_ETAT.get(s.get("state"), s.get("state") or "—"))
+        ratio = s.get("ratio")
+        self.ratio_var.set("—" if ratio is None else f"{float(ratio):.2f}")
+        dernier = s.get("last_pass_at")
+        import time as _time
+        self.dernier_var.set("—" if not dernier else _time.strftime("%d/%m %H:%M", _time.localtime(dernier)))
+
+    def _demarrer_service(self):
+        self.statut_var.set(demarrer_service())
+
+    def actualiser_surveillances(self):
+        def travail():
+            try:
+                data = api_get(self.base, "/surveillances")
+                self.root.after(0, lambda: self._charger(data, None))
+            except Exception as exc:
+                self.root.after(0, lambda: self._charger(None, exc))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _charger(self, data, erreur):
+        self.zone_liste.destroy()
+        self.zone_liste = tk.Frame(self.zone_liste.master, bg=PANEL)
+        self.zone_liste.pack(fill="both", expand=True, pady=(4, 0))
+        if erreur:
+            self.statut_var.set(f"Service injoignable ({erreur}) — clique « Démarrer le service ».")
+            self.arbre, self.surveillances = {}, []
+        else:
+            self.statut_var.set(self._url_etat())
+            self.arbre = data.get("arbre") or {}
+            self.surveillances = [s for s in (data.get("surveillances") or []) if isinstance(s, dict)]
+            if not self.combo_domaine.cget("values"):
+                domaines = [""] + list(self.arbre)
+                self.combo_domaine.configure(values=domaines)
+        self.compte_var.set(f"{len(self.surveillances)} / {data.get('max', 15) if data else 15}")
+        if not self.surveillances:
+            tk.Label(self.zone_liste, text="Aucune surveillance. Ajoute un titre ci-dessus.",
+                     bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=6)
+            return
+        for i, s in enumerate(self.surveillances):
+            ligne = tk.Frame(self.zone_liste, bg=PANEL)
+            ligne.pack(fill="x", pady=2)
+            tk.Label(ligne, text=s.get("nom", ""), bg=PANEL, fg=TEXT,
+                     font=("Segoe UI Semibold", 10)).pack(side="left")
+            if s.get("categorie"):
+                tk.Label(ligne, text=s["categorie"], bg="#eef1ff", fg=ACCENT,
+                         font=("Segoe UI Semibold", 8), padx=8, pady=2).pack(side="left", padx=(8, 0))
+            PillButton(ligne, "Modifier", lambda i=i: self.modifier(i), width=70, height=26).pack(side="right")
+            PillButton(ligne, "Supprimer", lambda i=i: self.supprimer(i), variant="danger", width=80, height=26).pack(side="right", padx=(0, 6))
+
+    def _remplir_sous(self):
+        domaine = self.combo_domaine.get()
+        sous = list(self.arbre.get(domaine, {}))
+        self.combo_sous.configure(values=[""] + sous)
+        self.combo_sous.set("" if not sous else self.combo_sous.get() if self.combo_sous.get() in sous else "")
+        if domaine and self.champ_libre.winfo_ismapped():
+            self.champ_libre.pack_forget()
+
+    def _categorie_choisie(self) -> str:
+        if self.champ_libre.winfo_ismapped():
+            return self.champ_libre.get().strip()
+        domaine, sous = self.combo_domaine.get(), self.combo_sous.get()
+        return f"{domaine} · {sous}" if domaine and sous else ""
+
+    def _choisir_categorie(self, valeur: str):
+        self.champ_libre.pack_forget()
+        domaine, _, sous = valeur.partition(" · ")
+        if domaine in self.arbre and sous in self.arbre[domaine]:
+            self.combo_domaine.set(domaine)
+            self._remplir_sous()
+            self.combo_sous.set(sous)
+        elif valeur:
+            self.combo_domaine.set("")
+            self.combo_sous.set("")
+            self.combo_sous.configure(values=[""])
+            self.champ_libre.delete(0, "end")
+            self.champ_libre.insert(0, valeur)
+            self.champ_libre.pack(side="left", padx=(6, 0))
+        else:
+            self.combo_domaine.set("")
+            self.combo_sous.set("")
+            self.combo_sous.configure(values=[""])
+
+    def modifier(self, i):
+        s = self.surveillances[i]
+        self.editee = i
+        self.champ_nom.delete(0, "end")
+        self.champ_nom.insert(0, s.get("nom", ""))
+        self._choisir_categorie(str(s.get("categorie") or ""))
+        self.bouton_principal.set_text("Enregistrer")
+        self.champ_nom.focus_set()
+
+    def annuler_edition(self):
+        self.editee = -1
+        self.champ_nom.delete(0, "end")
+        self._choisir_categorie("")
+        self.bouton_principal.set_text("＋ Ajouter")
+
+    def enregistrer(self):
+        nom = self.champ_nom.get().strip()
+        if not nom:
+            self.statut_var.set("Indique d'abord un titre à surveiller.")
+            return
+        liste = [dict(s) for s in self.surveillances]
+        item = {"nom": nom, "categorie": self._categorie_choisie()}
+        if 0 <= self.editee < len(liste):
+            liste[self.editee] = item
+        else:
+            if len(liste) >= 15:
+                self.statut_var.set("15 surveillances maximum.")
+                return
+            liste.append(item)
+        self.statut_var.set("Enregistrement…")
+        def travail():
+            try:
+                api_post(self.base, "/surveillances", self.jeton, {"surveillances": liste})
+                self.root.after(0, self._apres_enregistrement)
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", "replace")
+                self.root.after(0, lambda: self.statut_var.set(f"Refusé : {detail[:200]}"))
+            except Exception as exc:
+                self.root.after(0, lambda: self.statut_var.set(f"Échec : {exc}"))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _apres_enregistrement(self):
+        self.annuler_edition()
+        self.statut_var.set("Enregistré — le moteur redémarre et ne cherchera que tes surveillances.")
+        self.actualiser_surveillances()
+
+    def supprimer(self, i):
+        liste = [dict(s) for k, s in enumerate(self.surveillances) if k != i]
+        self.statut_var.set("Suppression…")
+        def travail():
+            try:
+                api_post(self.base, "/surveillances", self.jeton, {"surveillances": liste})
+                self.root.after(0, self.actualiser_surveillances)
+            except Exception as exc:
+                self.root.after(0, lambda: self.statut_var.set(f"Échec : {exc}"))
+        threading.Thread(target=travail, daemon=True).start()
+
+
+def main() -> int:
+    root = tk.Tk()
+    SurveillanceC411(root)
+    if sys.platform == "win32":
+        try:
+            root.attributes("-topmost", False)
+        except tk.TclError:
+            pass
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
