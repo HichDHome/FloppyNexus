@@ -104,9 +104,92 @@ def write_status() -> None:
 
 
 GROUPES_FILTRES = ("filtres", "qualite", "upload")
-REGLAGES_AUTO = ("REGEX_EXCLUSION",)
+REGLAGES_AUTO = ("REGEX_EXCLUSION", "C411_CATEGORIES")
 CLE_SURVEILLANCES = "FLOPPY_SURVEILLANCES"
 MAX_SURVEILLANCES = 15
+
+ARBRE_C411 = {
+    "Films & Vidéos": {
+        "Film": (2000,),
+        "Série TV": (5000,),
+        "Animation": (2000, 5060),
+        "Animation Série": (5060,),
+        "Documentaire": (5070,),
+        "Série Documentaire": (5070,),
+        "Emission TV": (5050,),
+        "Concert": (3020,),
+        "Spectacle": (2000,),
+        "Sport": (2000,),
+        "Vidéo-clips": (2000,),
+        "Autre": (2000,),
+    },
+    "Ebook": {
+        "Ebooks": (7020,),
+        "BDs": (7030,),
+        "Comics": (7030,),
+        "Magazines": (7010,),
+        "Livres audio": (3030,),
+    },
+    "Musique": {
+        "Musique": (3000,),
+        "Podcast Radio": (3000,),
+        "Samples": (3000,),
+    },
+    "Logiciel": {
+        "Windows": (4000,),
+        "Linux": (4000,),
+        "Mac": (4000,),
+        "Smartphone": (4000,),
+        "Formation": (4000,),
+        "Autre": (4000,),
+    },
+    "Jeu Vidéo": {
+        "Windows": (4050,),
+        "Linux": (4050,),
+        "Mac": (4050,),
+        "PlayStation": (1080, 1110, 1150),
+        "Xbox": (1040, 1050, 1140),
+        "Wii": (1030,),
+        "NDS / 3DS": (1010,),
+        "Autre": (1000, 4050),
+    },
+    "Émulation": {
+        "Émulateurs": (1000,),
+        "Roms": (1000,),
+    },
+    "GPS": {
+        "GPS": (4000,),
+        "Android": (4000,),
+        "Autre": (4000,),
+    },
+}
+
+CATEGORIES_LEGACY = {
+    "c411-film": (2000,),
+    "c411-serie": (5000,),
+    "c411-ebook": (7020,),
+    "c411-bd": (7030,),
+    "c411-presse": (7010,),
+    "c411-livre-audio": (3030,),
+    "c411-musique": (3000,),
+    "c411-jeu": (1000, 4050),
+}
+
+SEPARATEUR_CATEGORIE = " · "
+
+
+def categories_torznab(surveillances: list) -> str:
+    """Union des catégories Torznab c411 couvertes par les catégories choisies."""
+    numeros = set()
+    for s in surveillances:
+        categorie = str(s.get("categorie", "")).strip()
+        if categorie in CATEGORIES_LEGACY:
+            numeros.update(CATEGORIES_LEGACY[categorie])
+            continue
+        domaine, _, sous = categorie.partition(SEPARATEUR_CATEGORIE)
+        if sous in ARBRE_C411.get(domaine, {}):
+            numeros.update(ARBRE_C411[domaine][sous])
+    return ",".join(str(n) for n in sorted(numeros))
 
 
 def demarrer_moteur() -> None:
@@ -209,7 +292,8 @@ def surveillances_payload() -> dict:
     from autodl.reglages import ConfigStore
 
     store = ConfigStore()
-    return {"ok": True, "surveillances": lire_surveillances(store), "max": MAX_SURVEILLANCES}
+    return {"ok": True, "surveillances": lire_surveillances(store), "max": MAX_SURVEILLANCES,
+            "arbre": ARBRE_C411}
 
 
 def _motif_exclusion(surveillances: list) -> str:
@@ -258,10 +342,13 @@ def valider_enregistrer_surveillances(liste) -> list:
     valeurs["FAVORIS"] = ", ".join(s["nom"] for s in nettoiees)
     valeurs["FAVORIS_RECHERCHE"] = "true"
     valeurs["REGEX_EXCLUSION"] = motif
+    cats = categories_torznab(nettoiees)
+    if cats:
+        valeurs["C411_CATEGORIES"] = cats
     store.save({**{k: v for k, v in valeurs.items() if k in BY_ENV},
                 CLE_SURVEILLANCES: valeurs[CLE_SURVEILLANCES]},
                origine="Surveillances FloppyNexus")
-    write_service_log(f"Surveillances enregistrées ({len(nettoiees)}) : rien d'autre ne sera téléchargé.")
+    write_service_log(f"Surveillances enregistrées ({len(nettoiees)}) : catégories c411 = {cats or 'inchangées'} ; rien d'autre ne sera téléchargé.")
     return []
 
 
@@ -295,7 +382,7 @@ def sync_categories_qbittorrent() -> None:
         base = str(cfg["qbit_url"]).rstrip("/") + "/api/v2"
         ouvrir = _session_qbittorrent(base, cfg)
         torrents = json.loads(ouvrir.open(base + "/torrents/info", timeout=8).read().decode("utf-8"))
-        prefixe = str(cfg.get("cat_prefix") or "c411")
+        categories_gerees = {cat for cat, _ in gerees}
         tag_gere = _normaliser(str(cfg.get("own_tag") or "autodl"))
         changees = 0
         for torrent in torrents:
@@ -304,7 +391,7 @@ def sync_categories_qbittorrent() -> None:
                 continue
             nom = _normaliser(str(torrent.get("name", "")))
             categorie = str(torrent.get("category") or "")
-            if categorie and not categorie.startswith(prefixe):
+            if categorie and categorie not in categories_gerees:
                 continue
             for cible, mot in gerees:
                 if mot in nom and categorie != cible:
@@ -351,6 +438,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 .onglet.actif{background:var(--blue);border-color:var(--blue);color:white}
 .ligne{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 .ligne input[type=text]{flex:1;min-width:170px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font:inherit;background:white}
+.ligne select{padding:9px 11px;border:1px solid var(--line);border-radius:9px;font:inherit;background:white;max-width:210px}
 .bouton{background:var(--teal);border:none;color:white;font:inherit;font-weight:650;padding:11px 22px;border-radius:999px;cursor:pointer}
 .msg{white-space:pre-wrap;margin:0 0 14px;color:var(--muted);min-height:18px}
 .msg.ko{color:#a33}
@@ -382,15 +470,16 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 </div><div id="error"></div>
 </section>
 <section id="vue-surv" hidden>
-<p>Ce que tu attends : série, saison, film, jeu… Chaque surveillance est recherchée à chaque passage, rangée dans la catégorie qBittorrent choisie — et <b>rien d'autre n'est téléchargé</b>.</p>
+<p>Ce que tu attends : série, saison, film, jeu… Chaque surveillance est recherchée à chaque passage, rangée dans la catégorie c411 choisie — et <b>rien d'autre n'est téléchargé</b>. Les catégories c411 surveillées suivent automatiquement tes choix.</p>
 <div class="msg" id="surv-msg"></div>
 <div class="ligne">
 <input type="text" id="surv-nom" placeholder="Titre, série, saison, jeu… (ex : One Piece T101)">
-<input type="text" id="surv-cat" list="cats" placeholder="Catégorie qBittorrent (ex : c411-serie)">
+<select id="surv-domaine"></select>
+<select id="surv-sous" disabled></select>
+<input type="text" id="surv-libre" hidden placeholder="Ancienne catégorie (à rechoisir de préférence)">
 <button class="bouton" id="surv-add" type="button">＋ Ajouter</button>
 <button class="onglet" id="surv-annuler" type="button" hidden>Annuler</button>
 </div>
-<datalist id="cats"><option>c411-film</option><option>c411-serie</option><option>c411-ebook</option><option>c411-bd</option><option>c411-presse</option><option>c411-livre-audio</option><option>c411-musique</option><option>c411-jeu</option></datalist>
 <p class="compte"><span id="surv-compte">0 / 15</span></p>
 <div id="surv-list" class="chargement">Chargement…</div>
 </section>
@@ -404,7 +493,17 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 <script>
 const el=id=>document.getElementById(id);
 const JETON="__JETON__";
+const ARBRE=__ARBRE__;
 let REG=[],SURV=[],EDITE=-1;
+function remplirSous(){const d=el("surv-domaine").value,s=el("surv-sous");s.innerHTML="";
+if(!d){s.disabled=true;s.innerHTML='<option value="">—</option>';return}
+s.disabled=false;s.innerHTML='<option value=""></option>'+Object.keys(ARBRE[d]).map(x=>'<option>'+esc(x)+'</option>').join("")}
+function categorieChoisie(){const d=el("surv-domaine").value,s=el("surv-sous").value;return d&&s?d+" · "+s:""}
+function choisirCategorie(v){el("surv-libre").hidden=true;el("surv-libre").value="";
+const i=v.indexOf(" · "),d=i>0?v.slice(0,i):"",s=i>0?v.slice(i+3):"";
+if(d&&Object.prototype.hasOwnProperty.call(ARBRE,d)&&Object.prototype.hasOwnProperty.call(ARBRE[d],s)){el("surv-domaine").value=d;remplirSous();el("surv-sous").value=s}
+else if(v){el("surv-libre").hidden=false;el("surv-libre").value=v}
+else{el("surv-domaine").value="";remplirSous()}}
 function date(v){if(!v)return "—";try{return new Date(v*1000).toLocaleString("fr-FR")}catch{return "—"}}
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 async function refresh(){try{const r=await fetch("/status",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");const s=await r.json();
@@ -426,11 +525,11 @@ l.innerHTML=SURV.map((s,i)=>'<div class="surv"><div><span class="nom">'+esc(s.no
 el("surv-list").addEventListener("click",e=>{
 const b=e.target.closest("button");if(!b)return;const i=+b.dataset.i;
 if(b.dataset.a==="sup"){SURV.splice(i,1);envoyerSurv();return}
-EDITE=i;el("surv-nom").value=SURV[i].nom;el("surv-cat").value=SURV[i].categorie||"";
+EDITE=i;el("surv-nom").value=SURV[i].nom;choisirCategorie(SURV[i].categorie||"");
 el("surv-add").textContent="Enregistrer";el("surv-annuler").hidden=false;el("surv-nom").focus();});
-el("surv-annuler").onclick=()=>{EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true;el("surv-nom").value="";el("surv-cat").value="";smsg("")};
+el("surv-annuler").onclick=()=>{EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true;el("surv-nom").value="";choisirCategorie("");smsg("")};
 el("surv-add").onclick=()=>{
-const nom=el("surv-nom").value.trim(),cat=el("surv-cat").value.trim();
+const nom=el("surv-nom").value.trim(),cat=el("surv-libre").hidden?categorieChoisie():el("surv-libre").value.trim();
 if(!nom){smsg("Indique d'abord un titre à surveiller.",true);return}
 if(EDITE<0&&SURV.length>=15){smsg("15 surveillances maximum (limite du moteur).",true);return}
 if(EDITE>=0){SURV[EDITE]={nom,categorie:cat};EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true}
@@ -468,9 +567,11 @@ const d=await r.json().catch(()=>({}));
 if(!r.ok){rmsg((d.erreurs||["Erreur inconnue"]).join("\n"),true);return}
 rmsg("Enregistré — le moteur redémarre pour les appliquer…");setTimeout(refresh,2000)}catch(e){rmsg("Échec : "+e.message,true)}}
 el("reg-save").onclick=envoyerReglages;
+el("surv-domaine").innerHTML='<option value="">— Sans catégorie —</option>'+Object.keys(ARBRE).map(d=>'<option>'+esc(d)+'</option>').join("");
+remplirSous();
 refresh();setInterval(refresh,3000);
 </script></body></html>"""
-    return page.replace("__JETON__", token).encode("utf-8")
+    return page.replace("__JETON__", token).replace("__ARBRE__", json.dumps(ARBRE_C411, ensure_ascii=False)).encode("utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -517,11 +618,11 @@ class Handler(BaseHTTPRequestHandler):
         erreurs = []
         for nom, brut in envoyes.items():
             setting = BY_ENV.get(str(nom))
-            if setting.env in REGLAGES_AUTO:
-                erreurs.append(f"Réglage géré automatiquement par les Surveillances : {nom}")
-                continue
             if setting is None or setting.secret or setting.group not in GROUPES_FILTRES:
                 erreurs.append(f"Réglage inconnu ou non modifiable ici : {nom}")
+                continue
+            if setting.env in REGLAGES_AUTO:
+                erreurs.append(f"Réglage géré automatiquement par les Surveillances : {nom}")
                 continue
             try:
                 parse_value(setting, str(brut))
