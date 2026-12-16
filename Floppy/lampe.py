@@ -141,12 +141,19 @@ class OpenRgbDevice:
                 raise RuntimeError("aucun appareil detecte par OpenRGB")
             self._client = client
             self._appareil = client.devices[0]
+            self._activer_mode_direct()
             self._echec = None
             return True
         except Exception as exc:
             self._echec = "OpenRGB injoignable sur {}:{} ({})".format(self.host, self.port, exc)
             self._client = None
             return False
+
+    def _activer_mode_direct(self):
+        for mode in getattr(self._appareil, "modes", []):
+            if str(getattr(mode, "name", "")).lower() == "direct":
+                self._appareil.set_mode(mode)
+                return
 
     def status(self):
         return {"dps": {"20": True}} if self._connecter() else {"Error": self._echec}
