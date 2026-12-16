@@ -13,7 +13,7 @@ DOSSIER = Path(__file__).resolve().parent
 PAQUET = DOSSIER / "FloppyNexus-Panel.rmskin"
 SKIN = "FloppyNexusPanel"
 FICHIERS = ("FloppyNexusPanel.ini", "Launch.vbs", "Lanceur.ini", "Camera.ps1")
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 RMSKIN_INI = f"""[rmskin]
 Name=FloppyNexus Panel

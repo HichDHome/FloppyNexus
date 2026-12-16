@@ -430,6 +430,11 @@ class SurveillanceC411:
             try:
                 data = api_get(self.base, "/torrents")
                 self.root.after(0, lambda: self._afficher_torrents(data))
+            except urllib.error.HTTPError as exc:
+                message = ("Le service C411 qui tourne est une ancienne version : "
+                           "copie le nouveau c411-service.py dans le dossier d'installation puis redémarre le service."
+                           if exc.code == 404 else f"HTTP {exc.code}")
+                self.root.after(0, lambda: self._afficher_torrents({"ok": False, "error": message}))
             except Exception as exc:
                 self.root.after(0, lambda: self._afficher_torrents({"ok": False, "error": str(exc)}))
         threading.Thread(target=travail, daemon=True).start()
