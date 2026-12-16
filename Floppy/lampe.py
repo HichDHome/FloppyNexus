@@ -35,6 +35,9 @@ import tinytuya
 LAMPS = [
     {"name": "Ceiling Lamp RGB",                   "ip": "192.168.1.XXX"},
     {"name": "Battletron Gaming Light Bar (2024)", "ip": "192.168.1.XXX"},
+    # Lampe "virtuelle" : le RVB du PC (ventilateur/header ARGB de la carte
+    # mere), pilote par le serveur SDK d'OpenRGB (pas de devices.json Tuya).
+    {"name": "PC RVB", "type": "openrgb", "host": "127.0.0.1", "port": 6742, "zone": -1},
 ]
 
 # Protocoles essayes par "detect" (version, type d'appareil).
@@ -111,7 +114,71 @@ def load_protocols():
 # ---------------------------------------------------------------------
 #  Connexion a une lampe
 # ---------------------------------------------------------------------
+class OpenRgbDevice:
+    """RGB du PC (carte mere / ventilateur) pilote via le serveur SDK d'OpenRGB.
+
+    Interface calquee sur tinytuya.BulbDevice (set_colour, set_white_percentage,
+    turn_on, status) pour que lampe_gui et ambilight fonctionnent sans y voir
+    que du feu. OpenRGB doit tourner avec son SDK Server actif (port 6742).
+    """
+
+    def __init__(self, lamp):
+        self.host = lamp.get("host", "127.0.0.1")
+        self.port = int(lamp.get("port", 6742))
+        self.zone = int(lamp.get("zone", -1))   # -1 = toutes les zones
+        self.nom = lamp["name"]
+        self._client = None
+        self._appareil = None
+        self._echec = "pas encore connecte"
+
+    def _connecter(self):
+        if self._client is not None:
+            return True
+        try:
+            from openrgb import OpenRGBClient
+            client = OpenRGBClient(self.host, self.port, name="FloppyNexus")
+            if not client.devices:
+                raise RuntimeError("aucun appareil detecte par OpenRGB")
+            self._client = client
+            self._appareil = client.devices[0]
+            self._echec = None
+            return True
+        except Exception as exc:
+            self._echec = "OpenRGB injoignable sur {}:{} ({})".format(self.host, self.port, exc)
+            self._client = None
+            return False
+
+    def status(self):
+        return {"dps": {"20": True}} if self._connecter() else {"Error": self._echec}
+
+    def turn_on(self):
+        self._connecter()
+
+    def _appliquer(self, r, g, b):
+        if not self._connecter():
+            raise RuntimeError(self._echec)
+        from openrgb.utils import RGBColor
+        couleur = RGBColor(int(r), int(g), int(b))
+        zones = getattr(self._appareil, "zones", [])
+        if self.zone == -1 or not zones:
+            for z in zones:
+                for led in z.leds:
+                    led.set_color(couleur)
+        else:
+            for led in zones[self.zone].leds:
+                led.set_color(couleur)
+
+    def set_colour(self, r, g, b):
+        self._appliquer(r, g, b)
+
+    def set_white_percentage(self, luminosite, temperature):
+        n = max(15, min(255, int(255 * luminosite / 100)))
+        self._appliquer(n, n, n)
+
+
 def new_device(lamp, version, dev_type):
+    if dev_type == "openrgb":
+        return OpenRgbDevice(lamp)
     d = tinytuya.BulbDevice(lamp["id"], lamp["ip"], lamp["key"],
                             dev_type=dev_type, version=version)
     # Echecs rapides : 3 s d'attente, 1 seule tentative
@@ -128,6 +195,10 @@ def status_ok(st):
 
 def find_protocol(lamp):
     """Essaie tous les protocoles ; renvoie (appareil, protocole) ou (None, None)."""
+    if lamp.get("type") == "openrgb":
+        # Pas de negociation : l'appareil existe si le serveur SDK tourne ;
+        # les erreurs seront remontees au moment des commandes.
+        return new_device(lamp, 0, "openrgb"), {"version": 0, "dev_type": "openrgb"}
     for version, dev_type in CANDIDATES:
         print("Essai pour {} : version {} - type {} ...".format(lamp["name"], version, dev_type))
         try:
@@ -152,6 +223,10 @@ def load_lamps():
 
     lamps = []
     for cfg in LAMPS:
+        if cfg.get("type") == "openrgb":
+            # Lampe non-Tuya (SDK OpenRGB) : pas de devices.json ni d'IP.
+            lamps.append(dict(cfg))
+            continue
         found = next((x for x in all_data if x.get("name", "").strip() == cfg["name"]), None)
         if not found:
             msg = "lampe '{}' absente de devices.json (relance : python -m tinytuya wizard)".format(cfg["name"])
