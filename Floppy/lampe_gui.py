@@ -1070,7 +1070,8 @@ class LightController:
                         self.status_var.set("Commande envoyée")
                 elif kind == "error":
                     if index in self.cards:
-                        self.cards[index].set_message("Hors ligne / erreur")
+                        detail = " ".join(str(payload).split())[:80] or "erreur inconnue"
+                        self.cards[index].set_message("Hors ligne — {}".format(detail))
                     self.status_var.set("Une commande a échoué — ouvre le journal pour le détail")
                 elif kind == "scan":
                     self.status_var.set("Recherche terminée · {} appareil(s) Tuya détecté(s)".format(len(payload)))
