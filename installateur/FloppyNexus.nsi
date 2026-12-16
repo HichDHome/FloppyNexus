@@ -71,7 +71,7 @@ Section "${APPNAME} (obligatoire)" SEC_PROG
 SectionEnd
 
 Section /o "Eclairage Tuya / LSC (lampe, mode cours)" SEC_TUYA
-    StrCpy $PKG_LIST "$PKG_LIST tinytuya"
+    StrCpy $PKG_LIST "$PKG_LIST tinytuya openrgb-python"
 SectionEnd
 
 Section /o "Photos du telephone (import + album)" SEC_PHOTOS
