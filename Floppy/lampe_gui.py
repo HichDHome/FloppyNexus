@@ -166,6 +166,8 @@ class LightController:
         self.ambilight_module = None
         self.ambilight_erreur = None
         self.ambilight_placeurs = {}
+        self.ambilight_ecrans = []
+        self.ambilight_ecran_var = tk.StringVar()
 
         try:
             lamps = core.load_lamps()
@@ -645,6 +647,28 @@ class LightController:
             menu.bind("<<ComboboxSelected>>", lambda _e, n=nom, v=var: self._ambilight_placement_change(n, v))
             self.ambilight_placeurs[nom] = var
 
+        # choix de l'écran analysé (1 = principal)
+        nb = 1
+        try:
+            if hasattr(ctypes, "windll"):
+                nb = max(1, int(ctypes.windll.user32.GetSystemMetrics(80)))  # SM_CMONITORS
+        except Exception:
+            nb = 2
+        self.ambilight_ecrans = ["Écran {}{}".format(i + 1, " (principal)" if i == 0 else "")
+                                 for i in range(max(2, nb))]
+        ecran_sauve = int(config.get("ecran", 1) or 1)
+        self.ambilight_ecran_var.set(
+            self.ambilight_ecrans[ecran_sauve - 1] if 1 <= ecran_sauve <= len(self.ambilight_ecrans)
+            else self.ambilight_ecrans[0])
+        ligne_ecran = tk.Frame(corps, bg="#f4f7ff")
+        ligne_ecran.pack(side="left", padx=(16, 0))
+        tk.Label(ligne_ecran, text="Écran :", bg="#f4f7ff", fg=MUTED,
+                 font=("Segoe UI", 8)).pack(side="left", padx=(0, 4))
+        menu_ecran = ttk.Combobox(ligne_ecran, textvariable=self.ambilight_ecran_var,
+                                  state="readonly", width=15, values=self.ambilight_ecrans)
+        menu_ecran.pack(side="left")
+        menu_ecran.bind("<<ComboboxSelected>>", self._ambilight_ecran_change)
+
         self.ambilight_statut = tk.Label(corps, text="Les lampes suivent les couleurs de l'écran.",
                                          bg="#f4f7ff", fg=MUTED, font=("Segoe UI", 8))
         self.ambilight_statut.pack(side="right", padx=(12, 1))
@@ -675,6 +699,20 @@ class LightController:
         if self.ambilight is not None and self.ambilight.actif:
             self.ambilight.placements.update(placements)
             self.ambilight._dire("Placement mis à jour : {} -> {}".format(nom, placements[nom]))
+
+    def _ambilight_ecran_change(self, _event=None):
+        try:
+            numero = self.ambilight_ecrans.index(self.ambilight_ecran_var.get()) + 1
+        except ValueError:
+            return
+        if not self.ambilight_module:
+            return
+        config = self.ambilight_module.charger_config()
+        config["ecran"] = numero
+        self.ambilight_module.enregistrer_config(config)
+        if self.ambilight is not None and self.ambilight.actif:
+            self.ambilight.ecran = numero
+            self.ambilight._dire("Écran analysé : {}".format(numero))
 
     def _basculer_ambilight(self):
         self._ambilight_importer()

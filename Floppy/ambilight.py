@@ -279,10 +279,10 @@ class AmbilightMoteur:
         self.dernier_message = message
         self.journal(message)
 
-    def demarrer(self):
+    def demarrer(self, capturer=True):
         if self.actif:
             return
-        if mss is None:
+        if mss is None and capturer:
             raise RuntimeError("mss manquant : python -m pip install mss")
         lampes = load_lamps()
         if not lampes:
@@ -299,8 +299,9 @@ class AmbilightMoteur:
             self.diffuseurs.append(dif)
             self.etats[lampe["name"]] = {"precedente": None, "mode": None}
         self.actif = True
-        self._fil_capture = threading.Thread(target=self._boucle_capture, daemon=True)
-        self._fil_capture.start()
+        if capturer:
+            self._fil_capture = threading.Thread(target=self._boucle_capture, daemon=True)
+            self._fil_capture.start()
         self._dire("Ambilight demarre sur {} lampe(s).".format(len(self.diffuseurs)))
 
     def placements_effectifs(self):
@@ -313,10 +314,12 @@ class AmbilightMoteur:
             with mss.mss() as sct:
                 if self.ecran >= len(sct.monitors):
                     raise RuntimeError("Ecran {} inexistant.".format(self.ecran))
-                mon = sct.monitors[self.ecran]
                 placements = self.placements_effectifs()
                 self._dire(" ; ".join("{} -> {}".format(n, z) for n, z in placements.items()))
                 while self.actif:
+                    if self.ecran >= len(sct.monitors):
+                        raise RuntimeError("Ecran {} inexistant.".format(self.ecran))
+                    mon = sct.monitors[self.ecran]
                     image = sct.grab(mon)
                     zones_rgb = moyennes_zones(image.bgra, image.width, image.height, zones=2)
                     moyenne = moyenne_bgra(image.bgra, image.width, image.height)
@@ -404,6 +407,8 @@ def main():
     parseur.add_argument("--luminosite", type=float, help="0..1 (defaut : ambilight.json)")
     parseur.add_argument("--ecran", type=int, help="numero d'ecran (1 = principal)")
     parseur.add_argument("--duree", type=float, default=0, help="duree d'essai en secondes (0 = jusqu'a Ctrl+C)")
+    parseur.add_argument("--test", type=float, default=0, metavar="DUREE",
+                         help="cycle rouge/vert/bleu/blanc direct sur les lampes (diagnostic, sans capture)")
     parseur.add_argument("--echange", action="store_true", help="inverse gauche et droite")
     parseur.add_argument("--diagnostic", action="store_true",
                          help="affiche ce que chaque lampe accepte, puis quitte")
@@ -419,6 +424,35 @@ def main():
 
     if args.diagnostic:
         diagnostic()
+        return 0
+
+    if args.test:
+        moteur = AmbilightMoteur(journal=print)
+        try:
+            moteur.demarrer(capturer=False)
+        except Exception as exc:
+            print("ERREUR : {}".format(exc))
+            return 1
+        cycle = (('couleur', (255, 0, 0)), ('couleur', (0, 255, 0)),
+                 ('couleur', (0, 0, 255)), ('blanc', (100, 50)))
+        print("Test direct des lampes (rouge, vert, bleu, blanc) pendant {} s — Ctrl+C pour couper".format(args.test))
+        debut = time.monotonic()
+        i = 0
+        try:
+            while moteur.actif and time.monotonic() - debut < args.test:
+                cible = cycle[i % len(cycle)]
+                for dif in moteur.diffuseurs:
+                    dif.pousser(cible)
+                print("Envoye a toutes les lampes : {}".format(cible))
+                time.sleep(2.0)
+                i += 1
+        except KeyboardInterrupt:
+            pass
+        finally:
+            moteur.arreter()
+        print("Question cle : les lampes ont-elles change de couleur ?")
+        print("  OUI -> le probleme vient de l'analyse d'ecran (lissage/placement)")
+        print("  NON -> le probleme vient des lampes Tuya : lancez python ambilight.py --diagnostic")
         return 0
 
     moteur = AmbilightMoteur(luminosite=args.luminosite, lissage=args.lissage,
