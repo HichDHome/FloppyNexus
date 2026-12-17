@@ -14,6 +14,7 @@ import math
 import os
 import subprocess
 import sys
+import time
 import tkinter as tk
 import urllib.error
 import urllib.request
@@ -51,6 +52,7 @@ TYPES_ACTIONS = [
     ("hotkey", "Raccourci clavier (ex : OBS, DAW)"),
     ("commande", "Commande Windows / script"),
     ("voicemeeter", "Voicemeter (paramètre)"),
+    ("obs", "OBS Studio (obs-websocket)"),
 ]
 
 MOTS_CLES_PORTS = {
@@ -222,6 +224,7 @@ class VoletMidi:
         self.service_proc = None
         self.dernier_etat = {}
         self._cache_photos = {}
+        self._flash_clic = {}
         self.panneaux_appareils = {}
         self.boutons_onglets = {}
         self.appareil_affiche = self.appareil_actif
@@ -446,7 +449,7 @@ class VoletMidi:
                 continue  # la photo montre déjà les touches
             info = activite.get(identifiant_ctrl) or {}
             valeur = info.get("valeur")
-            frais = bool(info) and (info.get("age", 99) < 0.45)
+            frais = self._controle_frais(canvas.identifiant, identifiant_ctrl, info)
             mappe = bool(midi_nexus.entry_valide(self._entry_vue(identifiant_ctrl, canvas.identifiant)))
             couleur_perso = couleurs_appareil.get(identifiant_ctrl)
 
@@ -575,7 +578,7 @@ class VoletMidi:
             canvas.hotspots[identifiant_ctrl] = (x + w / 2, y + h / 2, w / 2, h / 2)
             info = activite.get(identifiant_ctrl) or {}
             valeur = info.get("valeur")
-            frais = bool(info) and (info.get("age", 99) < 0.45)
+            frais = self._controle_frais(canvas.identifiant, identifiant_ctrl, info)
             texte = str((self._entry_vue(identifiant_ctrl, canvas.identifiant) or {}).get("badge") or "")
             mappe = bool(midi_nexus.entry_valide(self._entry_vue(identifiant_ctrl, canvas.identifiant)))
             couleur_perso = couleurs_appareil.get(identifiant_ctrl)
@@ -641,6 +644,22 @@ class VoletMidi:
                 canvas.create_text(x + w / 2, y + h / 2, text=texte, fill="#10131a",
                                    font=("Segoe UI", 7), width=w)
 
+    def _controle_frais(self, identifiant_appareil: str, identifiant_ctrl: str, info: dict) -> bool:
+        if bool(info) and (info.get("age", 99) < 0.45):
+            return True
+        horodatage = self._flash_clic.get((identifiant_appareil, identifiant_ctrl))
+        return horodatage is not None and (time.monotonic() - horodatage) < 0.45
+
+    def _retirer_flash_clic(self):
+        maintenant = time.monotonic()
+        expires = [cle for cle, t in self._flash_clic.items() if maintenant - t >= 0.45]
+        if not expires:
+            return
+        for cle in expires:
+            self._flash_clic.pop(cle, None)
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+
     def _clic_appareil(self, event, canvas: tk.Canvas):
         ctrl = None
         hotspots = getattr(canvas, "hotspots", None)
@@ -661,6 +680,8 @@ class VoletMidi:
                 return
         self.appareil_actif = canvas.identifiant
         self.controle_actif = ctrl.get("id")
+        self._flash_clic[(canvas.identifiant, self.controle_actif)] = time.monotonic()
+        self.root.after(450, self._retirer_flash_clic)
         self._assurer_appareil_affiche()
         for cv in self.panels_appareils:
             self._dessiner_appareil(cv)
@@ -736,6 +757,26 @@ class VoletMidi:
 
         self.var_mappe = tk.BooleanVar(value=True)
         ttk.Checkbutton(grille, text="Action active (mappée)", variable=self.var_mappe).grid(row=6, column=1, sticky="w", pady=(2, 0))
+
+        tk.Label(grille, text="Connexion OBS", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=7, column=0, sticky="w", pady=2)
+        ligne_obs = tk.Frame(grille, bg=PANEL)
+        ligne_obs.grid(row=7, column=1, sticky="we", padx=8, pady=2)
+        tk.Label(ligne_obs, text="Serveur", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(side="left")
+        self.champ_obs_serveur = ttk.Entry(ligne_obs, width=18)
+        self.champ_obs_serveur.insert(0, "127.0.0.1:4455")
+        self.champ_obs_serveur.pack(side="left", padx=(4, 10))
+        tk.Label(ligne_obs, text="Mot de passe", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(side="left")
+        self.champ_obs_mdp = ttk.Entry(ligne_obs, width=16, show="•")
+        self.champ_obs_mdp.pack(side="left", padx=(4, 10))
+        PillButton(ligne_obs, "Tester OBS", self._tester_obs, "quiet", height=28).pack(side="left")
+        self.widgets_obs = [grille.grid_slaves(row=7, column=0)[0], ligne_obs]
+        cfg_obs = midi_nexus.obs_config()
+        self.champ_obs_serveur.delete(0, "end")
+        self.champ_obs_serveur.insert(0, f"{cfg_obs['hote']}:{cfg_obs['port']}")
+        if cfg_obs.get("mot_de_passe"):
+            self.champ_obs_mdp.insert(0, str(cfg_obs["mot_de_passe"]))
+        for widget in self.widgets_obs:
+            widget.grid_remove()
 
         self.aide_type = tk.Label(c, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=860, justify="left")
         self.aide_type.pack(anchor="w", pady=(6, 2))
@@ -966,8 +1007,27 @@ class VoletMidi:
             self.aide_type.config(text="Commande complète exécutée par Windows, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 avec ses arguments.")
         elif type_action == "voicemeeter":
             self.aide_type.config(text="Paramètre Voicemeter exact en Cible (ex : Strip[0].Gain, Strip[1].Mute). Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Gain avec le fader/knob (0-127 → -60/+12 dB). Nécessite Voicemeter installé.")
+        elif type_action == "obs":
+            self.aide_type.config(text=(
+                "Cible = commande OBS : « scene » (Arguments = nom exact de la scène), « record » / « stream » "
+                "(enregistrement / streaming), « mute » (Arguments = nom de la source audio), "
+                "« volume » (Arguments = source ; fader/knob 0-127 → -60/+6 dB) ou « replay » (buffer de replay). "
+                "Active le serveur dans OBS : Outils → WebSocket Server Settings, puis note le port et le mot de passe."
+            ))
         else:
             self.aide_type.config(text="Contrôle libre : il ne déclenche rien mais reste visible et assignable plus tard.")
+        if type_action == "obs":
+            cfg_obs = midi_nexus.obs_config()
+            if self.champ_obs_serveur.get().strip() in ("", "127.0.0.1:4455"):
+                self.champ_obs_serveur.delete(0, "end")
+                self.champ_obs_serveur.insert(0, f"{cfg_obs['hote']}:{cfg_obs['port']}")
+            if not self.champ_obs_mdp.get() and cfg_obs.get("mot_de_passe"):
+                self.champ_obs_mdp.insert(0, str(cfg_obs["mot_de_passe"]))
+            for widget in self.widgets_obs:
+                widget.grid()
+        else:
+            for widget in self.widgets_obs:
+                widget.grid_remove()
 
     def _parcourir(self):
         type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
@@ -993,6 +1053,30 @@ class VoletMidi:
             "args": self.champ_args.get().strip(),
         }
 
+    def _obs_cfg_formulaire(self) -> dict:
+        serveur = self.champ_obs_serveur.get().strip() or "127.0.0.1:4455"
+        hote, _, port = serveur.partition(":")
+        try:
+            port = int(port or 4455)
+        except ValueError:
+            raise RuntimeError(
+                f"Port OBS invalide : « {serveur} » — utilise la forme host:port, ex : 127.0.0.1:4455."
+            )
+        return {"hote": hote.strip() or "127.0.0.1", "port": port,
+                "mot_de_passe": self.champ_obs_mdp.get()}
+
+    def _tester_obs(self):
+        try:
+            cfg = self._obs_cfg_formulaire()
+            version = midi_nexus.obs_tester(cfg)
+            midi_nexus.obs_enregistrer_config(cfg)
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "la connexion à OBS")
+            self.statut.config(text="Connexion OBS impossible — détail dans la fenêtre d'erreur.", fg=DANGER)
+            return
+        self.statut.config(
+            text=f"OBS connecté (obs-websocket {version}) — connexion enregistrée.", fg=TEAL)
+
     def _tester(self):
         if not self.controle_actif:
             self.statut.config(text="Choisis d'abord un contrôle à tester.", fg=DANGER)
@@ -1009,6 +1093,13 @@ class VoletMidi:
             self.statut.config(text="Choisis d'abord un contrôle à enregistrer.", fg=DANGER)
             return
         self._ecrire_vue(self.controle_actif, self._entry_depuis_formulaire())
+        type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
+        if type_action == "obs":
+            try:
+                midi_nexus.obs_enregistrer_config(self._obs_cfg_formulaire())
+            except Exception as exc:
+                erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement de la connexion OBS")
+                return
         try:
             midi_nexus.enregistrer_deck(self.deck)
         except Exception as exc:
