@@ -210,17 +210,19 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 
 ## 12. Contrôleurs MIDI
 
-Ziskbit transforme tes pads, faders et knobs en lanceurs physiques. Tout se règle dans le volet **MIDI** (menu du Lanceur → « MIDI (contrôleurs) »).
+Ziskbit transforme tes pads, faders et knobs en lanceurs physiques. Tout se règle dans le volet **MIDI** (menu du Lanceur → « MIDI (contrôleurs) ») : les contrôleurs y sont **dessinés fidèlement** (corps, écran, pads RVB, touches) et chaque appui s'y voit en direct — le pad frappé s'illumine dans l'interface.
 
 1. **Brancher** : relie le contrôleur en USB. Le service démarre tout seul avec le volet et détecte les ports (Trigger Finger Pro, KeyLab Essential 49 MK4 — multi-ports géré).
 2. **Assigner une action** : clique sur un pad dans le dessin du contrôleur (ou « Apprendre un contrôle » puis touche le pad : MIDI Learn le trouve tout seul), puis choisis :
-   - **Lancer un programme** (.exe, avec arguments) ;
-   - **Lancer une disquette** (.cfg — mêmes formats que les clés USB : `type=exe|url|steam`) ;
+   - **Lancer un programme** (.exe, avec arguments) — Windows ;
+   - **Lancer une disquette** (.cfg — mêmes formats que les clés USB : `type=exe|url|steam`) — Ziskbit ;
    - **Ouvrir un site web** ;
-   - **Raccourci clavier** envoyé à la fenêtre active (ex : `ctrl shift f1` pour une scène OBS).
-3. **Banques** : 4 banques (A à D) par contrôleur, commutables d'un clic — 4 jeux d'actions complets.
-4. **Profils automatiques** : crée un profil (ex : `obs64`, `fl64`) dans le menu « Modifier » du volet : ses mappings prennent le dessus dès que cette application est au premier plan, et la banque reprend la main sinon.
-5. **Panneau Rainmeter** : une ligne affiche la banque active et le dernier déclenchement ; le volet garde un journal en direct.
+   - **Raccourci clavier** envoyé à la fenêtre active (ex : `ctrl shift f1` pour une scène OBS, un transport FL Studio).
+3. **Jouer en même temps dans FL Studio (ou un autre DAW)** : installe [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html), crée un port, choisis-le dans **« Sortie MIDI (FL Studio, DAW…) »** du volet, et dans FL Studio active ce port comme entrée MIDI (en désactivant les entrées directes des contrôleurs pour éviter les doublons). Tous les messages du contrôleur sont **retransmis tels quels** au DAW pendant que Ziskbit exécute ses mappings — les deux en même temps.
+4. **Banques** : 4 banques (A à D) par contrôleur, commutables d'un clic — 4 jeux d'actions complets.
+5. **Profils automatiques** : crée un profil (ex : `obs64`, `fl64`) dans le menu « Modifier » du volet : ses mappings prennent le dessus dès que cette application est au premier plan, et la banque reprend la main sinon.
+6. **Couleurs des pads** : dans l'éditeur d'action, « Couleur du contrôle » propose une palette façon matériel (pads RVB) ou une couleur libre — elle est reproduite sur le dessin du contrôleur. Pour changer la couleur **du matériel lui-même** (Trigger Finger Pro), ça se règle sur le contrôleur en mode **Pad** (couleur « on »/« off » par banque) — voir [`docs/materiel/MIDI-MATERIEL.md`](../../docs/materiel/MIDI-MATERIEL.md).
+7. **Panneau Rainmeter** : une ligne affiche la banque active et le dernier déclenchement ; le volet garde un journal en direct.
 
 Les mappings sont enregistrés dans `%LOCALAPPDATA%\Ziskbit\midi-deck.json`. Un ancien `C:\Ziskbit\midi-deck.json` est repris automatiquement. Les touches du clavier maître ne déclenchent jamais d'action : seul les pads, faders et knobs (sur front montant) le peuvent.
 

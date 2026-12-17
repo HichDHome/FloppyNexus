@@ -14,7 +14,6 @@ import math
 import os
 import subprocess
 import sys
-import time
 import tkinter as tk
 import urllib.error
 import urllib.request
@@ -90,7 +89,11 @@ def _melanger(c1, c2, t):
     return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-PALETTE_PADS = ["#e0555b", "#e0a23f", "#58c06a", "#3f8fe0", "#a06ae0", "#e05fa8", "#4fc0b0", "#c0c85a"]
+# Palette façon pads RVB du Trigger Finger Pro (rouge, bleu, vert, ambre...)
+PALETTE_PADS = ["#d84343", "#3b63d8", "#3fae4a", "#e0912f", "#42c8c0", "#c8409a", "#d8d040", "#8a5ad8"]
+# Palette proposée pour recopier une couleur de pad du matériel
+PALETTE_MATERIEL = ["#d84343", "#e0912f", "#d8d040", "#3fae4a", "#42c8c0", "#3b63d8",
+                    "#8a5ad8", "#c8409a", "#f0f0f0", "#9aa1b0", "#20242c", "#0a0c10"]
 CORPS_FOND = "#23262e"
 CORPS_BORD = "#0f1116"
 
@@ -210,7 +213,7 @@ class VoletMidi:
         self.service_proc = None
         self.dernier_etat = {}
 
-        root.title("Ziskbit — MIDI")
+        root.title("Ziskbit · MIDI")
         root.configure(bg=BG)
         root.geometry("960x860")
         root.minsize(760, 620)
@@ -271,7 +274,7 @@ class VoletMidi:
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(6, 0))
         ligne_sortie = tk.Frame(c, bg=PANEL)
         ligne_sortie.pack(anchor="w", pady=(8, 0))
-        tk.Label(ligne_sortie, text="Sortie MIDI :", bg=PANEL, fg=TEXT,
+        tk.Label(ligne_sortie, text="Sortie MIDI (FL Studio, DAW…) :", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 10)).pack(side="left", padx=(0, 8))
         self.combo_sortie = ttk.Combobox(ligne_sortie, state="readonly", width=36)
         self.combo_sortie.pack(side="left")
@@ -279,7 +282,6 @@ class VoletMidi:
         tk.Label(c, text="Choisis un port virtuel loopMIDI : tous les messages du contrôleur y sont retransmis, "
                          "et FL Studio continue de tout recevoir en parallèle des mappings Ziskbit.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
-
     def _volet_appareil(self, parent, identifiant, layout):
         nom = layout.get("name") or identifiant
         panneau = RoundedPanel(parent)
@@ -321,13 +323,65 @@ class VoletMidi:
         h_controles = hauteur - canvas.hauteur_legende
         marge = 10
         largeur_utile = largeur - 2 * marge
-        maintenant = time.time()
         couleurs_appareil = self.deck["appareils"].get(canvas.identifiant, {}).get("couleurs", {})
         activite = (self.dernier_etat.get("activite") or {}).get(canvas.identifiant, {})
+        tfp = canvas.identifiant == "m-audio-trigger-finger-pro"
 
-        corps = self._polygone_arrondi(canvas, marge, 2, largeur - marge, h_controles + 8, 14)
-        canvas.itemconfig(corps, fill=CORPS_FOND, outline=CORPS_BORD)
+        # --- corps du contrôleur ------------------------------------------------
+        x0, y0, x1, y1 = marge, 4, largeur - marge, h_controles + 10
+        corps = self._polygone_arrondi(canvas, x0, y0, x1, y1, 16)
+        if tfp:
+            canvas.itemconfig(corps, fill="#22242b", outline="#0d0f13")
+            canvas.create_text(x1 - 14, y0 + 18, text="M-Audio  ·  TRIGGER FINGER PRO", anchor="e",
+                               fill="#8d93a0", font=("Segoe UI Semibold", 9))
+        else:
+            canvas.itemconfig(corps, fill="#f4f4f2", outline="#d2d4d0")
+            canvas.create_text(x1 - 14, y0 + 18, text="ARTURIA  ·  KEYLAB ESSENTIAL 49", anchor="e",
+                               fill="#9a9da3", font=("Segoe UI Semibold", 9))
 
+        # --- assiettes par zone (calculées depuis les rects du layout) ----------
+        zones = {}
+        for ctrl in controls:
+            rect = ctrl.get("rect") or {}
+            gx0 = marge + float(rect.get("x", 0)) * largeur_utile
+            gy0 = 8 + float(rect.get("y", 0)) * h_controles
+            gx1 = gx0 + max(6, float(rect.get("w", 0.05)) * largeur_utile)
+            gy1 = gy0 + max(6, float(rect.get("h", 0.05)) * h_controles)
+            z = zones.setdefault(str(ctrl.get("group", "")), [gx0, gy0, gx1, gy1])
+            z[0] = min(z[0], gx0)
+            z[1] = min(z[1], gy0)
+            z[2] = max(z[2], gx1)
+            z[3] = max(z[3], gy1)
+        assiettes = {
+            "m-audio-trigger-finger-pro": {
+                "faders": "#b3b7c0", "knobs": "#b3b7c0", "pads_4x4": "#131519",
+                "transport": "#2a2d34", "step_sequencer": "#101319",
+            },
+            "arturia-keylab-essential-49-mk4": {
+                "kl_pads": "#d9d9d5", "kl_knobs": "#e9e9e5", "kl_faders": "#e9e9e5",
+                "wheels": "#d6d6d2", "keys_49": "#3a3d43",
+            },
+        }
+        for groupe, remplir_assiette in assiettes.get(canvas.identifiant, {}).items():
+            if groupe not in zones:
+                continue
+            zx0, zy0, zx1, zy1 = zones[groupe]
+            assiette = self._polygone_arrondi(canvas, zx0 - 8, zy0 - 8, zx1 + 8, zy1 + 8, 8)
+            canvas.itemconfig(assiette, fill=remplir_assiette, outline="")
+
+        # --- écran LCD du Trigger Finger Pro ------------------------------------
+        if tfp:
+            ex0, ey0 = x0 + 16, y0 + 10
+            ex1, ey1 = x0 + 16 + largeur_utile * 0.34, y0 + 10 + h_controles * 0.08
+            ecran = self._polygone_arrondi(canvas, ex0, ey0, ex1, ey1, 4)
+            canvas.itemconfig(ecran, fill="#101a12", outline="#000000")
+            profil = self.dernier_etat.get("profil") or "global"
+            canvas.create_text((ex0 + ex1) / 2, (ey0 + ey1) / 2,
+                               text=f"ZISKBIT · BANQUE {self.deck.get('banque', 'A')} · PROFIL {profil}",
+                               fill="#7fe0a0", font=("Consolas", 8))
+
+        # --- contrôles ------------------------------------------------------------
+        numero_pad = 0
         for indice, ctrl in enumerate(controls):
             rect = ctrl.get("rect") or {}
             x = marge + float(rect.get("x", 0)) * largeur_utile
@@ -339,29 +393,32 @@ class VoletMidi:
             identifiant_ctrl = ctrl.get("id")
             info = activite.get(identifiant_ctrl) or {}
             valeur = info.get("valeur")
-            frais = bool(info) and (info.get("age", 99) < 0.4)
+            frais = bool(info) and (info.get("age", 99) < 0.45)
+            texte = str((self._entry_vue(identifiant_ctrl, canvas.identifiant) or {}).get("badge") or "")
+            mappe = bool(midi_nexus.entry_valide(self._entry_vue(identifiant_ctrl, canvas.identifiant)))
+            couleur_perso = couleurs_appareil.get(identifiant_ctrl)
 
             if genre == "key" or groupe.startswith("keys"):
-                if ctrl.get("shape") == "rect_black":
-                    item = canvas.create_rectangle(x, y, x + w, y + h, fill="#1b1e26", outline="#000000")
+                if frais:
+                    remplir, contour = "#8ea0ff", "#5868f5"
+                elif ctrl.get("shape") == "rect_black":
+                    remplir, contour = "#1b1e26", "#000000"
                 else:
-                    item = canvas.create_rectangle(x, y, x + w, y + h, fill="#eef1f7", outline="#c9cedb")
+                    remplir, contour = "#f6f7fa", "#c9cedb"
+                item = canvas.create_rectangle(x, y, x + w, y + h, fill=remplir, outline=contour)
                 canvas.items[item] = ctrl
                 continue
 
-            entry = self._entry_vue(identifiant_ctrl, canvas.identifiant)
-            mappe = bool(entry and midi_nexus.entry_valide(entry))
-            couleur_perso = couleurs_appareil.get(identifiant_ctrl)
-            texte = str((entry or {}).get("badge") or "")
-
             if genre == "pad":
-                base = couleur_perso or PALETTE_PADS[indice % len(PALETTE_PADS)]
-                if frais:
-                    remplir, contour = _melanger(base, "#ffffff", 0.55), "#ffffff"
-                else:
-                    remplir, contour = _melanger(base, CORPS_FOND, 0.45), ""
-                item = self._polygone_arrondi(canvas, x, y, x + w, y + h, min(6, w / 4))
-                canvas.itemconfig(item, fill=remplir, outline=contour, width=2)
+                numero_pad += 1
+                base = couleur_perso or PALETTE_PADS[(numero_pad * 3 + numero_pad // 8) % len(PALETTE_PADS)]
+                remp = _melanger(base, "#ffffff", 0.55) if frais else _melanger(base, "#131519", 0.35)
+                cadre = self._polygone_arrondi(canvas, x, y, x + w, y + h, min(7, w / 4))
+                canvas.itemconfig(cadre, fill="#101216", outline="#04060a")
+                plein = self._polygone_arrondi(canvas, x + 2, y + 2, x + w - 2, y + h - 2, min(5, w / 5))
+                canvas.itemconfig(plein, fill=remp, outline="#ffffff" if frais else "", width=1)
+                canvas.items[cadre] = ctrl
+                item = plein
             elif genre == "fader":
                 canvas.create_rectangle(x + w * 0.32, y, x + w * 0.68, y + h,
                                         fill="#14161c", outline="#0c0e13")
@@ -374,9 +431,9 @@ class VoletMidi:
             elif genre == "knob":
                 rayon = min(w, h) / 2
                 cx, cy = x + w / 2, y + h / 2
+                contour = "#ffffff" if frais else (TEAL if mappe else ("#565c68" if tfp else "#b0b3ba"))
                 canvas.create_oval(cx - rayon, cy - rayon, cx + rayon, cy + rayon,
-                                   fill="#31353f",
-                                   outline=couleur_perso or (TEAL if mappe else "#4a4f5c"), width=2)
+                                   fill="#31353f", outline=contour, width=2)
                 niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else 0.5
                 angle = (135 + 270 * niveau) * math.pi / 180
                 item = canvas.create_line(cx, cy,
@@ -384,16 +441,18 @@ class VoletMidi:
                                           cy - rayon * 0.75 * math.sin(angle),
                                           fill="#e8ecf4", width=2)
             else:
-                if frais:
-                    remplir, contour = "#ffffff", TEAL
-                elif mappe:
-                    remplir, contour = _melanger(couleur_perso or TEAL, CORPS_FOND, 0.35), ""
-                elif couleur_perso:
-                    remplir, contour = _melanger(couleur_perso, CORPS_FOND, 0.35), ""
+                if groupe == "step_sequencer":
+                    remp = "#ffffff" if frais else _melanger("#35b6c8", "#101319", 0.25)
+                    contour = TEAL if mappe else ""
+                elif groupe == "transport":
+                    remp = "#ffffff" if frais else "#3a3f4b"
+                    contour = TEAL if mappe else ""
                 else:
-                    remplir, contour = "#3a3f4b", ""
+                    base = couleur_perso or (TEAL if mappe else "#3a3f4b")
+                    remp = "#ffffff" if frais else _melanger(base, "#22242b", 0.3)
+                    contour = TEAL if mappe else ""
                 item = self._polygone_arrondi(canvas, x, y, x + w, y + h, min(4, w / 4))
-                canvas.itemconfig(item, fill=remplir, outline=contour, width=1)
+                canvas.itemconfig(item, fill=remp, outline=contour, width=1)
 
             canvas.items[item] = ctrl
             if texte and w > 24:
@@ -434,6 +493,9 @@ class VoletMidi:
         self.combo_vue.pack(side="left")
         self.combo_vue.bind("<<ComboboxSelected>>", lambda _e: self._maj_tout())
         tk.Label(c, text="Les mappings mis dans un profil ne s'activent que lorsque cette application est au premier plan.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
+        tk.Label(c, text="Cibles : Windows = programme (.exe) ou commande · Ziskbit = disquette (.cfg) · "
+                         "FL Studio / OBS = raccourci clavier, et retransmission MIDI (sortie plus haut) pour jouer en même temps.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
 
         grille = tk.Frame(c, bg=PANEL)
@@ -754,13 +816,38 @@ class VoletMidi:
         if not self.controle_actif:
             self.statut.config(text="Choisis d'abord un contrôle à colorer sur un des deux contrôleurs.", fg=DANGER)
             return
-        from tkinter import colorchooser
-        actuelle = self._dict_couleurs().get(self.controle_actif, "#e0555b")
-        choix = colorchooser.askcolor(color=actuelle, parent=self.root,
-                                      title=f"Couleur de {self.controle_actif}")
-        if not choix or not choix[1]:
-            return
-        self._dict_couleurs()[self.controle_actif] = choix[1]
+        fenetre = tk.Toplevel(self.root)
+        fenetre.title(f"Couleur de {self.controle_actif}")
+        fenetre.configure(bg=PANEL)
+        fenetre.transient(self.root)
+        fenetre.resizable(False, False)
+        tk.Label(fenetre, text="Couleur du matériel (pads RVB) :", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=14, pady=(12, 4))
+        grille = tk.Frame(fenetre, bg=PANEL)
+        grille.pack(padx=14)
+        for indice, couleur in enumerate(PALETTE_MATERIEL):
+            ligne, colonne = divmod(indice, 6)
+            bouton = tk.Button(grille, bg=couleur, width=4, relief="groove", bd=1,
+                               cursor="hand2", activebackground=couleur,
+                               command=lambda c=couleur: (self._appliquer_couleur(c), fenetre.destroy()))
+            bouton.grid(row=ligne, column=colonne, padx=3, pady=3)
+
+        def personnalisee():
+            from tkinter import colorchooser
+            actuelle = self._dict_couleurs().get(self.controle_actif, "#d84343")
+            choix = colorchooser.askcolor(color=actuelle, parent=fenetre,
+                                          title=f"Couleur de {self.controle_actif}")
+            if choix and choix[1]:
+                self._appliquer_couleur(choix[1])
+            fenetre.destroy()
+
+        ligne_boutons = tk.Frame(fenetre, bg=PANEL)
+        ligne_boutons.pack(anchor="w", padx=14, pady=(6, 12))
+        PillButton(ligne_boutons, "Personnalisée...", personnalisee, "quiet", height=30).pack(side="left")
+        PillButton(ligne_boutons, "Annuler", fenetre.destroy, "quiet", height=30).pack(side="left", padx=(8, 0))
+
+    def _appliquer_couleur(self, couleur: str):
+        self._dict_couleurs()[self.controle_actif] = couleur
         try:
             midi_nexus.enregistrer_deck(self.deck)
         except Exception as exc:
@@ -768,7 +855,7 @@ class VoletMidi:
             return
         for cv in self.panels_appareils:
             self._dessiner_appareil(cv)
-        self.statut.config(text=f"Couleur appliquée à {self.controle_actif} — visible aussi sur les pads flashés.", fg=TEAL)
+        self.statut.config(text=f"Couleur appliquée à {self.controle_actif} — reproduis la couleur du pad côté matériel.", fg=TEAL)
 
     def _retirer_couleur(self):
         if not self.controle_actif:
@@ -840,7 +927,7 @@ class VoletMidi:
             self._empreinte_activite = empreinte
             for cv in self.panels_appareils:
                 self._dessiner_appareil(cv)
-        self.root.after(400, self._poll)
+        self.root.after(120, self._poll)
 
     def _rafraichir_journal(self):
         lignes = (self.dernier_etat or {}).get("journal") or []
