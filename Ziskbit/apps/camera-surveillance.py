@@ -76,6 +76,99 @@ NOMS_ANIMAUX = {
     19: "vache", 20: "elephant", 21: "ours", 22: "zebre", 23: "girafe",
 }
 
+CHEMIN_CLS = Path(__file__).with_name("modeles") / "classificateur.onnx"
+CHEMIN_CLS_LABELS = Path(__file__).with_name("modeles") / "classificateur-labels.json"
+
+# Noms français des classes ImageNet qui nous intéressent (animaux) :
+# le 2e étage (classificateur) précise l'espèce quand il reconnaît.
+NOMS_FR = {
+    # araignées
+    "black and gold garden spider": "araignee argiope",
+    "barn spider": "araignee de grange",
+    "garden spider": "araignee epeire",
+    "black widow": "veuve noire",
+    "tarantula": "mygale",
+    # oiseaux
+    "brambling": "pinson du Nord", "goldfinch": "chardonneret",
+    "house finch": "roselin", "junco": "junco", "indigo bunting": "passerin indigo",
+    "robin": "rouge-gorge", "bulbul": "bulbul", "jay": "geai", "magpie": "pie",
+    "chickadee": "mesange", "water ouzel": "cincle plongeur", "kite": "milan",
+    "bald eagle": "pygargue a tete blanche", "vulture": "vautour",
+    "great grey owl": "chouette lapone", "African grey": "perroquet gris",
+    "macaw": "ara", "sulphur-crested cockatoo": "cacatoes", "lorikeet": "loriquet",
+    "coucal": "coucal", "bee eater": "guepier", "hornbill": "calao",
+    "hummingbird": "colibri", "jacamar": "jacamar", "toucan": "toucan",
+    "drake": "colvert", "red-breasted merganser": "harle", "goose": "oie",
+    "black swan": "cygne noir", "white stork": "cigogne blanche",
+    "black stork": "cigogne noire", "spoonbill": "spatule", "flamingo": "flamant",
+    "little blue heron": "heron", "American egret": "aigrette", "bittern": "butor",
+    "crane bird": "grue", "crane": "grue", "limpkin": "courlan",
+    "European gallinule": "poule d'eau", "American coot": "foulque",
+    "bustard": "outarde", "ruddy turnstone": "tournepierre",
+    "red-backed sandpiper": "becasseau", "redshank": "chevalier",
+    "dowitcher": "becassin", "oystercatcher": "huitrier", "egret": "aigrette",
+    "quail": "caille", "partridge": "perdrix", "black grouse": "tetras lyre",
+    "ptarmigan": "lagopede", "ruffed grouse": "tetras",
+    "prairie chicken": "tetras des prairies", "peacock": "paon",
+    "hen": "poule", "cock": "coq", "pelican": "pelican",
+    # chats
+    "Egyptian cat": "chat", "Persian cat": "chat persan", "Siamese cat": "chat siamois",
+    "tabby": "chat tigre", "tiger cat": "chat tigre", "Egyptian Mau": "chat Mau",
+    "lynx": "lynx",
+    # chiens (races courantes)
+    "Labrador retriever": "labrador", "golden retriever": "golden retriever",
+    "German shepherd": "berger allemand", "German short-haired pointer": "braque allemand",
+    "Chihuahua": "chihuahua", "Maltese dog": "bichon maltais", "Pekinese": "pekininois",
+    "Shih-Tzu": "shih tzu", "Blenheim spaniel": "epagneul", "papillon dog": "papillon",
+    "papillon": "papillon", "Afghan hound": "levrier afghan", "basset": "basset",
+    "beagle": "beagle", "bloodhound": "chien de Saint-Hubert",
+    "English foxhound": "foxhound", "French bulldog": "bouledogue francais",
+    "Great Dane": "dogue allemand", "Saint Bernard": "saint-bernard",
+    "Eskimo dog": "chien esquimau", "malamute": "malamute", "Siberian husky": "husky",
+    "dalmatian": "dalmatien", "boxer": "boxer", "Rottweiler": "rottweiler",
+    "Doberman": "dobermann", "pug": "carlin", "chow": "chow-chow",
+    "Border collie": "border collie", "collie": "colley", "keeshond": "keeshond",
+    "Pomeranian": "spitz nain", "poodle": "caniche", "toy poodle": "caniche",
+    "miniature poodle": "caniche", "standard poodle": "caniche",
+    "cocker spaniel": "cocker", "Welsh springer spaniel": "epagneul",
+    "malinois": "malinois", "kuvasz": "kuvasz", "dingo": "dingo",
+    # autres visiteurs du jardin
+    "red fox": "renard roux", "kit fox": "renard", "Arctic fox": "renard polaire",
+    "grey fox": "renard gris", "timber wolf": "loup", "white wolf": "loup blanc",
+    "red wolf": "loup rouge", "badger": "blaireau", "weasel": "belette",
+    "mink": "vison", "European polecat": "putois", "black-footed ferret": "furet",
+    "otter": "loutre", "skunk": "moufette", "raccoon": "raton laveur",
+    "hare": "lievre", "wood rabbit": "lapin", "Angora": "lapin angora",
+    "hamster": "hamster", "porcupine": "porc-epic", "fox squirrel": "ecureuil",
+    "marmot": "marmotte", "beaver": "castor", "guinea pig": "cochon d'Inde",
+    "mouse": "souris", "rat": "rat", "hog": "sanglier", "wild boar": "sanglier",
+    "sorrel": "cheval", "Arabian camel": "dromadaire",
+}
+
+# Repli générique par mot-clé anglais si la classe n'est pas listée.
+REPLIS_FR = (("spider", "araignee"), ("heron", "heron"), ("eagle", "aigle"),
+             ("owl", "chouette"), ("finch", "pinson"), ("sparrow", "moineau"),
+             ("warbler", "fauvette"), ("hound", "chien de chasse"),
+             ("spaniel", "epagneul"), ("retriever", "chien rapporteur"),
+             ("terrier", "terrier"), ("shepherd", "chien de berger"),
+             ("poodle", "caniche"), ("mastiff", "dogue"), ("cat", "chat"))
+
+
+def nom_francais(label):
+    """Nom français d'une classe ImageNet, ou None si inconnu."""
+    if not label:
+        return None
+    if label in NOMS_FR:
+        return NOMS_FR[label]
+    for mot, nom in REPLIS_FR:
+        if mot in label:
+            return nom
+    return None
+
+
+def est_une_araignee(label):
+    return bool(label) and ("spider" in label or label == "tarantula")
+
 
 def journaliser(message):
     ligne = "{0:%d/%m/%Y %H:%M:%S}  {1}".format(datetime.now(), message)
@@ -260,6 +353,7 @@ class Surveillant:
     def __init__(self, config):
         self.config = config
         self.arreter = False
+        self.etiquettes = []
 
     def demander_arret(self):
         self.arreter = True
@@ -271,7 +365,11 @@ class Surveillant:
         return cv2.dnn.readNetFromONNX(str(CHEMIN_MODELE))
 
     def analyser(self, reseau, image, confiance_min):
-        """Renvoie [(identifiant COCO, confiance, hauteur % de l'image)] après NMS."""
+        """Renvoie [(classe, confiance, cx, cy, largeur, hauteur)] après NMS.
+
+        Les coordonnées sont dans l'espace 416x416 du modèle : elles se
+        lisent comme des proportions de l'image entière.
+        """
         import cv2
         import numpy as np
         blob = cv2.dnn.blobFromImage(image, 1 / 255.0, (416, 416),
@@ -292,10 +390,63 @@ class Surveillant:
                                    confiance_min, 0.45)
         if len(indices) == 0:
             return []
-        hauteur_image = image.shape[0]
-        return [(int(identifiants[i]), float(confiances[i]),
-                 float(xywh[i][3]) / hauteur_image * 100)
-                for i in np.array(indices).flatten()]
+        # Les indices de NMSBoxes sont relatifs aux détections retenues :
+        # on les remappe sur les tableaux complets.
+        reels = retenus[np.array(indices).flatten()]
+        return [(int(identifiants[k]), float(confiances[k]),
+                 float(xywh[k][0]), float(xywh[k][1]),
+                 float(xywh[k][2]), float(xywh[k][3]))
+                for k in reels]
+
+    def charger_classificateur(self):
+        """Réseau de précision (espèce/race) et étiquettes ; None si absent."""
+        import cv2
+        if not (CHEMIN_CLS.is_file() and CHEMIN_CLS_LABELS.is_file()):
+            return None, []
+        try:
+            etiquettes = json.loads(CHEMIN_CLS_LABELS.read_text(encoding="utf-8"))
+            return cv2.dnn.readNetFromONNX(str(CHEMIN_CLS)), etiquettes
+        except (OSError, ValueError) as exc:
+            journaliser("Classificateur d'espèce ignoré : " + erreurs.court(exc))
+            return None, []
+
+    def preciser(self, cls_reseau, image, crop_px):
+        """Classe un recadrage ; renvoie (étiquette anglaise, probabilité)."""
+        import cv2
+        import numpy as np
+        x, y, l, h = crop_px
+        l_img, h_img = image.shape[1], image.shape[0]
+        x = max(0, int(x)); y = max(0, int(y))
+        l = min(l_img - x, int(l)); h = min(h_img - y, int(h))
+        if l < 24 or h < 24:
+            return None, 0.0
+        recadrage = image[y:y + h, x:x + l]
+        petit = cv2.resize(recadrage, (224, 224)).astype("float32") / 255.0
+        petit = (petit - np.array([0.485, 0.456, 0.406], dtype="float32")) \
+            / np.array([0.229, 0.224, 0.225], dtype="float32")
+        blob = petit[..., ::-1].transpose(2, 0, 1)[None].copy()
+        cls_reseau.setInput(blob)
+        logits = cls_reseau.forward()[0].astype("float64")
+        logits -= logits.max()
+        probabilites = np.exp(logits) / np.exp(logits).sum()
+        i = int(probabilites.argmax())
+        return self.etiquettes[i] if self.etiquettes else None, float(probabilites[i])
+
+    def plus_grosse_zone_mouvement(self, seuillee, image, fraction_min=0.12):
+        """Plus grande zone de mouvement ; (x, y, l, h) en pixels si assez grande."""
+        import cv2
+        contours, _ = cv2.findContours(seuillee, cv2.RETR_EXTERNAL,
+                                       cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
+            return None
+        x, y, l, h = cv2.boundingRect(max(contours, key=cv2.contourArea))
+        h_img, l_img = image.shape[:2]
+        echelle_l = l_img / max(1, seuillee.shape[1])
+        echelle_h = h_img / max(1, seuillee.shape[0])
+        l *= echelle_l; h *= echelle_h
+        if (l * h) / (l_img * h_img) < fraction_min:
+            return None
+        return (x * echelle_l, y * echelle_h, l, h)
 
     def boucle(self):
         import cv2
@@ -330,11 +481,19 @@ class Surveillant:
 
         capture = None
         gris_precedent = None
+        seuillee = None
         horloge_analyse = 0.0
         derniere_vue = {"presence": 0.0, "animaux": 0.0, "vehicule": 0.0}
         vehicule_depuis = 0.0
+        vehicule_centre = None
         clips = {}
         derniere_purge = time.time()
+
+        # 2e étage : précision d'espèce (oiseaux, araignées, races).
+        cls_reseau, etiquettes = self.charger_classificateur()
+        self.etiquettes = etiquettes
+        if cls_reseau is not None:
+            journaliser("Classificateur d'espèce chargé (oiseaux, araignées, races)")
 
         try:
             while not self.arreter:
@@ -381,11 +540,14 @@ class Surveillant:
                 mouvement = 0.0
                 if gris_precedent is not None:
                     difference = cv2.absdiff(gris, gris_precedent)
-                    _, seuillee = cv2.threshold(difference, 25, 255, cv2.THRESH_BINARY)
+                    _niveau, seuillee = cv2.threshold(difference, 25, 255, cv2.THRESH_BINARY)
                     mouvement = float(np.count_nonzero(seuillee)) / seuillee.size
                 gris_precedent = gris
 
                 groupes = set()
+                nom_espece = None      # nom retenu pour le clip animal
+                proba_espece = 0.0     # probabilité de ce nom
+                centre_vehicule = None
                 # YOLO : si la scène bouge, ou si un clip est en cours
                 # (une personne immobile ne fait presque pas de différence).
                 if mouvement >= ratio_mouvement or en_cours:
@@ -395,47 +557,92 @@ class Surveillant:
                         "vehicule": max(1, float(config.get("taille_vehicule_min", 15))),
                     }
                     detections = self.analyser(reseau, image, confiance_min)
-                    for identifiant, confiance, hauteur_pct in detections:
+                    meilleur_animal = None   # (conf, gid, cx, cy, w, h)
+                    meilleur_vehicule = None
+                    for identifiant, confiance, cx, cy, l, h in detections:
+                        hauteur_pct = h / 416.0 * 100
                         if identifiant in PERSONNE and hauteur_pct >= tailles_min["presence"]:
                             groupes.add("presence")
                         elif identifiant in ANIMAUX and hauteur_pct >= tailles_min["animaux"]:
                             groupes.add("animaux")
+                            if meilleur_animal is None or confiance > meilleur_animal[0]:
+                                meilleur_animal = (confiance, identifiant, cx, cy, l, h)
                         elif identifiant in VEHICULES and hauteur_pct >= tailles_min["vehicule"]:
                             groupes.add("vehicule")
+                            if meilleur_vehicule is None or h > meilleur_vehicule[1][5]:
+                                meilleur_vehicule = (confiance,
+                                                     (identifiant, confiance, cx, cy, l, h))
 
-                    # Meilleure détection d'animal : sert au nom du clip
-                    # (« chat - 87%.mp4 »), mise à jour tant que le clip dure.
-                    best_conf = best_gid = None
-                    if "animaux" in groupes:
-                        best_conf, best_gid = max(
-                            (conf, gid) for gid, conf, _h in detections if gid in ANIMAUX)
-                        clip_animal = clips.get("animaux")
-                        if clip_animal is not None and (clip_animal.proba or 0) < best_conf:
-                            clip_animal.proba = best_conf
-                            clip_animal.espece = NOMS_ANIMAUX.get(best_gid, "animal")
+                    # Passe « araignée » : gros plan de mouvement sans aucun
+                    # objet connu (les araignées ne sont pas dans le modèle
+                    # YOLO ; le classificateur, lui, les connaît).
+                    if cls_reseau is not None and not groupes and seuillee is not None:
+                        zone = self.plus_grosse_zone_mouvement(seuillee, image)
+                        if zone is not None:
+                            etiquette, proba = self.preciser(cls_reseau, image, zone)
+                            if est_une_araignee(etiquette) and proba >= 0.35:
+                                groupes.add("animaux")
+                                nom_espece = nom_francais(etiquette) or "araignee"
+                                proba_espece = proba
+                                meilleur_animal = None  # pas de boîte YOLO
 
-                    if "vehicule" in groupes:
-                        if vehicule_depuis == 0.0:
+                    # Précision d'espèce : le classificateur regarde la
+                    # plus grosse détection d'animal de près.
+                    if cls_reseau is not None and "animaux" in groupes and meilleur_animal:
+                        _conf, _gid, cx, cy, l, h = meilleur_animal
+                        l_img, h_img = image.shape[1], image.shape[0]
+                        zone = ((cx - l / 2) * l_img / 416.0 - l * l_img / 416.0 * 0.25,
+                                (cy - h / 2) * h_img / 416.0 - h * h_img / 416.0 * 0.25,
+                                l * l_img / 416.0 * 1.5, h * h_img / 416.0 * 1.5)
+                        etiquette, proba = self.preciser(cls_reseau, image, zone)
+                        nom = nom_francais(etiquette)
+                        if nom and proba >= 0.35:
+                            nom_espece, proba_espece = nom, proba
+
+                    # véhicule : ne compte que s'il reste immobile (centre
+                    # stable) — celui qui traverse l'image repart de zéro.
+                    if "vehicule" in groupes and meilleur_vehicule:
+                        cx, cy = meilleur_vehicule[1][2], meilleur_vehicule[1][3]
+                        if vehicule_depuis == 0.0 or vehicule_centre is None:
+                            vehicule_depuis = maintenant
+                        elif (abs(cx - vehicule_centre[0]) > 4
+                                or abs(cy - vehicule_centre[1]) > 4):
                             vehicule_depuis = maintenant
                         elif maintenant - vehicule_depuis >= seuil_vehicule:
                             derniere_vue["vehicule"] = maintenant
+                        vehicule_centre = (cx, cy)
                     else:
                         vehicule_depuis = 0.0
+                        vehicule_centre = None
                     if "presence" in groupes:
                         derniere_vue["presence"] = maintenant
                     if "animaux" in groupes:
                         derniere_vue["animaux"] = maintenant
+
+                    # Nom par défaut (classe YOLO) si le classificateur
+                    # n'a rien reconnu de précis.
+                    if "animaux" in groupes and nom_espece is None and meilleur_animal:
+                        conf, gid = meilleur_animal[0], meilleur_animal[1]
+                        nom_espece = NOMS_ANIMAUX.get(gid, "animal")
+                        proba_espece = conf
+
+                    # Mise à jour du clip animal en cours : on garde le
+                    # nom avec la meilleure probabilité vue jusqu'ici.
+                    clip_animal = clips.get("animaux")
+                    if clip_animal is not None and nom_espece:
+                        if proba_espece > (clip_animal.proba or 0):
+                            clip_animal.espece = nom_espece
+                            clip_animal.proba = proba_espece
 
                 if "presence" in groupes and "presence" not in clips:
                     clips["presence"] = self.ouvrir_clip(dossier, "presence", tampon)
                     journaliser("  -> personne détectée : enregistrement")
                 if "animaux" in groupes and "animaux" not in clips:
                     clips["animaux"] = self.ouvrir_clip(
-                        dossier_animaux, "animal", tampon,
-                        NOMS_ANIMAUX.get(best_gid, "animal") if best_gid is not None else None,
-                        best_conf)
+                        dossier_animaux, "animal", tampon, nom_espece, proba_espece)
                     journaliser("  -> animal détecté : enregistrement"
-                                + (f" ({NOMS_ANIMAUX.get(best_gid, '?')})" if best_gid is not None else ""))
+                                + (f" ({nom_espece} {int(proba_espece * 100)} %)"
+                                   if nom_espece else ""))
                 if ("vehicule" in groupes and "vehicule" not in clips
                         and vehicule_depuis > 0
                         and maintenant - vehicule_depuis >= seuil_vehicule):
