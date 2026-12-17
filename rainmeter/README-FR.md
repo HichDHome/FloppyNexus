@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.6
+
+- **Carte MIDI : pictos d'appareils cliquables** : la ligne « Banque A · prêt » laisse place à deux pictos dessinés — **pads pour le M-Audio Trigger Finger Pro**, **clavier pour l'Arturia KeyLab Essential 49 MK4**. Violets = appareil actif, gris = désactivé ; **un clic active ou désactive l'appareil** (le service ferme/ignore ses ports, réglage mémorisé dans le deck). La banque et le profil restent visibles dans le volet MIDI.
+
 ## Nouveautés v1.16.5
 
 - **Fenêtre Lanceur supprimée** : le panneau séparé « FLOPPYNEXUS / Lanceur » (qui s'ouvrait sur le mauvais écran) n'existe plus. Ses quatre options sont maintenant des **icônes directement sur la carte Lanceur** du panneau, comme sur Gestion réseau : ▶ Générateur de lancements, ◉ Serveur NFC et volet des tags, ▣ Icône de lancement, ▤ Journal du lanceur. L'icône en zone de notification et la surveillance des disquettes ne changent pas. L'installeur retire le panneau Lanceur des installations existantes.
