@@ -727,10 +727,32 @@ class Generateur:
         tk.Label(fenetre, text=entete, fg="#317a72").pack(anchor="w", padx=10, pady=(10, 0))
 
         ligne = tk.Frame(fenetre)
-        ligne.pack(fill="x", padx=10, pady=(6, 4))
-        tk.Label(ligne, text="Recherche :").pack(side="left")
+        ligne.pack(fill="x", padx=10, pady=(6, 0))
+        tk.Label(ligne, text="Plateforme :").pack(side="left")
+
+        # Filtre par plateforme, pre-positionne sur le type en cours :
+        # generer un lancement Steam n'a pas besoin de voir les 680 jeux Xbox.
+        compte_sources: dict[str, int] = {}
+        for e in entrees:
+            compte_sources[e["source"]] = compte_sources.get(e["source"], 0) + 1
+        par_defaut = {"steam": "Steam", "xbox": "Xbox"}.get(self.var_type.get(), "Toutes")
+        if par_defaut not in compte_sources:
+            par_defaut = "Toutes"
+        options = ["Toutes"] + [f"{s} ({n})" for s, n
+                                in sorted(compte_sources.items(), key=lambda kv: -kv[1])]
+        var_source = tk.StringVar(value=par_defaut)
+        ttk.Combobox(ligne, textvariable=var_source, values=options,
+                     state="readonly", width=22).pack(side="left", padx=(6, 12))
+        var_installees = tk.BooleanVar()
+        case_installees = tk.Checkbutton(ligne, text="Installes seulement",
+                                         variable=var_installees)
+        case_installees.pack(side="left")
+
+        ligne2 = tk.Frame(fenetre)
+        ligne2.pack(fill="x", padx=10, pady=(6, 4))
+        tk.Label(ligne2, text="Recherche :").pack(side="left")
         recherche = tk.StringVar()
-        entree = tk.Entry(ligne, textvariable=recherche)
+        entree = tk.Entry(ligne2, textvariable=recherche)
         entree.pack(side="left", fill="x", expand=True, padx=6)
 
         cadre = tk.Frame(fenetre)
@@ -754,8 +776,14 @@ class Generateur:
 
         def rafraichir(*_args):
             filtre = recherche.get().casefold()
+            source = var_source.get()
+            source_nom = source.rsplit(" (", 1)[0] if source != "Toutes" else None
             liste.delete(0, "end")
             for e in entrees:
+                if source_nom and e["source"] != source_nom:
+                    continue
+                if var_installees.get() and not e.get("installe"):
+                    continue
                 if filtre in e["nom"].casefold():
                     liste.insert("end", libelle(e))
 
@@ -772,6 +800,8 @@ class Generateur:
             fenetre.destroy()
 
         recherche.trace_add("write", rafraichir)
+        var_source.trace_add("write", rafraichir)
+        case_installees.config(command=rafraichir)
         rafraichir()
         liste.bind("<Double-Button-1>", valider)
         liste.bind("<Return>", valider)

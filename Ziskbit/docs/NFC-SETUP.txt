@@ -77,7 +77,10 @@ Steam installes et des applis Xbox/Store du PC pour les autres.
 --------------------------------------------------------------
 Le bouton "Choisir un jeu dans les bibliotheques..." du generateur
 liste d'un coup tous tes jeux connus, installes ou non, avec leur
-classification PEGI affichee :
+classification PEGI affichee. Le menu "Plateforme :" filtre la liste
+(Steam, Xbox, Epic, GOG, Amazon...) — pre-positionne sur la plateforme
+du type en cours — et la case "Installes seulement" ne garde que les
+jeux prets a lancer :
     - Jeux Steam possedes (meme non installes) : via l'API Steam.
       Configuration (bouton "Configurer Steam" du generateur) :
       1) cree une cle API gratuite sur steamcommunity.com/dev/apikey
