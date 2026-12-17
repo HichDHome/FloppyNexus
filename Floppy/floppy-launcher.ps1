@@ -803,14 +803,14 @@ $itemGenerateur.Add_Click({
 
 # --- Menu : Quitter ---
 $itemQuit.Add_Click({
-    try { Write-Log "Arret demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $notify.Visible = $false }
+    try { Write-Log "Arret demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop(); $notify.Visible = $false }
     catch { Write-Log "  -> ERREUR a l'arret : $($_.Exception.Message)" }
     finally { [System.Windows.Forms.Application]::Exit() }
 })
 
 # --- Menu : Redemarrer ---
 $itemRestart.Add_Click({
-    try { Write-Log "Redemarrage demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $notify.Visible = $false; try { $mutex.ReleaseMutex() } catch {} 
+    try { Write-Log "Redemarrage demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop(); $notify.Visible = $false; try { $mutex.ReleaseMutex() } catch {} 
         if (Test-Path "$script:Dossier\lanceur-disquettes.vbs") { Start-Process "wscript.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur-disquettes.vbs") }
         else { Start-Process "powershell.exe" -WindowStyle Hidden -ArgumentList ('-STA -NoProfile -ExecutionPolicy Bypass -File "{0}" -Restart' -f $script:Chemin) }
         Write-Log "Nouvelle instance lancee"
@@ -890,10 +890,48 @@ try {
     $notify.Visible = $true
     Check-Floppies
     $timer.Start(); $uiTimer.Start(); $logTimer.Start()
+
+# --- Telephone : surveillance d'auto-montage et import (si le module est present) ---
+try {
+    $telScript = Join-Path $script:Dossier 'telephone-disque.ps1'
+    $telConfig = Join-Path $script:Dossier 'telephone.json'
+    $surveillerTel = Test-Path -LiteralPath $telScript
+    if ($surveillerTel -and (Test-Path -LiteralPath $telConfig)) {
+        try {
+            $telData = Get-Content -LiteralPath $telConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -ne $telData.surveillance) { $surveillerTel = [bool]$telData.surveillance }
+        } catch {}
+    }
+    if ($surveillerTel) {
+        Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Action surveiller' -f $telScript)
+        Write-Log 'Surveillance du telephone lancee (auto-montage + import auto).'
+    }
+} catch { Write-Log "Surveillance telephone : $($_.Exception.Message)" }
+
+# --- Alertes disques (service stockage, seuil configurable) ---
+$script:alertesDisques = @{}
+$alertTimer = New-Object System.Windows.Forms.Timer
+$alertTimer.Interval = 300000
+$alertTimer.Add_Tick({
+    try {
+        $data = Invoke-RestMethod -Uri 'http://127.0.0.1:8415/donnees' -TimeoutSec 5
+        $seuilAlerte = 95
+        if ($data.seuil) { $seuilAlerte = [int]$data.seuil }
+        foreach ($d in $data.disques) {
+            if ([int]$d.calc -ge $seuilAlerte -and -not $script:alertesDisques.ContainsKey($d.chemin)) {
+                $script:alertesDisques[$d.chemin] = $true
+                $notify.BalloonTipTitle = 'FloppyNexus - Disque presque plein'
+                $notify.BalloonTipText = ('{0} est a {1} % ({2})' -f $d.nom, $d.calc, $d.txt)
+                $notify.ShowBalloonTip(5000)
+            }
+        }
+    } catch {}
+})
+$alertTimer.Start()
     [System.Windows.Forms.Application]::Run()
 } finally {
     $script:quit = $true
-    $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop()
+    $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop()
     $notify.Visible = $false
     $notify.Dispose(); $menu.Dispose()
     try { $script:scanRunspace.Close(); $script:scanRunspace.Dispose() } catch {}
