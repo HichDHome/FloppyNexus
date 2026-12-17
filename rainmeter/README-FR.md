@@ -25,6 +25,11 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.8.3
+
+- **Jauges Gestion réseau réparées** : la réparation v1.8.2 avait laissé des réglages `Y=...W=...` collés (clés d'une seule lettre) — les barres de jauge et leurs libellés ne s'affichaient plus. Toutes les lignes sont maintenant propres.
+- **Mise à jour des applications sans réinstallation** : `Mettre-a-jour-les-applications.vbs` (dans le dépôt, dossier `rainmeter/`) télécharge la branche choisie du dépôt GitHub et recopie `apps`, `lanceur` et `docs` dans l'installation (`HKLM\Software\FloppyNexus`, sinon `C:\Floppy`). Idéal quand le skin est à jour mais que `C:\Floppy\apps` est ancien (bouton Configuration ou Préparer les appareils « module non présent », erreur photos.vbs, erreur 67 du téléphone…).
+
 ## Nouveautés v1.8.2
 
 - **Bouton ⚙ Configuration** dans la rangée « Outils rapides » : ouvre le nouveau volet Configuration (météo, réveil serveur).

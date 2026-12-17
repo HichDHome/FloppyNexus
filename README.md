@@ -296,6 +296,9 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | La carte Surveillance C411 affiche « service non lancé » | Démarrez le service depuis la fenêtre C411 (bouton dédié) ou via `apps\c411-control.ps1 -Action start` |
 | L'ambilight ne suit pas le bon écran | Choisissez l'écran dans le panneau lumière (section AMBILIGHT) ; testez avec `python apps\ambilight.py --test` |
 | Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur SMB du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt) |
+| « Erreur système 67 » en connectant le téléphone | Le nom de partage SMB configuré n'existe pas sur le téléphone : vérifie dans l'application SMB Android le nom exact du partage (majuscules/minuscules) et corrige-le dans l'Assistant téléphone |
+| Le skin annonce « module non présent » (Configuration, Préparer les appareils…) | Le skin est à jour mais `C:\Floppy\apps` est ancien : lance `rainmeter\Mettre-a-jour-les-applications.vbs` (ou réinstalle le setup) |
+| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\FloppyNexusPanel` : réinstalle le dernier `FloppyNexus-Panel.rmskin` (double-clic → Installer), ne relance pas l'ancien `Mettre-a-jour-le-skin.vbs` d'une vieille installation |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
