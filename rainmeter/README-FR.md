@@ -21,13 +21,23 @@ Le panneau ouvre les interfaces complètes déjà présentes : éclairage (pièc
 
 La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du moteur, ratio, dernier passage, et gestion des surveillances) ; si le service ne tourne pas, un bouton **Démarrer le service** le relance. Sous le bouton, la **vitesse qBittorrent en direct** (↓ téléchargement / ↑ envoi) s'affiche en continu. La carte **Gestion réseau** affiche l'espace libre des disques surveillés — partages réseau du PC serveur (`\\HICHEM\j`, `\\HICHEM\p`) ou disques locaux (`C:`). Elle est servie par le **service de stockage autonome** (`Floppy/apps/stockage-service.py`, port 8415, sans aucun lien avec C411), à lancer au démarrage avec `apps\stockage-demarrer.vbs`. Un **clic sur la carte** ouvre l'application **Gestion réseau** (`stockage_gui.py`) : ajouter, renommer, réordonner ou supprimer des disques, avec l'usage en direct ; les **4 premiers** disques de la liste apparaissent sur le skin. Si un disque n'est pas encore connecté, la jauge affiche « Non connecté » au lieu de 0.
 
+## Météo locale (v1.8.0)
+
+À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : application **Gestion réseau** → bouton **🌤 Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
+
+## Nouveautés v1.8.0
+
+- **Bouton Photos** : rond, picto 📷, action réparée (elle était vide).
+- **Vitesses qBittorrent** affichées en Ko/s, Mo/s, Go/s.
+- **Panneau épuré** : en-tête décoratif et pied de page retirés, horloge/date/débit en haut, hauteur réduite à 720 px.
+
 ## Gestion réseau : nouveautés v1.7.0
 
 - **Voyant de disponibilité** : un point vert/rouge devant chaque disque (serveur joignable ou non).
 - **Jauge rouge d'alerte** : quand un disque dépasse le **seuil de 95 %** (configurable via `seuil_alerte` dans `stockage.json`), la jauge passe en rouge, la GUI le signale et l'icône du Lanceur affiche un ballon de notification.
 - **Double-clic sur une jauge** : ouvre le disque dans l'Explorateur (info-bulle = chemin exact).
 - **Débit réseau en direct** sous la date (↓ / ↑ par seconde).
-- Côté application **Gestion réseau** : bouton **⚡ Réveil serveur** (Wake-on-LAN, MAC mémorisée), **⏏** déconnecter le partage, **🔗** monter une lettre de lecteur persistante, **🔍** plus gros dossiers/fichiers (top 20), double-clic pour ouvrir, et panneau **SANTÉ DU RÉSEAU** (serveur + services C411/stockage/NFC).
+- Côté application **Gestion réseau** : bouton **⚡ Réveil serveur** (Wake-on-LAN, MAC mémorisée), **⏏** déconnecter le partage, **🔗** monter une lettre de lecteur persistante, **🔍** plus gros dossiers/fichiers (top 20), double-clic pour ouvrir, et panneau **SANTÉ DU RÉSEAU** (serveur + service stockage).
 
 ## Catégories C411 (menus et sous-catégories)
 
