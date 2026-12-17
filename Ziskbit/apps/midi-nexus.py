@@ -434,23 +434,27 @@ def piloter_voicemeeter(entry, valeur=None):
             "VoicemeeterRemote.dll introuvable : installe Voicemeter Banana (voicemeeter.com), "
             "lance-le une fois, puis relance le service MIDI."
         )
-    parametre = str(entry.get("cible") or "").strip()
-    if not parametre:
+    # Plusieurs paramètres possibles : sépare-les par « | » (ex : Strip[3].Gain|Strip[4].Gain).
+    parametres = [p.strip() for p in str(entry.get("cible") or "").split("|") if p.strip()]
+    if not parametres:
         raise RuntimeError(
             "Paramètre Voicemeter manquant : remplis la Cible avec un paramètre exact, "
-            "ex : Strip[0].Gain, Strip[2].Mute ou Bus[0].Gain."
+            "ex : Strip[0].Gain, Strip[2].Mute ou Bus[0].Gain (plusieurs possibles, "
+            "séparés par |)."
         )
-    cle = parametre.encode("utf-8")
     mode = str(entry.get("args") or "").strip().lower()
     if mode == "toggle":
-        actuel = ctypes.c_float(0.0)
-        if dll.Voicemeeter_GetParameterFloat(cle, ctypes.byref(actuel)) < 0:
+        etalon = ctypes.c_float(0.0)
+        if dll.Voicemeeter_GetParameterFloat(parametres[0].encode("utf-8"), ctypes.byref(etalon)) < 0:
             raise RuntimeError(
-                f"Paramètre Voicemeter inconnu : {parametre} — copie son nom exact depuis "
+                f"Paramètre Voicemeter inconnu : {parametres[0]} — copie son nom exact depuis "
                 "Voicemeter (clic droit sur le contrôle → « Append requested parameter »)."
             )
-        dll.Voicemeeter_SetParameterFloat(cle, 0.0 if actuel.value > 0.5 else 1.0)
+        nouveau = 0.0 if etalon.value > 0.5 else 1.0
+        for parametre in parametres:
+            dll.Voicemeeter_SetParameterFloat(parametre.encode("utf-8"), ctypes.c_float(nouveau))
         return
+    parametre = parametres[0]
     if valeur is None:
         try:
             fixe = float(mode.replace(",", "."))
@@ -469,11 +473,12 @@ def piloter_voicemeeter(entry, valeur=None):
             fixe = -60.0 + max_0 * 60.0
     else:
         fixe = 1.0 if valeur > 0 else 0.0
-    if dll.Voicemeeter_SetParameterFloat(cle, ctypes.c_float(fixe)) < 0:
-        raise RuntimeError(
-            f"Paramètre Voicemeter refusé : {parametre} — noms valides : Strip[N].Gain, "
-            "Strip[N].Mute, Bus[N].Gain... (N commence à 0)."
-        )
+    for parametre in parametres:
+        if dll.Voicemeeter_SetParameterFloat(parametre.encode("utf-8"), ctypes.c_float(fixe)) < 0:
+            raise RuntimeError(
+                f"Paramètre Voicemeter refusé : {parametre} — noms valides : Strip[N].Gain, "
+                "Strip[N].Mute, Bus[N].Gain... (N commence à 0)."
+            )
 
 
 COMMANDES_OBS = ("scene", "record", "stream", "mute", "volume", "replay")
