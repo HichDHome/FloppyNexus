@@ -40,6 +40,11 @@ PORT_HTTP = 8416
 BANQUES = ("A", "B", "C", "D")
 INTERVALLE_REPRISE = 0.4
 SEUIL_CC = 64
+# Gigue de potentiometre : les pots uses (ex : knobs 1-2 du Trigger Finger
+# Pro) recrachent en continu des variations de +/- 1 ou 2 sans etre touches.
+# On n'emet une nouvelle valeur que si l'ecart avec la derniere valeur EMISE
+# atteint ce seuil ; une vraie rotation finit toujours par l'atteindre.
+SEUIL_GIGUE_CC = 3
 
 try:
     import mido
@@ -1012,7 +1017,12 @@ class MoteurMidi:
 
         if msg.type == "control_change":
             cle = (port, signature)
-            avant = self.derniere_valeur_cc.get(cle, 0)
+            avant = self.derniere_valeur_cc.get(cle)
+            if avant is not None and abs(msg.value - avant) < SEUIL_GIGUE_CC:
+                # Gigue de potentiometre : variation trop faible par rapport
+                # a la derniere valeur emise, on ne bouge rien (ni activite,
+                # ni actions continues) mais le message reste dans le journal.
+                return
             self.derniere_valeur_cc[cle] = msg.value
             self.activite[(identifiant, control_id)] = {"valeur": msg.value / 127.0, "quand": time.time()}
             entry = resoudre(self.deck, identifiant, control_id, self.profil)
