@@ -231,7 +231,7 @@ Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni 
 
 Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
 
-- **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`.
+- **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`. À chaque **nouveau téléchargement démarré sur qBittorrent**, une **bulle de notification Windows** s'affiche en bas à droite (nom du torrent, taille ; une seule bulle récapitulative si plusieurs d'un coup).
 - **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI (M-Audio Trigger Finger Pro, Arturia KeyLab Essential 49 MK4) ; sert l'état au volet et au panneau via `/etat` et `/rainmeter`.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\HICHEM\j`, `\\HICHEM\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`). Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**.
 
