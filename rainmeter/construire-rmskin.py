@@ -13,8 +13,8 @@ from pathlib import Path
 DOSSIER = Path(__file__).resolve().parent
 PAQUET = DOSSIER / "Ziskbit-Panel.rmskin"
 SKIN = "ZiskbitPanel"
-FICHIERS = ("ZiskbitPanel.ini", "Launch.vbs", "Camera.ps1", "MidiAppareil.ps1")
-VERSION = "1.16.14"
+FICHIERS = ("ZiskbitPanel.ini", "anneaux.inc", "Launch.vbs", "Camera.ps1", "MidiAppareil.ps1")
+VERSION = "1.16.15"
 
 RMSKIN_INI = f"""[rmskin]
 Name=Ziskbit Panel

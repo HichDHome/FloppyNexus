@@ -25,6 +25,13 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.15
+
+- **Ombres douces derrière les 7 cartes** du panneau (décalage +3/+4 px, alpha 55) : les cartes se détachent du fond sans contour plus épais.
+- **Survol des cartes** : au passage de la souris, la carte s'éclaircit légèrement (`CardHover=241,245,253,255` dans `[Variables]`, réglable) et son contour passe à l'accent bleu ; retour normal en sortie. Les cartes restent cliquables comme avant.
+- **Anneaux CPU / GPU / RAM** dans l'espace libre du bandeau haut (entre la colonne GPU et la météo) : trois jauges radiales `Roundline` (fond `#Line#`, valeurs `#Blue#` / `#Teal#` / `#Ink#`), servies par le nouveau fichier `anneaux.inc` (inclus au `.rmskin`). Positions et tailles réglables dans `[Variables]` de `anneaux.inc` (`AnneauCpuX`, `AnneauY`, `AnneauTaille`...).
+- **Correction : la jauge RAM figée à 100 %** — `[MeasureRamPct]` était défini deux fois depuis la réparation v1.16.9, et la seconde définition (formule sur des octets bruts, écrasant la bonne) faisait afficher « RAM 100 % » en permanence. Le doublon est supprimé, la formule correcte (`MeasureRam / MeasureRamTotal * 100`) s'applique à nouveau.
+
 ## Nouveautés v1.16.14
 
 - **Deux nouveaux boutons dans les OUTILS RAPIDES** : **⚙ Vidéosurveillance** (ouvre les réglages de la surveillance caméra : détection, clips, dossiers, conservation) et **▤ Dossier des captures** (ouvre le dossier des clips enregistrés — celui des réglages, ou `%LOCALAPPDATA%\Ziskbit\camera` par défaut). L'ouverture du dossier passe par `Launch.vbs` (nouvelle action `captures`), qui lit le dossier configuré dans `%LOCALAPPDATA%\Ziskbit\camera-surveillance.json`.
