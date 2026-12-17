@@ -815,20 +815,21 @@ class MoteurMidi:
             # Appareil désactivé depuis le panneau/volet : on ignore tout.
             return
         control_id = None
-        if identifiant and signature in self.signatures.get(identifiant, {}):
-            control_id = self.signatures[identifiant][signature]
+        if identifiant:
+            # Port identifié (mots-clés ou affectation manuelle) : le message
+            # appartient à CET appareil uniquement. Sans correspondance, on
+            # ignore — un transport Arturia ne doit jamais déclencher les
+            # faders d'un autre contrôleur.
+            control_id = self.signatures.get(identifiant, {}).get(signature)
         else:
-            # Repli : plusieurs contrôleurs peuvent partager un même port
-            # (ex : TFP câblé sur l'interface AIR 192). On identifie alors
-            # le contrôle par sa signature dans les tables de tous les
-            # appareils, port en priorité en cas d'ambiguïté.
+            # Repli : port inconnu. Plusieurs contrôleurs peuvent partager un
+            # même port (ex : TFP câblé sur l'interface AIR 192). On identifie
+            # alors le contrôle par sa signature dans les tables de tous les
+            # appareils, mais seulement si elle est non ambiguë.
             candidats = [(d, t[signature]) for d, t in self.signatures.items()
                          if signature in t]
-            if candidats:
-                prefered = next((c for c in candidats if c[0] == identifiant),
-                                candidats[0] if len(candidats) == 1 else None)
-                if prefered:
-                    identifiant, control_id = prefered
+            if len(candidats) == 1:
+                identifiant, control_id = candidats[0]
         if not control_id:
             return
 
