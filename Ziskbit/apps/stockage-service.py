@@ -431,8 +431,11 @@ def gpu_utilisation_nvidia() -> int:
             capture_output=True, text=True, timeout=6,
         ).stdout
         parts = sortie.strip().splitlines()[0].split(",")
-        util = int(parts[0].strip())
-        _cache_temperatures["gpu"] = int(parts[1].strip())
+        # Certaines versions de nvidia-smi renvoient des decimales ("42.20")
+        # meme avec --nounits : convertir via float, sinon la valeur est
+        # rejetee et le skin reste a 0 %.
+        util = int(float(parts[0].strip()))
+        _cache_temperatures["gpu"] = int(float(parts[1].strip()))
         return max(0, min(100, util))
     except Exception:
         return -1
@@ -481,6 +484,12 @@ class ServiceHandler(BaseHTTPRequestHandler):
         elif path == "/meteo":
             self._send(200, corps_meteo(), "text/plain; charset=utf-8")
         elif path == "/systeme":
+            if time.time() - _cache_temperatures["t"] >= 30:
+                # Releve en arriere-plan (PowerShell + nvidia-smi prennent
+                # plusieurs secondes) : la reponse reste instantanee.
+                threading.Thread(target=temperatures, daemon=True).start()
+            cpu = _cache_temperatures["cpu"]
+            gpu = _cache_temperatures["gpu"]
             gpu_util = _cache_temperatures.get("gpu_util", -1)
             self._send(200, f"cpu_temp={cpu};gpu_temp={gpu};gpu_util={gpu_util}".encode("utf-8"), "text/plain; charset=utf-8")
         elif path == "/status":
