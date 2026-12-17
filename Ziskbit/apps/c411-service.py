@@ -177,6 +177,32 @@ CATEGORIES_LEGACY = {
     "c411-jeu": (1000, 4050),
 }
 
+# Catégories qBittorrent EXISTANTES de l'utilisateur : chaque catégorie c411
+# (domaine · sous) est rangée dedans. Une catégorie c411 absente de cette table
+# n'est pas rangée (le torrent reste sans catégorie) : ajouter la ligne ici
+# pour la faire correspondre, le nom doit exister côté qBittorrent.
+CATEGORIES_QBIT = {
+    "Films & Vidéos · Film": "FILMS",
+    "Films & Vidéos · Série TV": "SERIES",
+    "Films & Vidéos · Série Documentaire": "SERIES",
+    "Films & Vidéos · Animation": "ANIMATION",
+    "Films & Vidéos · Animation Série": "ANIMES",
+    "Films & Vidéos · Documentaire": "TV",
+    "Films & Vidéos · Emission TV": "TV",
+    "Films & Vidéos · Sport": "TV",
+    "Films & Vidéos · Concert": "SPECTACLE",
+    "Films & Vidéos · Spectacle": "SPECTACLE",
+    "Films & Vidéos · Vidéo-clips": "MUSIQUE",
+    "Ebook · Ebooks": "EBOOKS",
+    "Ebook · BDs": "EBOOKS",
+    "Ebook · Comics": "EBOOKS",
+    "Ebook · Magazines": "EBOOKS",
+    "Ebook · Livres audio": "EBOOKS",
+    "Musique · Musique": "MUSIQUE",
+    "Musique · Podcast Radio": "MUSIQUE",
+    "Musique · Samples": "MUSIQUE",
+}
+
 SEPARATEUR_CATEGORIE = " · "
 
 
@@ -295,7 +321,7 @@ def surveillances_payload() -> dict:
 
     store = ConfigStore()
     return {"ok": True, "surveillances": lire_surveillances(store), "max": MAX_SURVEILLANCES,
-            "arbre": ARBRE_C411}
+            "arbre": ARBRE_C411, "categories_qbit": CATEGORIES_QBIT}
 
 
 def _motif_exclusion(surveillances: list) -> str:
@@ -367,7 +393,10 @@ def _session_qbittorrent(base: str, cfg: dict):
 
 
 def sync_categories_qbittorrent() -> None:
-    """Range les torrents du tag géré dans la catégorie choisie pour la surveillance correspondante."""
+    """Range les torrents du tag géré dans la catégorie qBittorrent réelle
+    (FILMS, SERIES, ANIMES…) choisie via CATEGORIES_QBIT pour la surveillance
+    correspondante. Reprend aussi les torrents encore rangés dans une vieille
+    catégorie c411-*. Les catégories c411 sans correspondance ne sont pas rangées."""
     try:
         from autodl.config import build_cfg
         from autodl.reglages import ConfigStore
@@ -378,13 +407,12 @@ def sync_categories_qbittorrent() -> None:
         cfg, _ = build_cfg(store.values())
         gerees = [(str(s["categorie"]).strip(), _normaliser(s["nom"]))
                   for s in lire_surveillances(store) if str(s.get("categorie", "")).strip()]
-        gerees = [(cat, mot) for cat, mot in gerees if len(mot) >= 3]
+        gerees = [(cat, mot) for cat, mot in gerees if len(mot) >= 3 and cat in CATEGORIES_QBIT]
         if not gerees or not cfg.get("qbit_url") or not cfg.get("qbit_user"):
             return
         base = str(cfg["qbit_url"]).rstrip("/") + "/api/v2"
         ouvrir = _session_qbittorrent(base, cfg)
         torrents = json.loads(ouvrir.open(base + "/torrents/info", timeout=8).read().decode("utf-8"))
-        categories_gerees = {cat for cat, _ in gerees}
         tag_gere = _normaliser(str(cfg.get("own_tag") or "autodl"))
         changees = 0
         for torrent in torrents:
@@ -393,9 +421,12 @@ def sync_categories_qbittorrent() -> None:
                 continue
             nom = _normaliser(str(torrent.get("name", "")))
             categorie = str(torrent.get("category") or "")
-            if categorie and categorie not in categories_gerees:
+            # Une vieille catégorie c411-* doit être re-rangée elle aussi.
+            if categorie and not categorie.lower().startswith("c411") \
+                    and categorie not in {CATEGORIES_QBIT[c] for c, _ in gerees}:
                 continue
-            for cible, mot in gerees:
+            for cat, mot in gerees:
+                cible = CATEGORIES_QBIT[cat]
                 if mot in nom and categorie != cible:
                     corps = urllib.parse.urlencode({"category": cible}).encode()
                     try:
@@ -591,7 +622,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 <button class="onglet" id="ong-surv" type="button">Surveillances</button>
 <button class="onglet" id="ong-avance" type="button">Réglages avancés</button></nav>
 <section id="vue-etat">
-<p>Surveillance automatique · qBittorrent local · état actualisé toutes les 3 secondes</p>
+<p>Le moteur cherche tes surveillances sur C411 et les télécharge tout seul dans qBittorrent · état actualisé toutes les 3 secondes</p>
 <div class="grid">
 <article><small>État du moteur</small><div class="value" id="state">Connexion…</div></article>
 <article><small>Ratio c411</small><div class="value" id="ratio">—</div></article>
@@ -602,7 +633,8 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 </div><div id="error"></div>
 </section>
 <section id="vue-surv" hidden>
-<p>Ce que tu attends : série, saison, film, jeu… Chaque surveillance est recherchée à chaque passage, rangée dans la catégorie c411 choisie — et <b>rien d'autre n'est téléchargé</b>. Les catégories c411 surveillées suivent automatiquement tes choix.</p>
+<p>Tu listes ce que tu attends (série, saison, film, jeu…) : à chaque passage, le moteur le cherche sur C411, télécharge la meilleure release, la range dans <b>ta catégorie qBittorrent</b> (FILMS, SERIES, ANIMES…) et une bulle Windows t'annonce le nouveau téléchargement. <b>Rien d'autre n'est téléchargé.</b></p>
+<p style="font-size:13px">Rangement automatique : <span id="surv-map" style="color:var(--blue)"></span></p>
 <div class="msg" id="surv-msg"></div>
 <div class="ligne">
 <input type="text" id="surv-nom" placeholder="Titre, série, saison, jeu… (ex : One Piece T101)">
@@ -626,7 +658,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 const el=id=>document.getElementById(id);
 const JETON="__JETON__";
 const ARBRE=__ARBRE__;
-let REG=[],SURV=[],EDITE=-1;
+let REG=[],SURV=[],CATQBIT={},EDITE=-1;
 function remplirSous(){const d=el("surv-domaine").value,s=el("surv-sous");s.innerHTML="";
 if(!d){s.disabled=true;s.innerHTML='<option value="">—</option>';return}
 s.disabled=false;s.innerHTML='<option value=""></option>'+Object.keys(ARBRE[d]).map(x=>'<option>'+esc(x)+'</option>').join("")}
@@ -648,12 +680,12 @@ el("ong-etat").onclick=()=>activerOnglet("etat");
 el("ong-surv").onclick=()=>{activerOnglet("surv");if(!SURV.charge){SURV.charge=true;chargerSurv()}};
 el("ong-avance").onclick=()=>{activerOnglet("avance");if(!REG.length)chargerReglages()};
 function smsg(t,ko){const m=el("surv-msg");m.textContent=t;m.className="msg"+(ko?" ko":"")}
-async function chargerSurv(){try{const r=await fetch("/surveillances",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");SURV=(await r.json()).surveillances||[];rendreSurv()}catch(e){el("surv-list").textContent="Surveillances indisponibles : "+e.message}}
+async function chargerSurv(){try{const r=await fetch("/surveillances",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");const d=await r.json();SURV=d.surveillances||[];CATQBIT=d.categories_qbit||{};el("surv-map").textContent=Object.entries(CATQBIT).map(([k,v])=>k.split(" · ")[1]+" → "+v).join(" · ");rendreSurv()}catch(e){el("surv-list").textContent="Surveillances indisponibles : "+e.message}}
 function rendreSurv(){
 el("surv-compte").textContent=SURV.length+" / 15";
 const l=el("surv-list");l.className="";
 if(!SURV.length){l.innerHTML='<p class="vide">Aucune surveillance pour l\'instant. Ajoute un titre ci-dessus : série, saison, film, jeu…</p>';return}
-l.innerHTML=SURV.map((s,i)=>'<div class="surv"><div><span class="nom">'+esc(s.nom)+'</span>'+(s.categorie?'<span class="cat">'+esc(s.categorie)+'</span>':'')+'</div><div><button type="button" data-a="mod" data-i="'+i+'">Modifier</button> <button type="button" data-a="sup" data-i="'+i+'">Supprimer</button></div></div>').join("");}
+l.innerHTML=SURV.map((s,i)=>{const cible=CATQBIT[s.categorie||""];const cat=s.categorie?(esc(s.categorie)+(cible?' <b>→ '+esc(cible)+'</b>':' <i>(sans rangement)</i>')):'';return '<div class="surv"><div><span class="nom">'+esc(s.nom)+'</span>'+(cat?'<span class="cat">'+cat+'</span>':'')+'</div><div><button type="button" data-a="mod" data-i="'+i+'">Modifier</button> <button type="button" data-a="sup" data-i="'+i+'">Supprimer</button></div></div>'}).join("");}
 el("surv-list").addEventListener("click",e=>{
 const b=e.target.closest("button");if(!b)return;const i=+b.dataset.i;
 if(b.dataset.a==="sup"){SURV.splice(i,1);envoyerSurv();return}
