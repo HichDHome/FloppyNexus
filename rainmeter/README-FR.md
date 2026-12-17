@@ -17,13 +17,37 @@ Pour mettre à jour après une évolution du dépôt : retélécharge le `.rmski
 
 ## Ce que fait le panneau
 
-Le panneau ouvre les interfaces complètes déjà présentes : éclairage (pièces, lampes, couleurs, scènes et ambilight), climat (splits et horaires ONECTA), caméra IP (identifiants du coffre Windows) et **Lanceur**. La carte **Lanceur** ouvre un panneau dédié : **Générateur de lancements**, **Serveur NFC et page des tags**, **Icône de lancement** et **Journal du lanceur**. Le bouton **Préparer les appareils** ouvre l'assistant local ; **Ouvrir le journal** affiche le journal du lanceur.
+Le panneau ouvre les interfaces complètes déjà présentes : éclairage (pièces, lampes, couleurs, scènes et ambilight), climat (splits et horaires ONECTA), caméra IP (identifiants du coffre Windows) et **Lanceur**. La carte **Lanceur** ouvre un panneau dédié : **Générateur de lancements**, **Serveur NFC et volet des tags**, **Icône de lancement** et **Journal du lanceur**. Le bouton **Préparer les appareils** ouvre l'assistant local ; **Ouvrir le journal** affiche le journal du lanceur.
 
 La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du moteur, ratio, dernier passage, et gestion des surveillances) ; si le service ne tourne pas, un bouton **Démarrer le service** le relance. Sous le bouton, la **vitesse qBittorrent en direct** (↓ téléchargement / ↑ envoi) s'affiche en continu. La carte **Gestion réseau** affiche l'espace libre des disques surveillés — partages réseau du PC serveur (`\\SERVEUR\j`, `\\SERVEUR\p`) ou disques locaux (`C:`). Elle est servie par le **service de stockage autonome** (`Ziskbit/apps/stockage-service.py`, port 8415, sans aucun lien avec C411), à lancer au démarrage avec `apps\stockage-demarrer.vbs`. Un **clic sur la carte** ouvre l'application **Gestion réseau** (`stockage_gui.py`) : ajouter, renommer, réordonner ou supprimer des disques, avec l'usage en direct ; les **4 premiers** disques de la liste apparaissent sur le skin. Si un disque n'est pas encore connecté, la jauge affiche « Non connecté » au lieu de 0. Un disque **WebDAV** (téléphone mappé en `T:`) affiche l'espace réel du téléphone quand son serveur communique son quota, sinon « Connecté (quota inconnu) » sans jauge.
 
 ## Météo locale (v1.8.0)
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
+
+## Nouveautés v1.16.2
+
+- **Carte NFC : le volet ouvre, plus la page web** : le bouton **Serveur NFC et volet des tags** du panneau Lanceur démarre le serveur s'il ne tourne pas puis ouvre le **volet tkinter « Tags NFC et QR codes »** (fenêtre comme les autres volets : URL, QR codes, Renommer / Copier l'URL / Tester / Supprimer). Il ouvrait l'ancienne page web des tags, supprimée du serveur NFC (PR #72) : la page restée affichée ne répondait plus.
+
+## Nouveautés v1.16.1
+
+- **Carte caméra réparée** : le clic sur « Voir la caméra » affichait « Impossible de lier l'argument au paramètre « Path » » — `Camera.ps1` partait avec un **double BOM** qui collait au `param()` et empêchait la liaison de `-InstallRoot` (reste `$null` → `Join-Path` en erreur). BOM unique, et le script est durci : lecture de `launch.cfg` tolérante (commentaires en fin de ligne), variables d'environnement vérifiées avant `Join-Path`, identifiants illisibles ignorés au lieu de bloquer, journal technique dans `%TEMP%\ziskbit-camera.log` et message d'écran clair pointant vers ce journal. Exécution réelle validée : VLC démarre sur le flux RTSP.
+- **Même double BOM corrigé** dans `telephone-disque.ps1` (bug actif : `param()` cassé à l'invocation), `ziskbit-launcher.ps1` et `appliquer-correctif-climat.ps1` (inoffensif là, mais non conforme à la règle « UTF-8 avec BOM » unique).
+
+## Nouveautés v1.16.0
+
+- **Picto appareil photo enfin reconnaissable** : en syntaxe Rainmeter, `Ellipse` prend un **centre et des rayons** — l'ancien objectif était un cercle de 22 px, plus gros que le boîtier, d'où la « tache ». Redessiné : boîtier 26×20, viseur et objectif en anneau concentrique (rendu validé au pixel près avant déploiement). Picto téléphone : bouton home recentré.
+- **Bouton MIDI qui débordait du cadre** : `Padding` s'ajoute à `W` (114 + 24 = 138 px) ; le passage à X=234 en 1.15.0 faisait sortir le bouton de la carte. Repassé à X=224 / W=100 → fin à 348, marge de 20 px.
+- **Températures : affichage par défaut** — la ligne « CPU … · GPU … » est désormais visible en permanence avec les valeurs du service (GPU toujours fourni par nvidia-smi) ; le repli « service absent » bascule via `IfMatch` sur la réponse de `/systeme`, le même mécanisme éprouvé que la météo (une mesure Calc dont la valeur ne change pas n'était jamais réévaluée — cause du blocage « CPU — · GPU — »).
+- **Météo encore plus grande** : picto animé 48 px, température 14 pt, et **virgule française** (« 9,4 °C » au lieu de « 9.4 °C »).
+- construire-rmskin : VERSION 1.16.0.
+
+## Nouveautés v1.15.0
+
+- **Températures CPU/GPU enfin visibles** : la condition d'affichage était posée sur la mesure CPU, dont la valeur ne change jamais quand le CPU est absent — Rainmeter ne réévaluait donc jamais, même quand le service donnait la température GPU. La bascule « / » passe par une mesure dédiée qui change réellement.
+- **Rond du bouton photo réparé** : `Ellipse 0,0,40,40` dessinait un cercle de **80 px** (centre + rayons, pas coin + taille) qui débordait sur la carte Surveillance C411 ; il fait 40 px, centré dans son rond.
+- **Carte MIDI** : le sous-titre (« Banque A · prêt » / « Contrôleurs physiques ») ne passe plus sous le bouton.
+- **Météo agrandie** : picto animé porté de 26 à 38 px et température en 12 pt (gras), à côté de l'horloge.
 
 ## Nouveautés v1.14.0
 

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Construit le paquet Rainmeter Ziskbit-Panel.rmskin (double-clic pour installer).
 
 Usage : python construire-rmskin.py
@@ -14,7 +14,7 @@ DOSSIER = Path(__file__).resolve().parent
 PAQUET = DOSSIER / "Ziskbit-Panel.rmskin"
 SKIN = "ZiskbitPanel"
 FICHIERS = ("ZiskbitPanel.ini", "Launch.vbs", "Camera.ps1", "Lanceur/Lanceur.ini")
-VERSION = "1.14.0"
+VERSION = "1.16.2"
 
 RMSKIN_INI = f"""[rmskin]
 Name=Ziskbit Panel
