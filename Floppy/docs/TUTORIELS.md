@@ -1,0 +1,210 @@
+# Tutoriels FloppyNexus
+
+Guides pas à pas pour configurer chaque module comme tu le souhaites.
+Les chemins supposent l'installation par le setup (`C:\Floppy`, Python embarqué `C:\Floppy\runtime\Python\python.exe`) — sinon, remplace par ton Python habituel.
+
+**Sommaire**
+
+1. [Téléphone : SMB Server + Syncthing (le pas-à-pas complet)](#1-téléphone--smb-server--syncthing)
+2. [Lampes Tuya (éclairage)](#2-lampes-tuya)
+3. [Ambilight](#3-ambilight)
+4. [RVB du PC / OpenRGB](#4-rvb-du-pc--openrgb)
+5. [Climat Daikin Onecta](#5-climat-daikin-onecta)
+6. [Surveillance C411 (qBittorrent)](#6-surveillance-c411)
+7. [Panneau Rainmeter](#7-panneau-rainmeter)
+8. [Gestion réseau (disques, WOL, santé)](#8-gestion-réseau)
+9. [Caméra IP](#9-caméra-ip)
+10. [Lanceur, générateur, NFC et QR codes](#10-lanceur-générateur-nfc-et-qr-codes)
+11. [Dépannage général](#11-dépannage-général)
+
+---
+
+## 1. Téléphone : SMB Server + Syncthing
+
+C'est le point de friction du projet : deux applications à installer sur Android. Une fois configurées, tout est automatique (disque `T:`, import photos). Les QR codes pour les installer sont dans `installateur/qr-apps/` (et copiés vers `C:\Floppy\qr-apps` par le setup).
+
+### 1.0 Le plus simple : l'Assistant téléphone (2 min)
+
+Sur le PC : icône du Lanceur → menu **Téléphone → Assistant d'installation (QR codes)**, ou carte **Gestion réseau** → **📱 Téléphone**. La fenêtre affiche les **3 QR codes à scanner**, enregistre la connexion (IP, port, partage) et connecte `T:` — elle fait tout ce qui suit, guidé.
+
+### 1.1 IP fixe du téléphone (5 min, fortement conseillé)
+
+Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout plus fiable :
+
+1. Ouvre la box (Livebox/Freebox…), section **DHCP** ou **Baux statiques**.
+2. Repère le téléphone dans la liste des appareils, réserve son IP (ex. `192.168.1.XXX`).
+3. Note cette IP — tu la mettras dans `telephone.json` plus bas.
+
+### 1.2 SMB Server : le stockage du téléphone en disque réseau (10 min)
+
+1. **Installer** : scanne le QR code `smb-server.png` (dossier `qr-apps`) → Play Store → installe « SMB Server ».
+2. **Autorisation fichiers** : au premier lancement, l'app demande **« Tous les fichiers »** (All files access) → accorde-la. Sans elle, seul le dossier Documents sera partageable.
+3. **Partage** : dans l'app, active le partage **« Internal »** (stockage interne complet). Lecture **et écriture** : tu pourras copier/modifier/supprimer depuis le PC.
+4. **Port** : l'app utilise le **port 4455** (pas le 445 standard) — c'est normal, le script le gère (`\\IP@4455\Internal`).
+5. **Serveur démarré** : l'écran doit afficher **Running** avec l'adresse `smb://192.168.1.XXX:4455`. Le serveur reste actif même si tu fermes l'app ; il s'arrête uniquement via sa notification.
+6. **Empêcher Android de le tuer** : Paramètres Android → Applications → SMB Server → **Batterie** → « Sans restriction » / désactive l'optimisation de batterie. Sinon le serveur meurt en veille et `T:` disparaît.
+7. **Côté PC** — `C:\Floppy\apps\telephone.json` (créé au premier lancement, éditable au bloc-notes) :
+
+   ```json
+   {
+     "ip": "192.168.1.XXX",
+     "port": 4455,
+     "partage": "Internal",
+     "lecteur": "T:",
+     "surveillance": true,
+     "import_auto": true
+   }
+   ```
+
+8. **Connecter** : icône Lanceur (tray) → menu **Téléphone → Connecter**, ou carte **Gestion réseau** → **📱 Téléphone**. Le lecteur `T:` apparaît dans Ce PC. **Déconnecter** / **Statut** dans le même menu.
+9. **Automatique** : tant que le Lanceur tourne, la surveillance reconnecte `T:` toute seule quand le téléphone revient sur le Wi-Fi (ballon de notification). Pour désactiver : `"surveillance": false`.
+
+### 1.3 Syncthing : les photos vers le PC (15 min)
+
+1. **Installer côté Android** : scanne `syncthing.png` (page officielle, F-Droid ou GitHub). À l'ouverture, accorde les autorisations de stockage et désactive l'optimisation de batterie (comme ci-dessus).
+2. **Installer côté PC** : télécharge Syncthing Windows sur la même page, installe et lance-le (icône tray, interface web `http://127.0.0.1:8384`).
+3. **Appairer les deux appareils** :
+   - PC : interface web → **Actions → Afficher l'identifiant** → QR code.
+   - Téléphone : Syncthing → **Appareils → +** → scanner le QR du PC. Confirme des deux côtés.
+4. **Partager le dossier photo depuis le téléphone** :
+   - Téléphone : **Dossiers → +** → choisis le dossier **DCIM/Camera** (ou Camera + Pictures/Screenshots si tu veux aussi les captures).
+   - Nomme-le `PhoneSync`, coche **Envoyer uniquement** (le téléphone ne reçoit rien), partage-le avec le PC.
+5. **Accepter sur le PC** : une notification dans l'interface web → **Ajouter** → chemin : `C:\Users\<toi>\Pictures\PhoneSync`. Les photos arrivent en Wi-Fi dès que le téléphone est chez toi.
+6. **Import dans la Photothèque** :
+   - **Manuel** : bouton **⇪ Photos** (carte Gestion réseau du skin) — trie par année/mois et ouvre l'album HTML.
+   - **Automatique** : dès que ≥ 3 nouvelles photos sont synchronisées, la surveillance du Lanceur lance l'import et te prévient par ballon. Désactivable avec `"import_auto": false` dans `telephone.json`.
+7. **Dossiers de photos** (optionnel) — `C:\Floppy\apps\photos.json` :
+
+   ```json
+   {
+     "sources": ["%USERPROFILE%\\Pictures\\PhoneSync",
+                 {"path": "%USERPROFILE%\\Pictures\\PhoneSync-Captures", "subfolder": "Captures"}],
+     "destination": "%USERPROFILE%\\Pictures\\Phototheque",
+     "open_album": true
+   }
+   ```
+
+### 1.4 Dépannage téléphone
+
+| Symptôme | Cause probable / solution |
+|---|---|
+| « Téléphone introuvable » | Serveur SMB arrêté ? PC et téléphone sur le même Wi-Fi ? L'IP dans `telephone.json` est-elle bonne ? |
+| `T:` disparaît après un moment | Android a tué l'app : désactive l'optimisation de batterie (étape 6) |
+| `T:` visible mais lecture seule | Autorisation « Tous les fichiers » non accordée, ou partage « Documents » au lieu de « Internal » |
+| L'import ne part jamais | Syncthing en pause côté téléphone, ou dossier non partagé ; vérifie `%USERPROFILE%\Pictures\PhoneSync` |
+| Windows refuse `\\IP@4455\...` | Vérifie `"port": 4455` dans `telephone.json` ; teste dans l'Explorateur `\\192.168.1.XXX@4455\Internal` |
+
+Détails supplémentaires : [`Floppy/TELEPHONE-SETUP.txt`](../Floppy/TELEPHONE-SETUP.txt).
+
+---
+
+## 2. Lampes Tuya
+
+1. **Compte Tuya** : les lampes doivent être dans l'application Smart Life / Tuya et **allumées sur le même Wi-Fi** que le PC.
+2. **Associer tinytuya** (une fois) :
+
+   ```
+   C:\Floppy\runtime\Python\python.exe -m pip install tinytuya
+   C:\Floppy\runtime\Python\python.exe C:\Floppy\apps\lampe.py --setup
+   ```
+
+   L'assistant crée `%USERPROFILE%\tuya\devices.json` (id + clé locale de chaque lampe).
+3. **Déclarer les lampes** dans `C:\Floppy\apps\lampe.py` (dict `LAMPS`) : nom, `ip` (fixe à la box, comme le téléphone), protocole (3.3/3.5).
+4. **Tester** : `python lampe.py --liste` puis `python lampe.py --on "Ceiling Lamp RGB"`.
+5. **Barre LED LSC** (Battletron) : si `set_colour` ne fait rien, lance le diagnostic et envoie la sortie :
+
+   ```
+   python C:\Floppy\apps\ambilight.py --diagnostic
+   ```
+
+   Ça liste les DPs réellement supportés par l'appareil pour adapter les commandes.
+
+## 3. Ambilight
+
+1. Prérequis : `pip install mss` (fait par le setup, section Éclairage) + lampes configurées (section 2).
+2. Ouvre le panneau **Éclairage** → section **AMBILIGHT** :
+   - bouton **▶ Ambilight / ■ Arrêter** ;
+   - une liste par lampe : **Gauche / Droite / Tout l'écran** (mémoïsé dans `ambilight.json`) ;
+   - un sélecteur d'**écran** si tu as plusieurs moniteurs.
+3. Réglages fins en ligne de commande : `python ambilight.py --fps 30 --lissage 0.6 --luminosite 0.65 --ecran 1`.
+4. Bon test : une vidéo YouTube colorée en plein écran. Si les couleurs semblent faibles, baisse `--lissage` (réactivité) et ajuste `--luminosite`.
+
+## 4. RVB du PC / OpenRGB
+
+1. Installe **OpenRGB** (officiel, openrgb.org) et lance-le **en administrateur** (accès SMBus de la carte mère B850M Force).
+2. **Point critique** : dans OpenRGB, active l'onglet **SDK Server** (port 6742, « Start Server »). Le paquet `openrgb-python` du projet parle à ce serveur — si la lampe « PC RVB » reste noire, c'est 99 % un serveur SDK non démarré ou un pare-feu qui bloque le 6742.
+3. Vérifie que tes composants sont détectés (onglet Devices). Sur certaines cartes AMD récentes, il faut la dernière version d'OpenRGB.
+4. Coche **« Démarrer le serveur SDK au lancement »** dans OpenRGB, et mets un raccourci d'OpenRGB dans `shell:startup`.
+5. Dans le panneau Éclairage, la lampe virtuelle **PC RVB** se pilote comme une lampe Tuya (couleur, effet, intensité).
+6. Piège connu : si un autre logiciel RGB tourne (Gigabyte RGB Fusion, SignalRGB…), ils se battent pour le SMBus — n'en garde qu'un.
+
+## 5. Climat Daikin Onecta
+
+1. Crée un compte développeur sur **developer.daikin.eu** (gratuit), déclare une application, note `Client ID`, `Client Secret` et le **Reference ID** de ton unité.
+2. Renseigne `%USERPROFILE%\Documents\Secret DAIKIN.txt` :
+
+   ```
+   Client ID: xxxx
+   Client Secret: xxxx
+   Reference ID: xxxx
+   ```
+
+3. Ouvre le panneau **Climat** (carte du skin ou menu de l'icône) → première connexion OAuth → autorise.
+4. Les horaires cloud ONECTA se lisent/modifient dans le panneau (confirmation avant chaque écriture).
+
+## 6. Surveillance C411
+
+1. Prérequis : **qBittorrent** installé avec son **Serveur Web** activé (Options → Web UI, port 8080, mot de passe).
+2. Le moteur `c411-autodl` (dans `c:\services`) se configure :
+   - fichier `.env` à côté du moteur, **ou**
+   - tableau de bord web → **Réglages** (champs `C411_*`, `QBIT_*`, `REGEX_EXCLUSION`, `C411_CATEGORIES`).
+3. **Principe** : seuls les **filtres** que tu crées téléchargent — rien d'autre ne passe jamais. Un filtre = nom/titre, saison, catégorie C411 (menus et sous-catégories : Films & Vidéos · Série TV, · Animation Série, · Documentaire…, Ebook, Musique, Jeu Vidéo…) et la catégorie qBittorrent de destination.
+4. Fenêtre **Surveillance C411** (carte du skin) : état du moteur, ratio, dernier passage, gestion des surveillances ; la vitesse en direct est aussi sur le skin (↓/↑).
+5. Anti-doublons : les éléments déjà téléchargés sont marqués (ratio/tags qBittorrent) et ignorés au passage suivant.
+
+## 7. Panneau Rainmeter
+
+1. **Installer** : double-clic sur `FloppyNexus-Panel.rmskin` → **Installer**. Mise à jour : retélécharge/reconstruis (`python construire-rmskin.py`) puis réinstalle — Rainmeter remplace l'ancien.
+2. Alternative script : `Mettre-a-jour-le-skin.vbs` copie les fichiers dans `Documents\Rainmeter\Skins\FloppyNexusPanel` et rafraîchit.
+3. **Positionnement** : glisse le panneau où tu veux (bord magnétique actif) ; clic droit → Settings pour l'opacité, « Keep on screen », « On desktop ».
+4. Le panneau **Lanceur** est une config séparée : « Ouvrir le lanceur » ne ferme **pas** le tableau de bord ; « ‹ Retour au panneau » referme juste le Lanceur.
+5. Jauges Gestion réseau : **double-clic** ouvre le disque dans l'Explorateur ; point vert/rouge = disponibilité ; jauge rouge au-delà du **seuil 95 %**.
+
+## 8. Gestion réseau
+
+Ouvre l'application : carte **Gestion réseau** du skin (ou `stockage_gui.py`).
+
+1. **Ajouter un disque** : nom + chemin (`\\SERVEUR\j`, `\\SERVEUR\p`, `C:\`, un autre partage…). Les **4 premiers** apparaissent sur le skin, dans l'ordre (▲▼).
+2. **Par disque** : double-clic → Explorateur ; **⏏** déconnecte le partage ; **🔗** monte une lettre de lecteur persistante (ex. `T:`) ; **🔍** liste les **20 plus gros** dossiers/fichiers (top 20).
+3. **⚡ Réveil serveur** : Wake-on-LAN. Une fois : tape l'adresse MAC du serveur (PC serveur → `ipconfig /all` → « Adresse physique »), elle est mémorisée dans `stockage.json`. Le serveur doit avoir WOL activé dans son BIOS + Windows (gestionnaire de périphériques → carte réseau → « Autoriser ce périphérique à réveiller l'ordinateur »).
+4. **Panneau SANTÉ** : état en direct du serveur SERVEUR (SMB) et des services C411 (8412), stockage (8415), NFC (48721) — vert/rouge, rafraîchi toutes les 10 s.
+5. **Seuil d'alerte** : 95 % par défaut (`"seuil_alerte": 95` dans `%LOCALAPPDATA%\FloppyNexus\stockage.json`). Au dépassement : jauge rouge, popup, ballon tray.
+6. Service : **Démarrer le service** dans l'app, ou `stockage-demarrer.vbs` dans `shell:startup`.
+
+## 9. Caméra IP
+
+1. La caméra doit avoir un **flux RTSP** local (URL du type `rtsp://192.168.1.XXX:554/11` — voir la doc de la caméra).
+2. **Identifiants** : l'app « Préparer les appareils » (bouton du skin) enregistre l'URL et les identifiants dans le **coffre Windows** (`cmdkey`), jamais en clair dans les fichiers.
+3. La disquette **Cam IP** (ou la carte du panneau) lit le flux dans **VLC**.
+4. Config : `nfc.json` / config caméra locale (`HasApp`, `StreamUrl`).
+
+## 10. Lanceur, générateur, NFC et QR codes
+
+1. **Disquettes** : chaque clé USB porte `launch.cfg` (type `exe`, `steam`, `xbox`, `url`, `ipcamera`) — insérée, elle lance l'action. Format détaillé dans le README.
+2. **Générateur de lancements** (panneau Lanceur) : une définition produit disquette + tag NFC + QR code à la fois. Boutons « Parcourir » qui listent les jeux Steam installés et les applis Xbox/Store.
+3. **Serveur NFC** : menu de l'icône → « Serveur NFC » ; première ouverture → `nfc.json` (token secret) + page des tags avec QR imprimables. Détails : [`Floppy/NFC-SETUP.txt`](../Floppy/NFC-SETUP.txt).
+4. **Icône de lancement** (tray) : menu complet (caméra, éclairage, climat, téléphone, C411, gestion réseau…).
+
+## 11. Dépannage général
+
+| Problème | Où regarder |
+|---|---|
+| Un panneau GUI ne s'ouvre pas | Journal du Lanceur (`%TEMP%\floppy-launcher.log`) ou menu → « Ouvrir le journal » |
+| Jauges du skin à zéro | Service correspondant lancé ? (c411 : 8412, stockage : 8415) — `/status` dans le navigateur |
+| Ambilight ne bouge pas | Lampes allumées, bon écran choisi, `pip install mss`, journal console `python ambilight.py` |
+| PC RVB noir | Serveur SDK OpenRGB démarré (port 6742) ? OpenRGB en admin ? |
+| Téléphone / `T:` | Section 1.4 ci-dessus |
+| Erreur « Pillow n'est pas installé » | `python -m pip install pillow pillow-heif` |
+| Réinstaller proprement le skin | `Mettre-a-jour-le-skin.vbs` puis clic droit Rainmeter → Actualiser tout |
+
+Journaux : `%TEMP%\floppy-launcher.log`, `%TEMP%\floppynexus-c411-service.log`, `%TEMP%\floppynexus-stockage-service.log`, `%TEMP%\floppynexus-telephone.log`, `%TEMP%\nfc.log`.
