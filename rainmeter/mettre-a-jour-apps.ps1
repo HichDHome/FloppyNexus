@@ -58,6 +58,28 @@ try {
         Copy-Item (Join-Path $racine.FullName 'Floppy\docs\*') (Join-Path $inst 'docs') -Recurse -Force
     }
 
+    Info "Mise a jour du skin Rainmeter..."
+    $dossierRain = Join-Path $racine.FullName 'rainmeter'
+    $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\FloppyNexusPanel'
+    if (Test-Path (Join-Path $dossierRain 'FloppyNexusPanel.ini')) {
+        New-Item -ItemType Directory -Force -Path $skins | Out-Null
+        foreach ($f in @('FloppyNexusPanel.ini', 'Launch.vbs', 'Camera.ps1')) {
+            Copy-Item (Join-Path $dossierRain $f) (Join-Path $skins $f) -Force
+        }
+        New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Lanceur') | Out-Null
+        Copy-Item (Join-Path $dossierRain 'Lanceur\Lanceur.ini') (Join-Path $skins 'Lanceur\Lanceur.ini') -Force
+        $rainmeter = 'C:\Program Files\Rainmeter\Rainmeter.exe'
+        if (-not (Test-Path $rainmeter)) { $rainmeter = 'C:\Program Files (x86)\Rainmeter\Rainmeter.exe' }
+        if (Test-Path $rainmeter) {
+            Start-Process $rainmeter -ArgumentList '!RefreshApp' -WindowStyle Hidden
+            Ok "Skin mis a jour dans $skins et Rainmeter rafraichi."
+        } else {
+            Ok "Skin mis a jour dans $skins (Rainmeter introuvable : il se rafraichira au lancement)."
+        }
+    } else {
+        Info "Dossier rainmeter absent de l'archive : skin non touche."
+    }
+
     Remove-Item $zip -Force
     Remove-Item $tmp -Recurse -Force
     Ok "Mise a jour terminee dans $inst"
