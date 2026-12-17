@@ -92,6 +92,7 @@ def deck_par_defaut() -> dict:
     return {
         "banque": "A",
         "port_sortie": "",
+        "port_sortie_manuel": False,
         "appareils": {
             identifiant: {"banques": {b: {} for b in BANQUES}, "profils": {}, "couleurs": {}}
             for identifiant in _APPAREILS
