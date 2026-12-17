@@ -10,9 +10,11 @@ seul le service d'écoute (midi-nexus.py) s'il ne tourne pas encore.
 
 import importlib.util
 import json
+import math
 import os
 import subprocess
 import sys
+import time
 import tkinter as tk
 import urllib.error
 import urllib.request
@@ -43,6 +45,8 @@ TYPES_ACTIONS = [
     ("disquette", "Lancer une disquette (.cfg)"),
     ("url", "Ouvrir un site web"),
     ("hotkey", "Raccourci clavier (ex : OBS, DAW)"),
+    ("commande", "Commande Windows / script"),
+    ("voicemeeter", "Voicemeter (paramètre)"),
 ]
 
 MOTS_CLES_PORTS = {
@@ -77,6 +81,18 @@ def charger_layouts() -> dict:
 def _round_points(x1, y1, x2, y2, radius):
     return x1 + radius, y1, x2 - radius, y1, x2, y1 + radius, x2, y2 - radius, \
         x2 - radius, y2, x1 + radius, y2, x1, y2 - radius, x1, y1 + radius
+
+
+def _melanger(c1, c2, t):
+    c1, c2 = c1.lstrip("#"), c2.lstrip("#")
+    a = [int(c1[i:i + 2], 16) for i in (0, 2, 4)]
+    b = [int(c2[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+PALETTE_PADS = ["#e0555b", "#e0a23f", "#58c06a", "#3f8fe0", "#a06ae0", "#e05fa8", "#4fc0b0", "#c0c85a"]
+CORPS_FOND = "#23262e"
+CORPS_BORD = "#0f1116"
 
 
 def _iconer(fenetre, fichier, identifiant):
@@ -253,6 +269,16 @@ class VoletMidi:
         tk.Label(c, text="Le profil des fenêtres (OBS, DAW...) reste automatique : dès qu'une application "
                          "connue est au premier plan, ses mappings passent devant la banque.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(6, 0))
+        ligne_sortie = tk.Frame(c, bg=PANEL)
+        ligne_sortie.pack(anchor="w", pady=(8, 0))
+        tk.Label(ligne_sortie, text="Sortie MIDI :", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 10)).pack(side="left", padx=(0, 8))
+        self.combo_sortie = ttk.Combobox(ligne_sortie, state="readonly", width=36)
+        self.combo_sortie.pack(side="left")
+        self.combo_sortie.bind("<<ComboboxSelected>>", self._choisir_sortie)
+        tk.Label(c, text="Choisis un port virtuel loopMIDI : tous les messages du contrôleur y sont retransmis, "
+                         "et FL Studio continue de tout recevoir en parallèle des mappings Ziskbit.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
 
     def _volet_appareil(self, parent, identifiant, layout):
         nom = layout.get("name") or identifiant
@@ -275,7 +301,11 @@ class VoletMidi:
         canvas.bind("<Button-1>", lambda event, cv=canvas: self._clic_appareil(event, cv))
         self.panels_appareils.append(canvas)
 
-    def _dessiner_appareil(self, canvas: tk.Canvas):
+    def _polygone_arrondi(self, canvas, x1, y1, x2, y2, rayon):
+        return canvas.create_polygon(_round_points(x1, y1, x2, y2, max(2, rayon)),
+                                     fill=CORPS_FOND, outline="", smooth=True)
+
+    def _dessiner_appareil(self, canvas):
         canvas.delete("all")
         canvas.items = {}
         largeur = canvas.winfo_width()
@@ -291,36 +321,83 @@ class VoletMidi:
         h_controles = hauteur - canvas.hauteur_legende
         marge = 10
         largeur_utile = largeur - 2 * marge
+        maintenant = time.time()
+        couleurs_appareil = self.deck["appareils"].get(canvas.identifiant, {}).get("couleurs", {})
+        activite = (self.dernier_etat.get("activite") or {}).get(canvas.identifiant, {})
 
-        canvas.create_rectangle(2, 2, largeur - 3, h_controles + 8, fill="#f4f6fb", outline=LINE)
+        corps = self._polygone_arrondi(canvas, marge, 2, largeur - marge, h_controles + 8, 14)
+        canvas.itemconfig(corps, fill=CORPS_FOND, outline=CORPS_BORD)
 
-        for ctrl in controls:
+        for indice, ctrl in enumerate(controls):
             rect = ctrl.get("rect") or {}
-            groupe = str(ctrl.get("group", ""))
-            if groupe.startswith("keys"):
-                couleur, texte = "#dfe3ee", ""
-            else:
-                entry = self._entry_vue(ctrl.get("id"), canvas.identifiant)
-                if ctrl.get("id") == self.controle_actif and self.appareil_actif == canvas.identifiant:
-                    couleur = ACCENT
-                elif entry and midi_nexus.entry_valide(entry):
-                    couleur = TEAL
-                else:
-                    couleur = INACTIF
-                texte = str((entry or {}).get("badge") or "")
             x = marge + float(rect.get("x", 0)) * largeur_utile
-            y = 4 + float(rect.get("y", 0)) * h_controles
+            y = 8 + float(rect.get("y", 0)) * h_controles
             w = max(6, float(rect.get("w", 0.05)) * largeur_utile)
             h = max(6, float(rect.get("h", 0.05)) * h_controles)
-            forme = ctrl.get("shape", "rect")
-            if forme == "circle":
-                item = canvas.create_oval(x, y, x + w, y + w * 0.5, fill=couleur, outline="", width=0)
+            genre = str(ctrl.get("kind", ""))
+            groupe = str(ctrl.get("group", ""))
+            identifiant_ctrl = ctrl.get("id")
+            info = activite.get(identifiant_ctrl) or {}
+            valeur = info.get("valeur")
+            frais = bool(info) and (info.get("age", 99) < 0.4)
+
+            if genre == "key" or groupe.startswith("keys"):
+                if ctrl.get("shape") == "rect_black":
+                    item = canvas.create_rectangle(x, y, x + w, y + h, fill="#1b1e26", outline="#000000")
+                else:
+                    item = canvas.create_rectangle(x, y, x + w, y + h, fill="#eef1f7", outline="#c9cedb")
+                canvas.items[item] = ctrl
+                continue
+
+            entry = self._entry_vue(identifiant_ctrl, canvas.identifiant)
+            mappe = bool(entry and midi_nexus.entry_valide(entry))
+            couleur_perso = couleurs_appareil.get(identifiant_ctrl)
+            texte = str((entry or {}).get("badge") or "")
+
+            if genre == "pad":
+                base = couleur_perso or PALETTE_PADS[indice % len(PALETTE_PADS)]
+                if frais:
+                    remplir, contour = _melanger(base, "#ffffff", 0.55), "#ffffff"
+                else:
+                    remplir, contour = _melanger(base, CORPS_FOND, 0.45), ""
+                item = self._polygone_arrondi(canvas, x, y, x + w, y + h, min(6, w / 4))
+                canvas.itemconfig(item, fill=remplir, outline=contour, width=2)
+            elif genre == "fader":
+                canvas.create_rectangle(x + w * 0.32, y, x + w * 0.68, y + h,
+                                        fill="#14161c", outline="#0c0e13")
+                niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else 0.75
+                y_curseur = y + h - niveau * h
+                remplir = couleur_perso or (TEAL if mappe else "#5b6270")
+                canvas.create_rectangle(x + w * 0.32, y_curseur, x + w * 0.68, y + h, fill=remplir, outline="")
+                item = canvas.create_rectangle(x, y_curseur - 5, x + w, y_curseur + 5,
+                                               fill="#d7dce6", outline="#9aa1b0")
+            elif genre == "knob":
+                rayon = min(w, h) / 2
+                cx, cy = x + w / 2, y + h / 2
+                canvas.create_oval(cx - rayon, cy - rayon, cx + rayon, cy + rayon,
+                                   fill="#31353f",
+                                   outline=couleur_perso or (TEAL if mappe else "#4a4f5c"), width=2)
+                niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else 0.5
+                angle = (135 + 270 * niveau) * math.pi / 180
+                item = canvas.create_line(cx, cy,
+                                          cx + rayon * 0.75 * math.cos(angle),
+                                          cy - rayon * 0.75 * math.sin(angle),
+                                          fill="#e8ecf4", width=2)
             else:
-                item = canvas.create_rectangle(x, y, x + w, y + h, fill=couleur,
-                                               outline="#ffffff" if couleur != ACCENT else ACCENT, width=2)
+                if frais:
+                    remplir, contour = "#ffffff", TEAL
+                elif mappe:
+                    remplir, contour = _melanger(couleur_perso or TEAL, CORPS_FOND, 0.35), ""
+                elif couleur_perso:
+                    remplir, contour = _melanger(couleur_perso, CORPS_FOND, 0.35), ""
+                else:
+                    remplir, contour = "#3a3f4b", ""
+                item = self._polygone_arrondi(canvas, x, y, x + w, y + h, min(4, w / 4))
+                canvas.itemconfig(item, fill=remplir, outline=contour, width=1)
+
             canvas.items[item] = ctrl
             if texte and w > 24:
-                canvas.create_text(x + w / 2, y + h / 2, text=texte, fill="#ffffff",
+                canvas.create_text(x + w / 2, y + h / 2, text=texte, fill="#10131a",
                                    font=("Segoe UI", 7), width=w)
 
     def _clic_appareil(self, event, canvas: tk.Canvas):
@@ -392,8 +469,16 @@ class VoletMidi:
         self.champ_badge = ttk.Entry(grille)
         self.champ_badge.grid(row=4, column=1, sticky="we", padx=8, pady=2)
 
+        tk.Label(grille, text="Couleur du contrôle", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=5, column=0, sticky="w", pady=2)
+        ligne_couleur = tk.Frame(grille, bg=PANEL)
+        ligne_couleur.grid(row=5, column=1, sticky="w", padx=8, pady=2)
+        self.apercu_couleur = tk.Label(ligne_couleur, text="       ", bg="#cdd3e3", relief="groove", bd=1)
+        self.apercu_couleur.pack(side="left")
+        PillButton(ligne_couleur, "Choisir...", self._choisir_couleur, "quiet", height=30).pack(side="left", padx=(8, 0))
+        PillButton(ligne_couleur, "Retirer", self._retirer_couleur, "quiet", height=30).pack(side="left", padx=(8, 0))
+
         self.var_mappe = tk.BooleanVar(value=True)
-        ttk.Checkbutton(grille, text="Action active (mappée)", variable=self.var_mappe).grid(row=5, column=1, sticky="w", pady=(2, 0))
+        ttk.Checkbutton(grille, text="Action active (mappée)", variable=self.var_mappe).grid(row=6, column=1, sticky="w", pady=(2, 0))
 
         self.aide_type = tk.Label(c, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=860, justify="left")
         self.aide_type.pack(anchor="w", pady=(6, 2))
@@ -463,6 +548,28 @@ class VoletMidi:
             actif = self.deck.get("banque", "A") == b and not self._vue_courante()[0] == "profil"
             bouton.variant = "accent" if actif else "quiet"
             bouton._paint(False)
+
+    def _choisir_sortie(self, _event=None):
+        choix = self.combo_sortie.get()
+        self.deck["port_sortie"] = "" if choix.startswith("(") else choix
+        try:
+            midi_nexus.enregistrer_deck(self.deck)
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement de la sortie MIDI")
+            return
+        self.statut.config(
+            text=(f"Retransmission active vers : {self.deck['port_sortie']} — FL Studio reçoit tout."
+                  if self.deck["port_sortie"]
+                  else "Retransmission désactivée : les contrôleurs ne parlent qu'à Ziskbit."),
+            fg=TEAL)
+
+    def _maj_sortie(self):
+        sorties = ["(aucune — pas de retransmission)"] + (self.dernier_etat.get("sorties") or [])
+        self.combo_sortie["values"] = sorties
+        actuelle = self.deck.get("port_sortie") or ""
+        cible = actuelle if actuelle in sorties else sorties[0]
+        if self.combo_sortie.get() != cible:
+            self.combo_sortie.set(cible)
 
     def _basculer_service(self):
         if self.dernier_etat.get("actif"):
@@ -581,6 +688,10 @@ class VoletMidi:
             self.aide_type.config(text="Adresse complète, ex : https://youtube.com/tv")
         elif type_action == "hotkey":
             self.aide_type.config(text="Touches séparées par des espaces, ex : ctrl shift f1 — envoyées à la fenêtre active (OBS, FL Studio...).")
+        elif type_action == "commande":
+            self.aide_type.config(text="Commande complète exécutée par Windows, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 avec ses arguments.")
+        elif type_action == "voicemeeter":
+            self.aide_type.config(text="Paramètre Voicemeter exact en Cible (ex : Strip[0].Gain, Strip[1].Mute). Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Gain avec le fader/knob (0-127 → -60/+12 dB). Nécessite Voicemeter installé.")
         else:
             self.aide_type.config(text="Contrôle libre : il ne déclenche rien mais reste visible et assignable plus tard.")
 
@@ -634,6 +745,42 @@ class VoletMidi:
         self._maj_vues()
         self.statut.config(text=f"Mapping enregistré ({self.controle_actif}) — actif immédiatement, sans redémarrage.", fg=TEAL)
 
+    def _dict_couleurs(self):
+        appareil = self.deck["appareils"].setdefault(
+            self.appareil_actif, {"banques": {b: {} for b in midi_nexus.BANQUES}, "profils": {}})
+        return appareil.setdefault("couleurs", {})
+
+    def _choisir_couleur(self):
+        if not self.controle_actif:
+            self.statut.config(text="Choisis d'abord un contrôle à colorer sur un des deux contrôleurs.", fg=DANGER)
+            return
+        from tkinter import colorchooser
+        actuelle = self._dict_couleurs().get(self.controle_actif, "#e0555b")
+        choix = colorchooser.askcolor(color=actuelle, parent=self.root,
+                                      title=f"Couleur de {self.controle_actif}")
+        if not choix or not choix[1]:
+            return
+        self._dict_couleurs()[self.controle_actif] = choix[1]
+        try:
+            midi_nexus.enregistrer_deck(self.deck)
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement de la couleur")
+            return
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+        self.statut.config(text=f"Couleur appliquée à {self.controle_actif} — visible aussi sur les pads flashés.", fg=TEAL)
+
+    def _retirer_couleur(self):
+        if not self.controle_actif:
+            return
+        self._dict_couleurs().pop(self.controle_actif, None)
+        try:
+            midi_nexus.enregistrer_deck(self.deck)
+        except Exception:
+            pass
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+
     def _effacer(self):
         if not self.controle_actif:
             return
@@ -686,8 +833,14 @@ class VoletMidi:
 
         self._maj_boutons_banque()
         self._maj_statut()
+        self._maj_sortie()
         self._rafraichir_journal()
-        self.root.after(1000, self._poll)
+        empreinte = json.dumps(self.dernier_etat.get("activite") or {}, sort_keys=True)
+        if empreinte != getattr(self, "_empreinte_activite", None):
+            self._empreinte_activite = empreinte
+            for cv in self.panels_appareils:
+                self._dessiner_appareil(cv)
+        self.root.after(400, self._poll)
 
     def _rafraichir_journal(self):
         lignes = (self.dernier_etat or {}).get("journal") or []
