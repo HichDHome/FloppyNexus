@@ -1,4 +1,4 @@
-﻿﻿# =====================================================================
+﻿# =====================================================================
 #  mettre-a-jour-apps.ps1 - Met a jour les applications de C:\Ziskbit
 #  sans reinstaller le setup.
 #
@@ -70,7 +70,7 @@ try {
     foreach ($nom in @(
         'photos.vbs', 'musique.vbs', 'musique.ps1', 'ecrans.vbs', 'ecrans.ps1',
         'lampe.py', 'lampe_gui.py', 'GameRoulette.ps1', 'PsychoData.ps1',
-        'ipcamera_funcs.ps1', 'ipcamera.exe', 'nfc-generateur.py', 'nfc-serveur.py',
+        'ipcamera_funcs.ps1', 'nfc-generateur.py', 'nfc-serveur.py',
         'ziskbit-launcher.ps1', 'lanceur-disquettes.vbs', 'ziskbit-launcher-daikin-snippet.ps1',
         'enregistrer-identifiants-camera.ps1'
     )) {
@@ -78,6 +78,20 @@ try {
         $nouveau = Join-Path $dossierApps $nom
         if ((Test-Path -LiteralPath $ancien) -and (Test-Path -LiteralPath $nouveau)) {
             Remove-Item -LiteralPath $ancien -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Info "Suppression des fichiers camera IP obsoletes..."
+    foreach ($chemin in @(
+        (Join-Path $inst 'ipcamera.exe'),
+        (Join-Path $dossierApps 'ipcamera.exe'),
+        (Join-Path $dossierApps 'ipcamera_funcs.ipcamera_funcs.ps1'),
+        (Join-Path $dossierApps 'ipcamera_funcs.ipcamera_test.ps1'),
+        (Join-Path $inst 'lanceur\test_launch.ps1'),
+        (Join-Path $inst 'test_launch.ps1')
+    )) {
+        if (Test-Path -LiteralPath $chemin) {
+            Remove-Item -LiteralPath $chemin -Force -ErrorAction SilentlyContinue
         }
     }
 
