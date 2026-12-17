@@ -177,16 +177,18 @@ CATEGORIES_LEGACY = {
     "c411-jeu": (1000, 4050),
 }
 
-# Catégories qBittorrent EXISTANTES de l'utilisateur : chaque catégorie c411
-# (domaine · sous) est rangée dedans. Une catégorie c411 absente de cette table
-# n'est pas rangée (le torrent reste sans catégorie) : ajouter la ligne ici
-# pour la faire correspondre, le nom doit exister côté qBittorrent.
+# Catégories qBittorrent : chaque catégorie c411 (domaine · sous) est rangée
+# dans la catégorie qBittorrent indiquée (noms EXACTS, accents compris).
+# Si la catégorie n'existe pas encore dans qBittorrent, elle est créée
+# automatiquement avec le dossier \\serveur\p\<NOM> (voir DOSSIER_CATEGORIES).
+# Une catégorie c411 absente de cette table n'est pas rangée (le torrent reste
+# sans catégorie) : ajouter la ligne ici pour la faire correspondre.
 CATEGORIES_QBIT = {
     "Films & Vidéos · Film": "FILMS",
     "Films & Vidéos · Série TV": "SERIES",
     "Films & Vidéos · Série Documentaire": "SERIES",
     "Films & Vidéos · Animation": "ANIMATION",
-    "Films & Vidéos · Animation Série": "ANIMES",
+    "Films & Vidéos · Animation Série": "ANIMÉS",
     "Films & Vidéos · Documentaire": "TV",
     "Films & Vidéos · Emission TV": "TV",
     "Films & Vidéos · Sport": "TV",
@@ -202,6 +204,10 @@ CATEGORIES_QBIT = {
     "Musique · Podcast Radio": "MUSIQUE",
     "Musique · Samples": "MUSIQUE",
 }
+
+# Dossier parent où créer le dossier d'une nouvelle catégorie qBittorrent :
+# \\serveur\p\<NOM DE LA CATEGORIE>. Le partage doit être accessible.
+DOSSIER_CATEGORIES = r"\\serveur\p"
 
 SEPARATEUR_CATEGORIE = " · "
 
@@ -381,11 +387,20 @@ def valider_enregistrer_surveillances(liste) -> list:
 
 
 def _session_qbittorrent(base: str, cfg: dict):
+    """Connexion WebUI, compatible toutes versions : qBittorrent ≥ 5.3 utilise
+    /auth/login (réponse vide), les versions antérieures /login (réponse « Ok. »)."""
     ouvrir = build_opener(HTTPCookieProcessor(CookieJar()))
     identifiants = urllib.parse.urlencode({
         "username": cfg.get("qbit_user") or "",
         "password": cfg.get("qbit_pass") or "",
     }).encode()
+    try:
+        reponse = ouvrir.open(Request(base + "/auth/login", data=identifiants), timeout=8)
+        if reponse.status in (200, 204):
+            return ouvrir
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (401, 404):
+            raise RuntimeError("Connexion qBittorrent refusée (identifiants ou droits WebUI).")
     reponse = ouvrir.open(Request(base + "/login", data=identifiants), timeout=8)
     if reponse.read().strip() != b"Ok.":
         raise RuntimeError("Connexion qBittorrent refusée.")
@@ -413,6 +428,7 @@ def sync_categories_qbittorrent() -> None:
         base = str(cfg["qbit_url"]).rstrip("/") + "/api/v2"
         ouvrir = _session_qbittorrent(base, cfg)
         torrents = json.loads(ouvrir.open(base + "/torrents/info", timeout=8).read().decode("utf-8"))
+        existantes = json.loads(ouvrir.open(base + "/torrents/categories", timeout=8).read().decode("utf-8"))
         tag_gere = _normaliser(str(cfg.get("own_tag") or "autodl"))
         changees = 0
         for torrent in torrents:
@@ -428,12 +444,9 @@ def sync_categories_qbittorrent() -> None:
             for cat, mot in gerees:
                 cible = CATEGORIES_QBIT[cat]
                 if mot in nom and categorie != cible:
-                    corps = urllib.parse.urlencode({"category": cible}).encode()
-                    try:
-                        ouvrir.open(Request(base + "/torrents/createCategory", data=corps), timeout=8)
-                    except urllib.error.HTTPError as exc:
-                        if exc.code != 409:
-                            raise
+                    if cible not in existantes:
+                        _creer_categorie_qbittorrent(ouvrir, base, cible)
+                        existantes[cible] = {"name": cible}
                     corps = urllib.parse.urlencode({"hashes": torrent.get("hash", ""), "category": cible}).encode()
                     ouvrir.open(Request(base + "/torrents/setCategory", data=corps), timeout=8)
                     write_service_log(f"Catégorie qBittorrent : « {torrent.get('name', '')} » -> {cible}")
@@ -443,6 +456,24 @@ def sync_categories_qbittorrent() -> None:
             write_service_log(f"{changees} torrent(s) rangé(s) dans leur catégorie.")
     except Exception as exc:
         write_service_log("Sync catégories qBittorrent : " + str(exc))
+
+
+def _creer_categorie_qbittorrent(ouvrir, base: str, nom: str) -> None:
+    """Crée la catégorie qBittorrent manquante et son dossier de destination
+    (DOSSIER_CATEGORIES + nom de la catégorie)."""
+    dossier = Path(DOSSIER_CATEGORIES) / nom
+    try:
+        dossier.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        write_service_log(f"Dossier de catégorie non créé ({dossier}) : {exc}")
+    savepath = str(dossier).replace("\\", "/")
+    corps = urllib.parse.urlencode({"category": nom, "savePath": savepath}).encode()
+    try:
+        ouvrir.open(Request(base + "/torrents/createCategory", data=corps), timeout=8)
+        write_service_log(f"Catégorie qBittorrent créée : {nom} -> {dossier}")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 409:
+            raise
 
 
 def boucle_sync_qbittorrent() -> None:
