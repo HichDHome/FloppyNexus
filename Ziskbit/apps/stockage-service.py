@@ -380,6 +380,7 @@ def temperatures() -> tuple[int, int]:
 
     def lire_capteurs() -> tuple[int, int, bool]:
         cpu = gpu = -1
+        prio_cpu = -1
         capteurs_lus = False
         for espace in ("root\\LibreHardwareMonitor", "root\\OpenHardwareMonitor"):
             requete = (
@@ -410,12 +411,22 @@ def temperatures() -> tuple[int, int]:
                     # GPU : sonde principale seulement (pas Hot Spot, pas Memoire)
                     if gpu < 0 and "memory" not in n and "hot spot" not in n:
                         gpu = valeur
-                elif cpu < 0 and ("tdie" in n or "tctl" in n or "cpu" in n or "ccd" in n):
-                    # CPU : paquet AMD (Tctl/Tdie, CCDx) ou Intel (CPU Package).
-                    # Les Ryzen n'exposent aucun capteur contenant « cpu ».
-                    cpu = valeur
-            if cpu >= 0 and gpu >= 0:
-                break
+                elif "cpu package" in n:
+                    # Intel : sonde de reference, celle des applis de boitier
+                    if prio_cpu < 3:
+                        cpu, prio_cpu = valeur, 3
+                elif "tctl" in n:
+                    # AMD : Tctl/Tdie du paquet (offset AMD inclus) — c'est la
+                    # valeur affichee par les applis de boitier (MARS GAMING,
+                    # CPUID...) ; les Ryzen exposent aussi CCDx (Tdie), plus
+                    # basse de 10-15 C, qu'on garde en dernier recours.
+                    if prio_cpu < 2:
+                        cpu, prio_cpu = valeur, 2
+                elif "cpu" in n:
+                    if prio_cpu < 2:
+                        cpu, prio_cpu = valeur, 2
+                elif ("tdie" in n or "ccd" in n) and prio_cpu < 1:
+                    cpu, prio_cpu = valeur, 1
         return cpu, gpu, capteurs_lus
 
     with _verrou_temperatures:
