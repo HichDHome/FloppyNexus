@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.12
+
+- **Le bouton « Écran du boîtier » ne déborde plus du panneau** : les cartes des outils rapides mesurent en réalité 66 px de haut (le `Padding` vertical de Rainmeter s'ajoute au `H=42`) ; la 3ᵉ rangée descendait à y=876 pour un panneau de 874. Le panneau passe à 884 px.
+
 ## Nouveautés v1.16.11
 
 - **Vitesse qBittorrent réparée sous la carte C411** : la mesure du texte de vitesse lisait le groupe n°8 d'une expression qui n'en compte que 5 (« Not enough substrings ») ; elle lit désormais le bon (n°5, `vitetxt`).
