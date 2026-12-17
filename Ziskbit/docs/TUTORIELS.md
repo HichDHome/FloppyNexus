@@ -174,7 +174,7 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
 1. **Installer** : double-clic sur `Ziskbit-Panel.rmskin` → **Installer**. Mise à jour : retélécharge/reconstruis (`python construire-rmskin.py`) puis réinstalle — Rainmeter remplace l'ancien.
 2. Alternative script : `Mettre-a-jour-les-applications.vbs` (avec `mettre-a-jour-apps.ps1` à côté — les deux existent à la racine du dépôt **et dans `Ziskbit/`**, donc ta copie habituelle du dossier `Ziskbit` les livre dans `C:\Ziskbit`) met à jour le skin dans `Documents\Rainmeter\Skins\ZiskbitPanel`, les applications de `C:\Ziskbit`, et rafraîchit Rainmeter.
 3. **Positionnement** : glisse le panneau où tu veux (bord magnétique actif) ; clic droit → Settings pour l'opacité, « Keep on screen », « On desktop ».
-4. Le panneau **Lanceur** est une config séparée : « Ouvrir le lanceur » ne ferme **pas** le tableau de bord ; « ‹ Retour au panneau » referme juste le Lanceur.
+4. **Lanceur** : ses options sont les **4 icônes de la carte Lanceur** du panneau (générateur ▶, NFC ◉, icône de lancement ▣, journal ▤). L'ancien panneau séparé « FloppyNexus » a été supprimé (1.16.5) ; l'icône en zone de notification garde le menu complet.
 5. Jauges Gestion réseau : **double-clic** ouvre le disque dans l'Explorateur ; point vert/rouge = disponibilité ; jauge rouge au-delà du **seuil 95 %**.
 
 ## 8. Gestion réseau
@@ -206,7 +206,7 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 
 1. **Disquettes** : chaque clé USB porte `launch.cfg` (type `exe`, `steam`, `xbox`, `url`, `ipcamera`) — insérée, elle lance l'action. Format détaillé dans le README.
 2. **Enregistrement automatique** : dès qu'une clé USB présente un `launch.cfg` encore inconnu, le Lanceur le **conserve** dans `disquettes\<nom>\launch.cfg` (nom déduit du cfg ou de l'étiquette de la clé) et **génère son action NFC + QR code** — elle apparaît aussitôt dans le volet **Tags NFC et QR codes**. Une **boîte de dialogue propose le nom** (modifiable ; Annuler garde la proposition). Ballon de notification pour prévenir ; une disquette déjà connue n'est jamais dupliquée. **Renommage** : le volet Tags NFC a un bouton **« Renommer »** par action (`nfc.json` + sous-dossier + QR mis à jour ; réécris ensuite la puce ou réimprime le QR, l'ancienne URL ne répond plus).
-3. **Générateur de lancements** (panneau Lanceur) : une définition produit disquette + tag NFC + QR code à la fois. Boutons « Parcourir » qui listent les jeux Steam installés et les applis Xbox/Store.
+3. **Générateur de lancements** (icône ▶ de la carte Lanceur) : une définition produit disquette + tag NFC + QR code à la fois. Boutons « Parcourir » qui listent les jeux Steam installés et les applis Xbox/Store.
 4. **Serveur NFC** : menu de l'icône → « Serveur NFC » ; première ouverture → `nfc.json` (token secret). Le menu **« Tags NFC et QR codes (volet) »** ouvre une vraie fenêtre (comme les autres volets) : carte par action avec QR, boutons **Renommer / Copier l'URL / Tester / Supprimer**, accès à la **page d'écriture** du téléphone et au générateur. Plus aucune page web côté PC : seule la page d'écriture reste ouverte dans le navigateur du téléphone. Détails : [`Ziskbit/NFC-SETUP.txt`](../Ziskbit/NFC-SETUP.txt).
 5. **Icône de lancement** (tray) : menu complet (caméra, éclairage, climat, téléphone, C411, gestion réseau…).
 
