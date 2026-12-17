@@ -87,7 +87,21 @@ function Resolve-FloppyPath($p, $root) {
     return (Join-Path $root $p)
 }
 
+function Repair-Arguments($arguments) {
+    # Compatibilite vieilles disquettes : remplace C:\Floppy\xxx.vbs|py|ps1
+    # par C:\Floppy\apps\xxx quand l'ancien fichier n'existe plus.
+    if (-not $arguments) { return $arguments }
+    return [regex]::Replace($arguments, '(?i)C:\\Floppy\\([^"\\\s]+\.(vbs|py|ps1))', {
+        param($m)
+        $ancien = "C:\Floppy\" + $m.Groups[1].Value
+        $nouveau = "C:\Floppy\apps\" + $m.Groups[1].Value
+        if ((Test-Path -LiteralPath $nouveau) -and -not (Test-Path -LiteralPath $ancien)) { return $nouveau }
+        return $m.Value
+    })
+}
+
 function Start-Exe($exe, $arguments) {
+    $arguments = Repair-Arguments $arguments
     $params = @{ FilePath = $exe; WorkingDirectory = (Split-Path $exe) }
     if ($arguments) { $params.ArgumentList = $arguments }
     Start-Process @params
