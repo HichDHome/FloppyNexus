@@ -274,7 +274,7 @@ Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni 
 | Téléphone | Menu de l'icône (Gestion réseau) / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
 | Surveillance C411 | `c411_gui.py` | Surveillances (titres à télécharger tout seuls), rangement dans tes catégories qBittorrent, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
 | Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
-| Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN) |
+| Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN), **bulles de notification activables/désactivables par service** (lanceur, gestion réseau, téléphone, photos, MIDI, C411, NFC — avec bulle de test) |
 | MIDI | `midi_gui.py` | Contrôleurs MIDI en lanceurs physiques, **réplique photo-réaliste au bouton près** (Trigger Finger Pro, KeyLab Essential 49) : pads/faders → programme, disquette .cfg, site web ou raccourci clavier ; pads qui s'illuminent à l'appui, couleurs personnalisables, banques A/B/C/D, profils automatiques par fenêtre active (OBS, DAW...), MIDI Learn, retransmission vers FL Studio (loopMIDI), journal en direct |
 
 Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
