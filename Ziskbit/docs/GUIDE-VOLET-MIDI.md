@@ -6,6 +6,34 @@ Bienvenue ! Ce guide explique **tout** ce que le volet **MIDI** de Ziskbit sait 
 
 ---
 
+## 0. Réglages matériels recommandés (à faire une fois)
+
+Ziskbit écoute les contrôleurs en continu : quelques réglages **sur le matériel** évitent qu'il soit noyé sous des messages inutiles (horloge MIDI, doubles ports, aftertouch…). À régler une fois pour toutes, ils sont mémorisés par les contrôleurs.
+
+### M-Audio Trigger Finger Pro
+
+Le TFP embarque un séquenceur avec **horloge MIDI hardware** (24 impulsions par noire, environ 48 messages/s à 120 BPM, plus Start/Stop/position). Cette horloge ne sert **que** à synchroniser son séquenceur pas-à-pas avec un autre appareil : vers Ziskbit ou FL Studio, elle sature les ports pour rien et pollue les captures (MIDI Learn, journal).
+
+1. **Mode Performance → 3e touche de fonction (Prefs)** : les préférences contiennent les réglages de canal/routage MIDI et d'**horloge MIDI**.
+2. **Clock Source : `Internal`** — le TFP ne se met pas à attendre une horloge externe qui n'arrive pas.
+3. **Ne transmets pas l'horloge vers l'USB** (Send/Transmit Clock : `Off`, ou routage de l'horloge limité à la prise MIDI Out si tu synchronises du vrai matériel). Tu n'utilises probablement pas le séquenceur du TFP : laisse-le arrêté (pas de **Play** lancé) et l'horloge reste silencieuse.
+4. **Les 3 ports USB du TFP n'ont pas le même rôle** — c'est le port 1 qui intéresse Ziskbit :
+   - **Port 1** : MIDI standard (notes, CC) → **c'est celui-là que Ziskbit écoute et mappe** ;
+   - **Port 2** : Mackie Control/HUI → réservé au transport DAW, ne mappe pas dessus ;
+   - **Port 3** : communication Arsenal → ignore-le.
+5. Le **capteur de pression des pads** envoie de l'aftertouch (ou un CC, au choix en mode **Pad**) en continu tant que tu appuies : c'est normal, Ziskbit le filtre ; mais évite de laisser un objet posé sur un pad.
+
+### Arturia KeyLab Essential 49 MK4
+
+Le KeyLab expose **plusieurs ports USB virtuels** : `MIDI` (notes/CC du clavier, pads, knobs, faders), `MCU/HUI` (transport DAW), `ALV` et `DIN Thru`. **Ziskbit écoute le port `MIDI`** : c'est là que doivent vivre tes mappings.
+
+1. **Désactive le MIDI Thru** si un clavier/pédale DIN est branché et renvoyé tel quel (via le **MIDI Control Center** d'Arturia, ou l'écran **PREFS** du clavier) : sinon les mêmes messages arrivent en double.
+2. **Désactive la transmission d'horloge MIDI** (MIDI Clock/Tempo) si tu n'utilises pas le séquenceur du KeyLab : même raison que pour le TFP — des messages en continu qui ne servent à rien en dehors de la synchro musicale.
+3. **Faders et knobs** : le KeyLab envoie des CC différents selon les presets de son écran — note que Ziskbit apprend les CC **réellement envoyés** (MIDI Learn), donc pas besoin de reprogrammer le matériel, mais évite de changer de preset au milieu d'une session de mapping.
+4. Après un débranchement/rebranchement USB, Windows peut **renuméroter les ports** (ex : `MIDI 4` devient `MIDI 6`) : c'est sans conséquence, Ziskbit reconnaît l'affectation par le **nom de base** du port.
+
+---
+
 ## 1. Ouvrir le volet
 
 1. Ouvre le **Lanceur Ziskbit**.
