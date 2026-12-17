@@ -27,6 +27,7 @@ Journal : %TEMP%\\ziskbit-lcd-soeyi.log
 
 import ctypes
 from ctypes import wintypes
+import json
 import os
 import subprocess
 import threading
@@ -40,10 +41,32 @@ TACHE_LHM = "Ziskbit - LibreHardwareMonitor"
 FICHIER_LOG = os.path.join(
     os.environ.get("TEMP", os.path.expanduser("~")), "ziskbit-lcd-soeyi.log"
 )
+FICHIER_CONFIG = os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Ziskbit", "lcd-soeyi.json"
+)
+
+# Ce que chaque zone de l'écran peut afficher (choisi dans ecran-boitier_gui.py).
+SOURCES_2_CHIFFRES = {
+    "cpu_temp": "Température CPU (°C)",
+    "gpu_temp": "Température GPU (°C)",
+    "cpu_usage": "Utilisation CPU (%)",
+    "gpu_usage": "Utilisation GPU (%)",
+    "ram_usage": "Utilisation RAM (%)",
+}
+SOURCES_4_CHIFFRES = {
+    "cpu_mhz": "Fréquence CPU (MHz)",
+    "gpu_mhz": "Fréquence GPU (MHz)",
+    "cpu_w": "Puissance CPU (W)",
+    "gpu_w": "Puissance GPU (W)",
+    "ram_mo": "RAM utilisée (Mo)",
+}
+CONFIG_DEFAUT = {"actif": True, "haut": "cpu_temp", "quatre": "cpu_mhz", "bas": "gpu_temp"}
 
 _stop = threading.Event()
 _verrou_relance = threading.Lock()
 _derniere_relance_lhm = 0.0
+_verrou_etat = threading.Lock()
+_etat = {"connecte": False, "ecriture_ok": True, "derniere": "", "mesures": {}, "config": dict(CONFIG_DEFAUT)}
 
 
 def ecrire_log(message: str) -> None:
@@ -230,10 +253,11 @@ def _clampler(valeur: int, maximum: int) -> int:
 
 
 def _lire_lhm() -> dict:
-    """Tous les capteurs utiles en UNE requête WMI (Temp/Clock/Power)."""
+    """Tous les capteurs utiles en UNE requête WMI (Temp/Clock/Power/Load/Data)."""
     mesures = {
-        "cpu_temp": -1, "cpu_mhz": 0, "cpu_w": 0,
-        "gpu_temp": -1, "gpu_mhz": 0, "gpu_w": 0, "lhm_ok": False,
+        "cpu_temp": -1, "cpu_mhz": 0, "cpu_w": 0, "cpu_usage": -1,
+        "gpu_temp": -1, "gpu_mhz": 0, "gpu_w": 0, "gpu_usage": -1,
+        "ram_usage": -1, "ram_mo": 0, "lhm_ok": False,
     }
     requete = (
         "$ErrorActionPreference='SilentlyContinue';"
@@ -285,8 +309,45 @@ def _lire_lhm() -> dict:
                 mesures["gpu_w"] = max(mesures["gpu_w"], valeur)
             elif "package" in n or "cpu" in n:
                 mesures["cpu_w"] = max(mesures["cpu_w"], valeur)
+        elif type_capteur == "Load":
+            if n.startswith("cpu core #") and valeur >= 0:
+                # Pas de capteur « CPU Total » selon les versions : moyenne
+                # des charges par cœur, acquise au fil des lignes.
+                coeur = mesures.get("_cores", [])
+                coeur.append(valeur)
+                mesures["_cores"] = coeur
+                mesures["cpu_usage"] = int(round(sum(coeur) / len(coeur)))
+            elif n == "gpu core" and mesures["gpu_usage"] < 0:
+                mesures["gpu_usage"] = valeur
+            elif n == "memory":
+                mesures["ram_usage"] = valeur
     mesures["lhm_ok"] = bool(sortie.strip())
+    mesures.pop("_cores", None)
+    mesures["ram_mo"] = _ram_utilisee_mo()
     return mesures
+
+
+class _MemoireStatut(ctypes.Structure):
+    _fields_ = [
+        ("dwLength", wintypes.DWORD),
+        ("dwMemoryLoad", wintypes.DWORD),
+        ("ullTotalPhys", ctypes.c_ulonglong),
+        ("ullAvailPhys", ctypes.c_ulonglong),
+        ("ullTotalPageFile", ctypes.c_ulonglong),
+        ("ullAvailPageFile", ctypes.c_ulonglong),
+        ("ullTotalVirtual", ctypes.c_ulonglong),
+        ("ullAvailVirtual", ctypes.c_ulonglong),
+        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+    ]
+
+
+def _ram_utilisee_mo() -> int:
+    """RAM utilisée en Mo via GlobalMemoryStatusEx (aucune dépendance)."""
+    statut = _MemoireStatut()
+    statut.dwLength = ctypes.sizeof(_MemoireStatut)
+    if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(statut)):
+        return int((statut.ullTotalPhys - statut.ullAvailPhys) / (1024 * 1024))
+    return 0
 
 
 def _lire_nvidia(mesures: dict) -> None:
@@ -294,17 +355,19 @@ def _lire_nvidia(mesures: dict) -> None:
     try:
         sortie = subprocess.run(
             ["nvidia-smi",
-             "--query-gpu=temperature.gpu,power.draw,clocks.current.graphics",
+             "--query-gpu=temperature.gpu,utilization.gpu,power.draw,clocks.current.graphics",
              "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=6,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).stdout
         parties = sortie.strip().splitlines()[0].split(",")
-        if len(parties) == 3:
-            temp, puissance, frequence = (p.strip() for p in parties)
+        if len(parties) == 4:
+            temp, utilisation, puissance, frequence = (p.strip() for p in parties)
             temp = int(float(temp))
             if temp > 0:
                 mesures["gpu_temp"] = temp
+            if utilisation and utilisation not in ("N/A", "[N/A]", "[Not Supported]"):
+                mesures["gpu_usage"] = int(float(utilisation))
             if puissance and puissance not in ("N/A", "[N/A]", "[Not Supported]"):
                 mesures["gpu_w"] = int(round(float(puissance)))
             if frequence and frequence not in ("N/A", "[N/A]", "[Not Supported]"):
@@ -351,22 +414,78 @@ def lire_mesures() -> dict:
 # Trame + thread
 # ---------------------------------------------------------------------------
 
-def construire_trame(mesures: dict) -> bytes:
+def charger_config() -> dict:
+    """Configuration (zones affichées), avec valeurs par défaut robustes."""
+    config = dict(CONFIG_DEFAUT)
+    try:
+        with open(FICHIER_CONFIG, "r", encoding="utf-8") as fichier:
+            donnees = json.load(fichier)
+        if isinstance(donnees, dict):
+            config.update(donnees)
+    except (OSError, ValueError):
+        pass
+    if config.get("haut") not in SOURCES_2_CHIFFRES:
+        config["haut"] = "cpu_temp"
+    if config.get("quatre") not in SOURCES_4_CHIFFRES:
+        config["quatre"] = "cpu_mhz"
+    if config.get("bas") not in SOURCES_2_CHIFFRES:
+        config["bas"] = "gpu_temp"
+    config["actif"] = bool(config.get("actif", True))
+    return config
+
+
+def valeur_zone(mesures: dict, source: str) -> int:
+    """Valeur entière d'une source pour une zone ; -1 si pas de mesure."""
+    valeur = mesures.get(source, -1)
+    try:
+        return int(round(float(valeur)))
+    except (TypeError, ValueError):
+        return -1
+
+
+def construire_trame(mesures: dict, config: dict | None = None) -> bytes:
+    config = config or CONFIG_DEFAUT
     trame = bytearray(65)
     trame[0] = 0x00  # report ID
     trame[1] = 0x40  # constante du protocole
-    trame[2] = _clampler(mesures["cpu_temp"], 99)          # 2 chiffres du haut
+    haut = valeur_zone(mesures, config["haut"]) if config.get("actif", True) else 0
+    quatre = valeur_zone(mesures, config["quatre"]) if config.get("actif", True) else 0
+    bas = valeur_zone(mesures, config["bas"]) if config.get("actif", True) else 0
+    trame[2] = _clampler(haut, 99)                          # 2 chiffres du haut
     mhz = _clampler(mesures["cpu_mhz"], 9999)
     trame[3] = mhz & 0xFF                                   # u16 petit-boutiste
     trame[4] = (mhz >> 8) & 0xFF
-    quatre = _clampler(mesures["cpu_mhz"], 9999)            # zone 4 chiffres
+    quatre = _clampler(quatre, 9999)
     trame[6] = (quatre >> 8) & 0xFF                         # u16 grand-boutiste
     trame[7] = quatre & 0xFF
-    trame[9] = _clampler(mesures["cpu_w"], 255)             # watts CPU
-    trame[10] = _clampler(mesures["gpu_temp"], 99)          # 2 chiffres bas-droite
+    trame[9] = _clampler(mesures["cpu_w"], 255) if config.get("actif", True) else 0
+    trame[10] = _clampler(bas, 99)                          # 2 chiffres bas-droite
     trame[11], trame[12] = trame[3], trame[4]               # écho MHz
-    trame[17] = _clampler(mesures["gpu_w"], 255)            # watts GPU
+    trame[17] = _clampler(mesures["gpu_w"], 255) if config.get("actif", True) else 0
     return bytes(trame)
+
+
+def construire_trame_test() -> bytes:
+    """Trame « 88 / 8888 / 88 » : toutes les zones affichent un 8."""
+    mesures = {"cpu_temp": 88, "cpu_mhz": 8888, "gpu_temp": 88, "cpu_w": 0, "gpu_w": 0}
+    return construire_trame(mesures, dict(CONFIG_DEFAUT))
+
+
+def _maj_etat(**champs) -> None:
+    with _verrou_etat:
+        _etat.update(champs)
+
+
+def etat() -> dict:
+    """État en direct (pour l'interface et l'endpoint /lcd du service)."""
+    with _verrou_etat:
+        return {
+            "connecte": _etat["connecte"],
+            "ecriture_ok": _etat["ecriture_ok"],
+            "derniere": _etat["derniere"],
+            "mesures": dict(_etat["mesures"]),
+            "config": dict(_etat["config"]),
+        }
 
 
 def _boucle() -> None:
@@ -377,23 +496,36 @@ def _boucle() -> None:
     while not _stop.is_set():
         try:
             maintenant = time.time()
-            if mesures is None or maintenant >= prochaine_mesure:
-                mesures = lire_mesures()
-                prochaine_mesure = maintenant + INTERVALLE_MESURES
+            # La config est relue à chaque tour : les changements de
+            # l'interface s'appliquent en une seconde, sans redémarrage.
+            config = charger_config()
+            if config.get("test_jusqua", 0) > maintenant:
+                trame = construire_trame_test()
+            else:
+                if mesures is None or maintenant >= prochaine_mesure:
+                    mesures = lire_mesures()
+                    prochaine_mesure = maintenant + INTERVALLE_MESURES
+                trame = construire_trame(mesures, config)
+            _maj_etat(config={k: config[k] for k in ("actif", "haut", "quatre", "bas")})
+            if mesures:
+                _maj_etat(mesures=mesures)
             if handle is None:
                 handle = ouvrir_peripherique()
+                _maj_etat(connecte=bool(handle))
                 if handle:
                     ecrire_log("Écran du boîtier connecté (VID 0x5131, PID 0x2007).")
             if handle is not None:
-                if ecrire_trame(handle, construire_trame(mesures)):
+                if ecrire_trame(handle, trame):
                     echecs = 0
+                    _maj_etat(ecriture_ok=True, derniere=time.strftime("%H:%M:%S"))
                 else:
                     echecs += 1
+                    _maj_etat(ecriture_ok=False)
                     if echecs >= 3:
                         fermer_peripherique(handle)
                         handle = None
                         ecrire_log("Écritures en échec : reconnexion prévue.")
-            elif mesures["cpu_temp"] < 0 and mesures["gpu_temp"] < 0:
+            elif mesures and mesures["cpu_temp"] < 0 and mesures["gpu_temp"] < 0:
                 ecrire_log("Aucune mesure disponible (ni LHM ni nvidia-smi).")
         except Exception as exc:
             ecrire_log(f"Erreur boucle écran : {exc}")
@@ -408,6 +540,7 @@ def demarrer() -> bool:
         ecrire_log("Écran du boîtier non détecté (VID 0x5131, PID 0x2007).")
         return False
     fermer_peripherique(handle)
+    _maj_etat(config=charger_config())
     _stop.clear()
     threading.Thread(target=_boucle, name="ziskbit-lcd-soeyi", daemon=True).start()
     return True
