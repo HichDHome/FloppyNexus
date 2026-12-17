@@ -25,6 +25,11 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.1
+
+- **Carte caméra réparée** : le clic sur « Voir la caméra » affichait « Impossible de lier l'argument au paramètre « Path » » — `Camera.ps1` partait avec un **double BOM** qui collait au `param()` et empêchait la liaison de `-InstallRoot` (reste `$null` → `Join-Path` en erreur). BOM unique, et le script est durci : lecture de `launch.cfg` tolérante (commentaires en fin de ligne), variables d'environnement vérifiées avant `Join-Path`, identifiants illisibles ignorés au lieu de bloquer, journal technique dans `%TEMP%\ziskbit-camera.log` et message d'écran clair pointant vers ce journal. Exécution réelle validée : VLC démarre sur le flux RTSP.
+- **Même double BOM corrigé** dans `telephone-disque.ps1` (bug actif : `param()` cassé à l'invocation), `ziskbit-launcher.ps1` et `appliquer-correctif-climat.ps1` (inoffensif là, mais non conforme à la règle « UTF-8 avec BOM » unique).
+
 ## Nouveautés v1.16.0
 
 - **Picto appareil photo enfin reconnaissable** : en syntaxe Rainmeter, `Ellipse` prend un **centre et des rayons** — l'ancien objectif était un cercle de 22 px, plus gros que le boîtier, d'où la « tache ». Redessiné : boîtier 26×20, viseur et objectif en anneau concentrique (rendu validé au pixel près avant déploiement). Picto téléphone : bouton home recentré.

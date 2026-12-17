@@ -1,4 +1,4 @@
-﻿﻿﻿# ============================================================
+﻿# ============================================================
 #  Lanceur de Disquettes (Ziskbit Launcher)
 # ============================================================
 #        Ouvrir le journal  /  Redemarrer  /  Quitter
@@ -22,7 +22,8 @@ $script:busy = $false
 $script:status = "En veille"
 $script:ram_usage = "0 Mo"
 $script:lastTip = ""
-$script:Dossier = Split-Path -Parent $PSScriptRoot
+$script:Dossier = Split-Path -Parent $PSScriptRoot
+
 $script:Apps = Join-Path $script:Dossier 'apps'
 $script:Chemin  = $PSCommandPath
 $script:cameraWindow = $null

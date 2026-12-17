@@ -1,4 +1,4 @@
-﻿﻿﻿$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $sourceRoot = $PSScriptRoot
 $projectRoot = 'C:\Ziskbit'
