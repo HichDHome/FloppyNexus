@@ -38,7 +38,10 @@ function Read-Config {
 
 function Save-Config {
     param($Cfg)
-    $Cfg | ConvertTo-Json | Out-File -FilePath $configPath -Encoding utf8
+    # UTF-8 sans BOM : le BOM d'Out-File -Encoding utf8 (Windows PowerShell
+    # 5.1) faisait echouer la lecture json stricte cote applications Python.
+    $json = $Cfg | ConvertTo-Json
+    [System.IO.File]::WriteAllText($configPath, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Assurer-WebClient {
@@ -221,10 +224,14 @@ try {
             if (-not $ip -or (-not (Test-PortSmb -Adresse $ip -Port $cfg.port) -and -not (Test-PortSmb -Adresse $ip -Port 445))) {
                 Write-Log 'Recherche du téléphone sur le réseau...'
                 $ip = Find-Telephone -Port $cfg.port
-                if (-not $ip -and $cfg.port -ne 445) { $ip = Find-Telephone -Port 445 }
                 if ($ip) {
                     $cfg.ip = $ip
                     Save-Config $cfg
+                } elseif ($cfg.port -ne 445) {
+                    # Recours port 445 : utile pour connecter, mais on ne
+                    # l'enregistre pas — n'importe quel appareil SMB du
+                    # reseau peut repondre sur ce port (fausse detection).
+                    $ip = Find-Telephone -Port 445
                 }
             }
             if (-not $ip) {
