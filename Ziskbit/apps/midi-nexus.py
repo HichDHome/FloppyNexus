@@ -838,6 +838,7 @@ class MoteurMidi:
         self.continu_en_attente = {}
         self.sortie = None
         self.nom_sortie = ""
+        self.echec_sortie = 0.0
         self.profil = "global"
         self.arreter = threading.Event()
 
@@ -969,6 +970,13 @@ class MoteurMidi:
         cible = str(self.deck.get("port_sortie") or "").strip()
         if not cible or mido is None:
             return
+        # Backoff : le contrôleur envoie des messages en continu ; sans lui,
+        # un port absent (loopMIDI fermé, port renommé) déclencherait une
+        # erreur (et une notification) à CHAQUE message — des centaines par
+        # seconde. On ne retente l'ouverture que toutes les 30 s.
+        if self.sortie is None and self.echec_sortie and \
+                time.monotonic() - self.echec_sortie < 30.0:
+            return
         if self.sortie is None or self.nom_sortie != cible:
             try:
                 if self.sortie is not None:
@@ -978,11 +986,13 @@ class MoteurMidi:
             try:
                 self.sortie = mido.open_output(cible)
                 self.nom_sortie = cible
+                self.echec_sortie = 0.0
                 journaliser(f"sortie MIDI connectée : {cible}")
             except Exception as exc:
-                journaliser(f"sortie MIDI injoignable {cible} : {erreurs_court(exc)}", "erreur")
-                self.sortie = None
-                self.nom_sortie = ""
+                premier = not self.echec_sortie
+                self.echec_sortie = time.monotonic()
+                if premier:
+                    journaliser(f"sortie MIDI injoignable {cible} : {erreurs_court(exc)}", "erreur")
                 return
         try:
             self.sortie.send(msg)

@@ -344,6 +344,7 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `Ziskbit/docs/photos-SETUP.txt`) |
 | Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
 | L'icône a disparu de la zone de notification | Relancez `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lanceur-disquettes.vbs`), ou **Redémarrer** depuis le menu d'une autre instance |
+| `powershell.exe — 0xc0000142` / « Unknown Hard Error » au démarrage | Historique : une boucle d'erreurs MIDI (port `port_sortie` absent) déclenchait une bulle PowerShell **par message reçu** jusqu'à épuiser Windows. Corrigé : garde-fou dans `notifications.py` (1 bulle/service/10 s, 6/min max) et backoff de 30 s dans `midi-nexus.py`. Si cela revient, vérifiez que le port loopMIDI du deck (`port_sortie` de `midi-deck.json`) existe bien |
 | HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
 | Le tap NFC / QR ne fait rien | Serveur NFC non lancé (menu → « Serveur NFC »), PC éteint, ou IP du PC changée — réécrivez le tag / réimprimez le QR |
 | « Token invalide ou manquant » en tapant l'adresse à la main | Vous avez copié un exemple de la doc — dans le volet **« Tags NFC et QR codes »**, le bouton **Copier l'URL** construit la bonne URL tout seul |

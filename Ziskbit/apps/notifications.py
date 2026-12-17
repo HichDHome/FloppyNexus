@@ -17,6 +17,13 @@ from pathlib import Path
 FICHIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit" / "notifications.json"
 _cache = {"quand": 0.0, "cfg": {}}
 
+# Anti-saturation : un ballon par service toutes les 10 s, 6 par minute au
+# maximum tous services confondus (chaque ballon = un powershell pendant ~5 s).
+_INTERVALLE = 10.0
+_MAX_PAR_MINUTE = 6
+_rythme = {}
+_fenetre = [0.0, 0]
+
 
 def services_disponibles() -> dict:
     """Services notifiables et leur libellé (pour le volet Configuration)."""
@@ -64,11 +71,32 @@ def service_actif(service) -> bool:
 
 
 def notifier(titre: str, message: str, erreur: bool = False, service=None) -> bool:
-    """Affiche un ballon Windows ; False si indisponible ou service désactivé."""
+    """Affiche un ballon Windows ; False si indisponible ou service désactivé.
+
+    Garde-fous anti-saturation : chaque ballon coûte un powershell pendant
+    ~5 s. Un service en boucle d'erreurs (port MIDI absent, réseau coupé…)
+    peut sinon engendrer des dizaines de powershell par seconde et épuiser
+    Windows (0xc0000142, « Unknown Hard Error »). On limite donc le rythme :
+    un ballon par service toutes les _INTERVALLE secondes, et au plus
+    _MAX_PAR_MINUTE par minute — les suivants sont perdus (le journal garde
+    la trace, lui, est écrit par l'appelant).
+    """
     if os.name != "nt":
         return False
     if not service_actif(service):
         return False
+    maintenant = time.monotonic()
+    cle = str(service or "*")
+    derniere = _rythme.get(cle, 0.0)
+    if maintenant - derniere < _INTERVALLE:
+        return False
+    if maintenant - _fenetre[0] > 60.0:
+        _fenetre[0] = maintenant
+        _fenetre[1] = 0
+    _fenetre[1] += 1
+    if _fenetre[1] > _MAX_PAR_MINUTE:
+        return False
+    _rythme[cle] = maintenant
     try:
         icone = "Error" if erreur else "Information"
         titre_ps = "'" + str(titre).replace("'", "''") + "'"
