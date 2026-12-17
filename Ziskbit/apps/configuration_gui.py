@@ -1,17 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Interface locale « Configuration » de FloppyNexus : réglages transverses.
+"""Interface locale « Configuration » de Ziskbit : réglages transverses.
 
 Regroupe les préférences qui ne dépendent d'aucun module unique :
 la météo affichée sur le skin (code postal -> commune, Open-Meteo) et
 l'adresse MAC du serveur pour le réveil réseau (Wake-on-LAN). Chaque
 section lit et écrit directement les fichiers de configuration dans
-%LOCALAPPDATA%\\FloppyNexus, partagés avec les services et le skin.
+%LOCALAPPDATA%\\Ziskbit, partagés avec les services et le skin.
 """
 
 import json
 
 import erreurs
 import interface
+import migration_appdata
 import os
 import re
 import socket
@@ -21,7 +22,7 @@ import urllib.request
 from pathlib import Path
 from tkinter import ttk
 
-DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "FloppyNexus"
+DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
 FICHIER_METEO = DOSSIER_CONFIG / "meteo.json"
 FICHIER_STOCKAGE = DOSSIER_CONFIG / "stockage.json"
 
@@ -163,8 +164,8 @@ def ecrire_json(chemin: Path, data: dict) -> bool:
 class Configuration:
     def __init__(self, root: tk.Tk):
         self.root = root
-        root.title("FloppyNexus · Configuration")
-        _iconer(root, "floppynexus-config.ico", "FloppyNexus.Configuration")
+        root.title("Ziskbit · Configuration")
+        _iconer(root, "ziskbit-config.ico", "Ziskbit.Configuration")
         root.configure(bg=BG)
         root.geometry("720x820")
         root.minsize(440, 360)
@@ -189,7 +190,7 @@ class Configuration:
         entete.pack(fill="x", padx=18, pady=(18, 8))
         tk.Label(entete.content, text="Configuration", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 17)).pack(anchor="w")
-        tk.Label(entete.content, text="Réglages transverses de FloppyNexus : la météo affichée à côté de la date "
+        tk.Label(entete.content, text="Réglages transverses de Ziskbit : la météo affichée à côté de la date "
                                       "sur le skin, et le réveil réseau du PC serveur.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(2, 0))
 

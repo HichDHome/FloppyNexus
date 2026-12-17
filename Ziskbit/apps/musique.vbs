@@ -4,7 +4,7 @@
 '  Demarre musique.ps1 en arriere-plan, SANS aucune fenetre, en lui
 '  transmettant les parametres du launch.cfg (-Drive, -Volume, ...).
 '  Ce fichier doit etre dans le MEME dossier que musique.ps1
-'  (par exemple C:\Floppy\). Aucune modification necessaire.
+'  (par exemple C:\Ziskbit\). Aucune modification necessaire.
 ' =====================================================================
 
 Set fso = CreateObject("Scripting.FileSystemObject")

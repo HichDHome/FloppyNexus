@@ -1,4 +1,4 @@
-﻿============================================================
+﻿﻿============================================================
  TELEPHONE COMME DISQUE RESEAU - installation (10 minutes)
 ============================================================
 
@@ -41,16 +41,16 @@ entier), en LECTURE ET ECRITURE, sans fil.
      « Telephone (disque reseau) » -> « Connecter le disque »
    - Le script trouve le telephone tout seul (table ARP, puis
      balayage du reseau), se souvient de son IP dans
-     Floppy\telephone.json et monte le lecteur T: en
+     Ziskbit\telephone.json et monte le lecteur T: en
      lecture/ecriture.
    - « Statut », « Deconnecter » et « Partager la Phototheque »
      sont dans le meme menu.
 
 3. Lancement a la main (equivalent) :
-     powershell -File C:\Floppy\telephone-disque.ps1 -Action connecter
+     powershell -File C:\Ziskbit\telephone-disque.ps1 -Action connecter
    Autres actions : deconnecter, statut, partager.
 
-Configuration : Floppy\telephone.json
+Configuration : Ziskbit\telephone.json
   { "ip": "", "lecteur": "T:", "partage": "Telephone", "phototheque": "" }
   - ip vide = detection automatique ; notez l'IP (ex. 192.168.1.50)
     pour aller plus vite.
@@ -62,13 +62,13 @@ permet aussi d'effacer. Ne supprimez dans T: que ce que vous
 maitrisez, et gardez Syncthing + l'import « Photos » comme
 canal principal pour les photos (automatique, sans risque).
 
-Journal : %TEMP%\floppynexus-telephone.log
+Journal : %TEMP%\ziskbit-telephone.log
 
 ------------------------------------------------------------
 B) PARTAGER LA PHOTOTHEQUE DU PC (lecture seule)
 ------------------------------------------------------------
 
-1. Dans Floppy\telephone.json, renseignez :
+1. Dans Ziskbit\telephone.json, renseignez :
       "phototheque": "C:\\Phototheque"
    (le dossier ou photos.py range les photos par annee/mois)
 

@@ -1,5 +1,5 @@
 # Insert this block after the existing $itemLights.Add_Click({...}) handler
-# in C:\FloppyAlpha\floppy-launcher.ps1.
+# in C:\Ziskbit\ziskbit-launcher.ps1.
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climatisation...")
 $menu.Items.Insert($menu.Items.IndexOf($itemLights) + 1, $itemDaikin)
 $itemDaikin.Add_Click({

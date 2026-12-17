@@ -1,4 +1,4 @@
-"""FloppyNexus Daikin dashboard; cloud controls and native ONECTA schedules."""
+"""Ziskbit Daikin dashboard; cloud controls and native ONECTA schedules."""
 from __future__ import annotations
 
 import asyncio
@@ -87,7 +87,7 @@ class DaikinDashboard:
         # Give Windows a separate taskbar identity, matching the Lighting app.
         if hasattr(ctypes, "windll"):
             try:
-                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FloppyNexus.Climat")
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Ziskbit.Climat")
             except Exception:
                 pass
         self.root = tk.Tk()
@@ -102,7 +102,15 @@ class DaikinDashboard:
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="onecta")
         self.events = queue.Queue()
         self.units = []
-        self.ui_path = Path(__import__("os").environ.get("LOCALAPPDATA", Path.home())) / "FloppyNexus" / "Daikin" / "ui.json"
+        _appdata = Path(__import__("os").environ.get("LOCALAPPDATA", str(Path.home())))
+        _ancien = _appdata / "FloppyNexus"
+        if _ancien.is_dir() and not (_appdata / "Ziskbit").exists():
+            try:
+                import shutil
+                shutil.copytree(_ancien, _appdata / "Ziskbit")
+            except OSError:
+                pass
+        self.ui_path = _appdata / "Ziskbit" / "Daikin" / "ui.json"
         self.ui_data = self._load_ui_data()
         if self.ui_data.get("secret_file"):
             self.client.secret_file = Path(self.ui_data["secret_file"])
@@ -146,11 +154,11 @@ class DaikinDashboard:
         top.pack(fill="x")
         eyebrow = tk.Frame(top, bg=BG)
         eyebrow.pack(fill="x")
-        tk.Label(eyebrow, text="●  FLOPPYNEXUS   /   ONECTA CLOUD", bg=BG, fg=ACCENT, font=("Consolas", 9, "bold")).pack(side="left")
+        tk.Label(eyebrow, text="●  ZISKBIT   /   ONECTA CLOUD", bg=BG, fg=ACCENT, font=("Consolas", 9, "bold")).pack(side="left")
         self.connect_button = ttk.Button(eyebrow, text="Connecter Onecta", command=self.connect_dialog)
         self.connect_button.pack(side="right")
         tk.Label(top, text="Climatisation", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 27)).pack(anchor="w", pady=(10, 0))
-        tk.Label(top, text="Vos trois splits Daikin, réunis dans FloppyNexus.", bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w", pady=(1, 0))
+        tk.Label(top, text="Vos trois splits Daikin, réunis dans Ziskbit.", bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w", pady=(1, 0))
         self.status_label = tk.Label(top, textvariable=self.status, bg=BG, fg=ACCENT, font=("Segoe UI", 9))
         self.status_label.pack(anchor="w", pady=(8, 0))
 
@@ -164,7 +172,7 @@ class DaikinDashboard:
         self._build_programs_page()
         footer = tk.Frame(self.root, bg=BG, padx=24, pady=0)
         footer.pack(fill="x", pady=(0, 12))
-        tk.Label(footer, text="FLOPPY OS 95  ·  DAIKIN CLOUD CONTROL", bg=BG, fg="#9aa5b7", font=("Consolas", 8)).pack(side="left")
+        tk.Label(footer, text="ZISKBIT OS 95  ·  DAIKIN CLOUD CONTROL", bg=BG, fg="#9aa5b7", font=("Consolas", 8)).pack(side="left")
         ttk.Button(footer, text="Actualiser", command=self.refresh).pack(side="right")
 
     def _build_devices_page(self):
@@ -381,7 +389,7 @@ class DaikinDashboard:
     def connect_dialog(self):
         win = tk.Toplevel(self.root); win.title("Connexion ONECTA"); win.transient(self.root); win.grab_set(); win.configure(bg=BG); win.geometry("650x330")
         card = RoundedCard(win); card.pack(fill="both", expand=True, padx=16, pady=16)
-        tk.Label(card.body, text="Autoriser FloppyNexus", bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 17)).pack(anchor="w")
+        tk.Label(card.body, text="Autoriser Ziskbit", bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 17)).pack(anchor="w")
         tk.Label(card.body, text="Saisis l’URL de redirection exactement comme elle est enregistrée dans ton application Daikin Developer.", bg=PANEL, fg=MUTED, wraplength=560, justify="left").pack(anchor="w", pady=(4, 10))
         redirect = tk.StringVar(value=self.ui_data.get("redirect_uri", self.client.config.get("redirect_uri", "")))
         ttk.Entry(card.body, textvariable=redirect).pack(fill="x")

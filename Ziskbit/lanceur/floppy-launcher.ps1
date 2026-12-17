@@ -1,5 +1,5 @@
-﻿# ============================================================
-#  Lanceur de Disquettes (Floppy Launcher)
+﻿﻿﻿# ============================================================
+#  Lanceur de Disquettes (Ziskbit Launcher)
 # ============================================================
 #        Ouvrir le journal  /  Redemarrer  /  Quitter
 #   - clic gauche sur la disquette : affiche le menu.
@@ -7,7 +7,7 @@
 #   - sur Windows 11, l'icone peut se cacher sous la fleche "^" :
 #     fais-la glisser vers la barre pour la garder visible.
 #
-#  Le journal est ecrit dans : %TEMP%\floppy-launcher.log
+#  Le journal est ecrit dans : %TEMP%\ziskbit-launcher.log
 # =====================================================================
 param([switch]$Restart)
 
@@ -15,7 +15,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 # SetForegroundWindow : sans lui, le menu de l'icone s'affiche mais ne
 # repond pas aux clics (Windows envoie les clics a la fenetre active).
-Add-Type -Namespace Floppy -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);'
+Add-Type -Namespace Ziskbit -Name Native -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);'
 
 $script:quit = $false
 $script:busy = $false
@@ -30,7 +30,7 @@ $script:cameraConfig = $null
 $script:cameraRoot = $null
 $script:cameraStarted = $false
 
-$mutex = New-Object System.Threading.Mutex($false, "Local\FloppyLauncher")
+$mutex = New-Object System.Threading.Mutex($false, "Local\ZiskbitLauncher")
 $attente = 0
 if ($Restart) { $attente = 15000 }
 try { $obtenu = $mutex.WaitOne($attente) }
@@ -38,7 +38,7 @@ catch [System.Threading.AbandonedMutexException] { $obtenu = $true }
 if (-not $obtenu) { exit }
 
 $seen = @{}
-$logFile = Join-Path $env:TEMP "floppy-launcher.log"
+$logFile = Join-Path $env:TEMP "ziskbit-launcher.log"
 
 function Write-Log($msg) {
     $line = "{0:dd/MM/yyyy HH:mm:ss}  {1}" -f (Get-Date), $msg
@@ -47,7 +47,7 @@ function Write-Log($msg) {
 }
 
 function Get-SignatureDossier {
-    # Empreinte des fichiers du dossier Floppy (chemin, taille, date) : sert a
+    # Empreinte des fichiers du dossier Ziskbit (chemin, taille, date) : sert a
     # detecter une mise a jour (nouvelle copie du depot) au demarrage.
     param([string]$Chemin)
     $entrees = @()
@@ -62,7 +62,7 @@ function Get-SignatureDossier {
 function Log-NouvelleMaj {
     # Compare l'empreinte actuelle a celle du demarrage precedent et journalise
     # les fichiers ajoutes, modifies ou supprimes.
-    $etatDir = Join-Path $env:LOCALAPPDATA 'FloppyNexus'
+    $etatDir = Join-Path $env:LOCALAPPDATA 'Ziskbit'
     $etatFile = Join-Path $etatDir 'derniere-empreinte.txt'
     $actuelle = @(Get-SignatureDossier -Chemin $script:Dossier)
     $avant = @()
@@ -107,12 +107,12 @@ function Wait-Ms($ms) {
     }
 }
 
-function Resolve-FloppyPath($p, $root) {
+function Resolve-ZiskbitPath($p, $root) {
     if ([System.IO.Path]::IsPathRooted($p)) {
         # Compatibilite vieilles disquettes (avant la reorganisation) :
-        # C:\Floppy\xxx.vbs -> C:\Floppy\apps\xxx.vbs si l'ancien fichier n'existe plus.
+        # C:\Ziskbit\xxx.vbs -> C:\Ziskbit\apps\xxx.vbs si l'ancien fichier n'existe plus.
         if (-not (Test-Path -LiteralPath $p)) {
-            $ancien = [regex]::Match($p, '(?i)^(C:\\Floppy)\\([^\\]+\.(vbs|py|ps1))$')
+            $ancien = [regex]::Match($p, '(?i)^(C:\\Ziskbit)\\([^\\]+\.(vbs|py|ps1))$')
             if ($ancien.Success) {
                 $nouveau = Join-Path (Join-Path $ancien.Groups[1].Value 'apps') $ancien.Groups[2].Value
                 if (Test-Path -LiteralPath $nouveau) {
@@ -127,13 +127,13 @@ function Resolve-FloppyPath($p, $root) {
 }
 
 function Repair-Arguments($arguments) {
-    # Compatibilite vieilles disquettes : remplace C:\Floppy\xxx.vbs|py|ps1
-    # par C:\Floppy\apps\xxx quand l'ancien fichier n'existe plus.
+    # Compatibilite vieilles disquettes : remplace C:\Ziskbit\xxx.vbs|py|ps1
+    # par C:\Ziskbit\apps\xxx quand l'ancien fichier n'existe plus.
     if (-not $arguments) { return $arguments }
-    return [regex]::Replace($arguments, '(?i)C:\\Floppy\\([^"\\\s]+\.(vbs|py|ps1))', {
+    return [regex]::Replace($arguments, '(?i)C:\\Ziskbit\\([^"\\\s]+\.(vbs|py|ps1))', {
         param($m)
-        $ancien = "C:\Floppy\" + $m.Groups[1].Value
-        $nouveau = "C:\Floppy\apps\" + $m.Groups[1].Value
+        $ancien = "C:\Ziskbit\" + $m.Groups[1].Value
+        $nouveau = "C:\Ziskbit\apps\" + $m.Groups[1].Value
         if ((Test-Path -LiteralPath $nouveau) -and -not (Test-Path -LiteralPath $ancien)) { return $nouveau }
         return $m.Value
     })
@@ -173,7 +173,7 @@ function Start-CameraVlc {
 
     $arguments = New-Object 'System.Collections.Generic.List[string]'
     $arguments.Add('--one-instance')
-    $credentialPath = Join-Path $env:APPDATA 'FloppyLauncher\camera-credentials.xml'
+    $credentialPath = Join-Path $env:APPDATA 'ZiskbitLauncher\camera-credentials.xml'
     if (Test-Path -LiteralPath $credentialPath) {
         try {
             $credential = Import-Clixml -Path $credentialPath -ErrorAction Stop
@@ -212,7 +212,7 @@ function Read-NfcConfig {
 
 function Test-Tkinter($pythonExe) {
     # Vrai si ce python sait importer tkinter (indispensable aux interfaces).
-    $log = Join-Path $env:TEMP 'floppy-tk-test.log'
+    $log = Join-Path $env:TEMP 'ziskbit-tk-test.log'
     try {
         $p = Start-Process -FilePath $pythonExe -ArgumentList '-c "import tkinter"' `
             -WindowStyle Hidden -PassThru -RedirectStandardError $log
@@ -243,7 +243,7 @@ function Get-PythonW {
     return $sansTk
 }
 
-function Start-FloppyGui {
+function Start-ZiskbitGui {
     # Lance une interface (pythonw). pythonw n'affiche pas les erreurs :
     # si le processus sort dans les 2,5 s, on montre pourquoi au lieu de
     # laisser un clic sans effet.
@@ -252,7 +252,7 @@ function Start-FloppyGui {
     if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
     Write-Log ("Ouverture du volet {0} ({1})..." -f $Titre, [IO.Path]::GetFileName($Fichier))
     $nom = [IO.Path]::GetFileNameWithoutExtension($Fichier)
-    $errLog = Join-Path $env:TEMP ("floppy-gui-{0}.log" -f $nom)
+    $errLog = Join-Path $env:TEMP ("ziskbit-gui-{0}.log" -f $nom)
     $proc = Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $Fichier) `
         -WorkingDirectory $script:Dossier -PassThru -WindowStyle Hidden `
         -RedirectStandardError $errLog
@@ -305,9 +305,9 @@ function Start-NfcServeur {
 }
 
 # --- Contrôle du service C411 local ---
-$script:c411ConfigPath = Join-Path $env:LOCALAPPDATA 'FloppyNexus\c411-service.json'
+$script:c411ConfigPath = Join-Path $env:LOCALAPPDATA 'Ziskbit\c411-service.json'
 $script:c411ServicePath = Join-Path $script:Apps 'c411-service.py'
-$script:c411ServiceLog = Join-Path $env:TEMP 'floppynexus-c411-service.log'
+$script:c411ServiceLog = Join-Path $env:TEMP 'ziskbit-c411-service.log'
 function Get-C411Config {
  if (-not (Test-Path -LiteralPath $script:c411ConfigPath)) { throw "C411 n'est pas configuré. Utilise Configurer C411." }
  $cfg = Get-Content -LiteralPath $script:c411ConfigPath -Raw | ConvertFrom-Json
@@ -321,7 +321,7 @@ function Get-C411Status {
 function Invoke-C411Action {
  param([Parameter(Mandatory=$true)][string]$Action)
  $cfg = Get-C411Config
- $headers = @{ 'X-Floppy-Token' = [string]$cfg.token }
+ $headers = @{ 'X-Ziskbit-Token' = [string]$cfg.token }
  return Invoke-RestMethod -Method Post -Uri ("http://127.0.0.1:{0}/action/{1}" -f $cfg.port, $Action) -Headers $headers -TimeoutSec 5
 }
 function Start-C411Service {
@@ -353,7 +353,7 @@ function Stop-C411Service {
 function Show-C411Error {
  param([string]$Action, [string]$Message)
  Write-Log "ERREUR C411 ($Action) : $Message"
- [System.Windows.Forms.MessageBox]::Show($Message, 'FloppyNexus - C411', 'OK', 'Error') | Out-Null
+ [System.Windows.Forms.MessageBox]::Show($Message, 'Ziskbit - C411', 'OK', 'Error') | Out-Null
 }
 # --- Scan des disques amovibles, hors fil d'interface ---
 # Get-CimInstance peut bloquer plus d'une seconde : sur le fil d'interface,
@@ -422,7 +422,7 @@ function Demander-NomDisquette($suggestion, $serial) {
         Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
         Add-Type -AssemblyName System.Drawing -ErrorAction Stop
         $form = New-Object System.Windows.Forms.Form
-        $form.Text = 'FloppyNexus - nouvelle disquette'
+        $form.Text = 'Ziskbit - nouvelle disquette'
         $form.Size = New-Object System.Drawing.Size(510, 210)
         $form.FormBorderStyle = 'FixedDialog'
         $form.StartPosition = 'CenterScreen'
@@ -509,7 +509,7 @@ function Enregistrer-NouvelleDisquette {
 
     if ($notify) {
         try {
-            $notify.BalloonTipTitle = 'FloppyNexus - Disquette enregistree'
+            $notify.BalloonTipTitle = 'Ziskbit - Disquette enregistree'
             $notify.BalloonTipText = "$nom : launch.cfg conserve + tag NFC / QR code generes."
             $notify.ShowBalloonTip(4000)
         } catch {}
@@ -587,7 +587,7 @@ function Check-Floppies {
             if ($notify) {
                 try {
                     $libelle = if ($d.VolumeName) { $d.VolumeName } else { $d.Device }
-                    $notify.BalloonTipTitle = 'FloppyNexus - Disquette'
+                    $notify.BalloonTipTitle = 'Ziskbit - Disquette'
                     $notify.BalloonTipText = "Disquette « $libelle » insérée : lancement du mode $type."
                     $notify.ShowBalloonTip(3000)
                 } catch {}
@@ -665,7 +665,7 @@ function Check-Floppies {
 
                     if ($running) { Write-Log "  -> lanceur deja lance" }
                     else {
-                        $lp = Resolve-FloppyPath $cfg.launcher $root
+                        $lp = Resolve-ZiskbitPath $cfg.launcher $root
                         if (Test-Path $lp) {
                             Start-Process $lp
                             $t = 0
@@ -707,7 +707,7 @@ function Check-Floppies {
                 # app= est facultatif. Le fichier ipcamera.exe fourni est un script texte,
                 # pas un exécutable Windows : on ne tente donc pas de le lancer.
                 if ($cfg.app) {
-                    $cameraApp = Resolve-FloppyPath $cfg.app $root
+                    $cameraApp = Resolve-ZiskbitPath $cfg.app $root
                     if (-not (Test-Path -LiteralPath $cameraApp -PathType Leaf)) {
                         throw "Application caméra introuvable : $cameraApp"
                     }
@@ -758,7 +758,7 @@ function Check-Floppies {
             # ===========================================================
             if (-not $cfg.path) { Write-Log "  -> ligne 'path=' absente de launch.cfg"; continue }
 
-            $exe = Resolve-FloppyPath $cfg.path $root; Write-Log "  -> programme vise : $exe"
+            $exe = Resolve-ZiskbitPath $cfg.path $root; Write-Log "  -> programme vise : $exe"
 
             if (Test-Path $exe) {
                 $script:status = "Traitement"
@@ -766,7 +766,7 @@ function Check-Floppies {
                 Start-Exe $exe $cfg.args
                 Write-Log "  -> lance"
             } elseif ($cfg.installer) {
-                $inst = Resolve-FloppyPath $cfg.installer $root; Write-Log "  -> programme introuvable, installeur : $inst"
+                $inst = Resolve-ZiskbitPath $cfg.installer $root; Write-Log "  -> programme introuvable, installeur : $inst"
                 if (Test-Path $inst) {
                     $r = [System.Windows.Forms.MessageBox]::Show("Ce programme n'est pas installe. Lancer l'installation ?", "Disquette detectee", "YesNo", "Question")
                     if ($r -eq 'Yes') { Start-Process $inst -WorkingDirectory (Split-Path $inst) }
@@ -775,7 +775,7 @@ function Check-Floppies {
                 Write-Log "  -> programme introuvable, ouverture de : $($cfg.fallback)"
                 if ($cfg.fallback -match '^[A-Za-z][A-Za-z0-9+.\-]*://') { Start-Process $cfg.fallback }
                 else {
-                    $fb = Resolve-FloppyPath $cfg.fallback $root
+                    $fb = Resolve-ZiskbitPath $cfg.fallback $root
                     if (Test-Path $fb) { Start-Process $fb -WorkingDirectory (Split-Path $fb) }
                     else { [System.Windows.Forms.MessageBox]::Show("Introuvable : $fb") | Out-Null }
                 }
@@ -789,7 +789,7 @@ function Check-Floppies {
 #  ICONE DE LA ZONE DE NOTIFICATION
 # =====================================================================
 
-function New-FloppyIcon {
+function New-ZiskbitIcon {
     $bleu   = [System.Drawing.Color]::FromArgb(255, 40, 70, 150)
     $metal  = [System.Drawing.Color]::FromArgb(255, 200, 205, 215)
     $gris   = [System.Drawing.Color]::FromArgb(255, 120, 120, 130)
@@ -858,13 +858,13 @@ $itemQuit    = $menu.Items.Add("Quitter")
 $itemJournal = $menu.Items.Add("Ouvrir le journal")
 
 $notify = New-Object System.Windows.Forms.NotifyIcon
-try { $notify.Icon = New-FloppyIcon } catch { $notify.Icon = [System.Drawing.SystemIcons]::Application }
+try { $notify.Icon = New-ZiskbitIcon } catch { $notify.Icon = [System.Drawing.SystemIcons]::Application }
 $notify.Text = "Lanceur de disquettes"
 $notify.ContextMenuStrip = $menu
 
 # --- Menu C411 ---
 $itemC411Gui.Add_Click({
- try { $guiPath = Join-Path $script:Apps 'c411_gui.py'; if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }; Start-FloppyGui -Fichier $guiPath -Titre 'C411' }
+ try { $guiPath = Join-Path $script:Apps 'c411_gui.py'; if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }; Start-ZiskbitGui -Fichier $guiPath -Titre 'C411' }
  catch { Show-C411Error -Action 'fenêtre de bureau' -Message $_.Exception.Message }
 })
 $itemC411Start.Add_Click({ try { Start-C411Service } catch { Show-C411Error -Action 'démarrage' -Message $_.Exception.Message } })
@@ -881,7 +881,7 @@ $itemC411Dashboard.Add_Click({
  catch { Show-C411Error -Action 'tableau de bord' -Message $_.Exception.Message }
 })
 $itemC411Logs.Add_Click({
- try { if (Test-Path -LiteralPath $script:c411ServiceLog) { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"{0}"' -f $script:c411ServiceLog) } else { [System.Windows.Forms.MessageBox]::Show('Aucun journal C411 disponible pour le moment.', 'FloppyNexus - C411', 'OK', 'Information') | Out-Null } }
+ try { if (Test-Path -LiteralPath $script:c411ServiceLog) { Start-Process -FilePath 'notepad.exe' -ArgumentList ('"{0}"' -f $script:c411ServiceLog) } else { [System.Windows.Forms.MessageBox]::Show('Aucun journal C411 disponible pour le moment.', 'Ziskbit - C411', 'OK', 'Information') | Out-Null } }
  catch { Show-C411Error -Action 'journaux' -Message $_.Exception.Message }
 })
 # --- Menu : Ouvrir le journal ---
@@ -890,7 +890,7 @@ $itemLights.Add_Click({
     try {
         $guiPath = Join-Path $script:Apps 'lampe_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
-        Start-FloppyGui -Fichier $guiPath -Titre 'Eclairage'
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Eclairage'
     } catch {
         Write-Log "  -> ERREUR interface lumiere : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Eclairage', 'OK', 'Error') | Out-Null
@@ -900,7 +900,7 @@ $itemStockage.Add_Click({
     try {
         $guiPath = Join-Path $script:Apps 'stockage_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
-        Start-FloppyGui -Fichier $guiPath -Titre 'Gestion réseau'
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Gestion réseau'
     } catch {
         Write-Log "  -> ERREUR interface gestion reseau : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Gestion réseau', 'OK', 'Error') | Out-Null
@@ -910,7 +910,7 @@ $itemMidi.Add_Click({
     try {
         $guiPath = Join-Path $script:Apps 'midi_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
-        Start-FloppyGui -Fichier $guiPath -Titre 'MIDI'
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'MIDI'
     } catch {
         Write-Log "  -> ERREUR interface midi : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'MIDI', 'OK', 'Error') | Out-Null
@@ -920,7 +920,7 @@ $itemDaikin.Add_Click({
     try {
         $guiPath = Join-Path $script:Dossier 'scripts\dashboard\daikin_controller.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface Daikin introuvable : $guiPath" }
-        Start-FloppyGui -Fichier $guiPath -Titre 'Climat'
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Climat'
     } catch {
         Write-Log "  -> ERREUR interface Daikin : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Climatisation', 'OK', 'Error') | Out-Null
@@ -946,7 +946,7 @@ $itemCamera.Add_Click({
         }
         if (-not $script:cameraStarted) {
             if ($script:cameraConfig.App) {
-                $cameraApp = Resolve-FloppyPath $script:cameraConfig.App $script:cameraRoot
+                $cameraApp = Resolve-ZiskbitPath $script:cameraConfig.App $script:cameraRoot
                 if (-not (Test-Path -LiteralPath $cameraApp -PathType Leaf) -or [System.IO.Path]::GetExtension($cameraApp) -ne '.exe') {
                     throw "Application caméra introuvable ou invalide : $cameraApp"
                 }
@@ -1003,7 +1003,7 @@ $itemTags.Add_Click({
     try {
         $guiPath = Join-Path $script:Apps 'nfc_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw ("Volet Tags NFC introuvable : $guiPath") }
-        Start-FloppyGui -Fichier $guiPath -Titre 'Tags NFC et QR codes'
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Tags NFC et QR codes'
     } catch {
         Write-Log "  -> ERREUR volet tags NFC : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Tags NFC et QR codes', 'OK', 'Error') | Out-Null
@@ -1039,7 +1039,7 @@ $itemGenerateur.Add_Click({
     try {
         $guiPath = Join-Path $script:Apps 'nfc-generateur.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw ("G" + [char]233 + "n" + [char]233 + "rateur introuvable : $guiPath") }
-        Start-FloppyGui -Fichier $guiPath -Titre 'Générateur de lancements'
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Générateur de lancements'
     } catch {
         Write-Log ("  -> ERREUR g" + [char]233 + "n" + [char]233 + "rateur : $($_.Exception.Message)")
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Lancements', 'OK', 'Error') | Out-Null
@@ -1051,7 +1051,7 @@ function Invoke-TelephoneDisque {
     param([string]$Action)
     $script = Join-Path $script:Apps 'telephone-disque.ps1'
     if (-not (Test-Path -LiteralPath $script)) {
-        [System.Windows.Forms.MessageBox]::Show("telephone-disque.ps1 introuvable : $script", 'FloppyNexus - Telephone', 'OK', 'Error') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("telephone-disque.ps1 introuvable : $script", 'Ziskbit - Telephone', 'OK', 'Error') | Out-Null
         return
     }
     Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @(
@@ -1062,8 +1062,8 @@ $itemTelAssistant.Add_Click({
     try {
         $guiPath = Join-Path $script:Apps 'telephone_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Assistant introuvable : $guiPath" }
-        Start-FloppyGui -Fichier $guiPath -Titre 'Assistant telephone'
-    } catch { [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'FloppyNexus - Telephone', 'OK', 'Error') | Out-Null }
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Assistant telephone'
+    } catch { [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Ziskbit - Telephone', 'OK', 'Error') | Out-Null }
 })
 $itemTelDeconnecter.Add_Click({ Invoke-TelephoneDisque -Action 'deconnecter' })
 $itemTelStatut.Add_Click({ Invoke-TelephoneDisque -Action 'statut' })
@@ -1074,7 +1074,7 @@ $itemConfig.Add_Click({
     try {
         $guiPath = Join-Path $script:Apps 'configuration_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
-        Start-FloppyGui -Fichier $guiPath -Titre 'Configuration'
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Configuration'
     } catch {
         Write-Log "  -> ERREUR interface configuration : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Configuration', 'OK', 'Error') | Out-Null
@@ -1116,7 +1116,7 @@ $notify.Add_MouseUp({
     param($sender, $e)
     if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
         try {
-            [Floppy.Native]::SetForegroundWindow($formMenu.Handle) | Out-Null
+            [Ziskbit.Native]::SetForegroundWindow($formMenu.Handle) | Out-Null
             $menu.Show([System.Windows.Forms.Cursor]::Position)
         } catch { Write-Log "  -> ERREUR menu : $($_.Exception.Message)" }
     }
@@ -1168,7 +1168,7 @@ try {
     }
     Write-Log '=== Demarrage du Lanceur ==='
     if ($Restart) { Write-Log 'Redemarrage demande depuis le menu.' }
-    Write-Log ("Dossier FloppyNexus : {0}" -f $script:Dossier)
+    Write-Log ("Dossier Ziskbit : {0}" -f $script:Dossier)
     Write-Log ("Windows {0} - PowerShell {1}" -f [Environment]::OSVersion.VersionString, $PSVersionTable.PSVersion)
     $pythonwDemarrage = Get-PythonW
     if ($pythonwDemarrage) { Write-Log ("Python des volets : {0}" -f $pythonwDemarrage) }
@@ -1208,7 +1208,7 @@ $alertTimer.Add_Tick({
         foreach ($d in $data.disques) {
             if ([int]$d.calc -ge $seuilAlerte -and -not $script:alertesDisques.ContainsKey($d.chemin)) {
                 $script:alertesDisques[$d.chemin] = $true
-                $notify.BalloonTipTitle = 'FloppyNexus - Disque presque plein'
+                $notify.BalloonTipTitle = 'Ziskbit - Disque presque plein'
                 $notify.BalloonTipText = ('{0} est a {1} % ({2})' -f $d.nom, $d.calc, $d.txt)
                 $notify.ShowBalloonTip(5000)
             }

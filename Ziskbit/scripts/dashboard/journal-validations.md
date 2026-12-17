@@ -3,7 +3,7 @@
 Cette entrée consigne les validations confirmées par l’utilisateur au cours de cette session. Pour les prochaines versions, ajouter un jalon daté au moment où l’utilisateur confirme le résultat.
 
 ### 18:56 — Caméra IP
-- Flux réel affiché avec VLC depuis le menu clic droit Floppy.
+- Flux réel affiché avec VLC depuis le menu clic droit Ziskbit.
 - Réouverture après un premier lancement confirmée fonctionnelle.
 
 ### 18:56 — Éclairage Tuya

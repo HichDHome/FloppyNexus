@@ -140,7 +140,7 @@ class OpenRgbDevice:
             return True
         try:
             from openrgb import OpenRGBClient
-            client = OpenRGBClient(self.host, self.port, name="FloppyNexus")
+            client = OpenRGBClient(self.host, self.port, name="Ziskbit")
             if not client.devices:
                 raise RuntimeError("aucun appareil detecte par OpenRGB")
             self._client = client

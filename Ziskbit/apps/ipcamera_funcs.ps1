@@ -1,6 +1,6 @@
 # ============================================================
 # ipcamera_funcs.ps1 - Fonctionnalités pour la caméra IP
-#   C:\Floppy\ipcamera_funcs.ipcamera_funcs.ps1
+#   C:\Ziskbit\ipcamera_funcs.ipcamera_funcs.ps1
 #
 #   Module créé par le lanceur de disquettes pour supporter les
 #   disquettes type=ipcamera avec :
@@ -19,7 +19,7 @@ Fonctions :
 
 # ============================================================
 # Fonction : Start-IPCameraWindow
-#   C:\Floppy\ipcamera_funcs.ipcamera_funcs.ps1
+#   C:\Ziskbit\ipcamera_funcs.ipcamera_funcs.ps1
 #   Crée une fenêtre redimensionnable avec bordures personnalisées (rouges),
 #   qui sert de fenêtre de contrôle pour la caméra IP. Cette fenêtre est immédiate
 #   (pas de chargement visible).
@@ -141,7 +141,7 @@ function Start-IPCameraWindow {
 
 # ============================================================
 # Fonction : Set-CameraVisible
-#   C:\Floppy\ipcamera_funcs.ipcamera_funcs.ps1
+#   C:\Ziskbit\ipcamera_funcs.ipcamera_funcs.ps1
 #   Bascule la visibilité de la fenêtre IP camera.
 #
 #   $visible - bool : vrai pour rendre visible, faux pour cacher
@@ -159,7 +159,7 @@ function Set-CameraVisible {
 
 # ============================================================
 # Fonction : Start-IPCamera
-#   C:\Floppy\ipcamera_funcs.ipcamera_funcs.ps1
+#   C:\Ziskbit\ipcamera_funcs.ipcamera_funcs.ps1
 #   Lance la fenêtre IP camera depuis un chemin dans launch.cfg.
 #
 #   $cfg - table hash de configuration (de Check-Floppies)
@@ -169,7 +169,7 @@ function Start-IPCamera {
     param([hashtable]$cfg, [string]$root)
 
     # Chemin complet du programme de la caméra IP
-    $exe = Resolve-FloppyPath $cfg.path $root
+    $exe = Resolve-ZiskbitPath $cfg.path $root
     Write-Log "  -> programme IP camera : $exe"
 
     if (-not (Test-Path $exe)) {
@@ -197,7 +197,7 @@ function Start-IPCamera {
 
 # ============================================================
 # Fonction : Stop-IPCameraProcess
-#   C:\Floppy\ipcamera_funcs.ipcamera_funcs.ps1
+#   C:\Ziskbit\ipcamera_funcs.ipcamera_funcs.ps1
 #   Arrête le processus IP camera en cours (double-clic sur la fenêtre).
 #   Cette fonction est appelée automatiquement par Set-CameraVisible($false).
 # ============================================================

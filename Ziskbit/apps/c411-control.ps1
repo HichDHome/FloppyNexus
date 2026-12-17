@@ -3,9 +3,9 @@ param(
     [string]$Action = 'dashboard'
 )
 $ErrorActionPreference = 'Stop'
-$configPath = Join-Path $env:LOCALAPPDATA 'FloppyNexus\c411-service.json'
+$configPath = Join-Path $env:LOCALAPPDATA 'Ziskbit\c411-service.json'
 $servicePath = Join-Path $PSScriptRoot 'c411-service.py'
-$logPath = Join-Path $env:TEMP 'floppynexus-c411-service.log'
+$logPath = Join-Path $env:TEMP 'ziskbit-c411-service.log'
 
 function Read-Config {
     if (-not (Test-Path -LiteralPath $configPath)) {
@@ -24,13 +24,13 @@ function Get-Status {
 }
 function Send-Action {
     param($Cfg,[string]$Name)
-    $headers = @{ 'X-Floppy-Token' = [string]$Cfg.token }
+    $headers = @{ 'X-Ziskbit-Token' = [string]$Cfg.token }
     Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$($Cfg.port)/action/$Name" -Headers $headers -TimeoutSec 5 | Out-Null
 }
 function Start-Service {
     param($Cfg)
     if (Get-Status $Cfg) { return }
-    if (-not (Test-Path -LiteralPath $servicePath)) { throw "Service FloppyNexus introuvable : $servicePath" }
+    if (-not (Test-Path -LiteralPath $servicePath)) { throw "Service Ziskbit introuvable : $servicePath" }
     $root = [string]$Cfg.install_dir
     if (-not (Test-Path -LiteralPath (Join-Path $root 'c411_autodl.py'))) { throw "Installation c411-autodl introuvable : $root" }
     $python = @(
@@ -58,7 +58,7 @@ try {
     }
     if ($Action -eq 'logs') {
         if (Test-Path -LiteralPath $logPath) { Start-Process notepad.exe -ArgumentList ('"{0}"' -f $logPath) }
-        else { [System.Windows.Forms.MessageBox]::Show('Aucun journal C411 disponible.','FloppyNexus - C411') | Out-Null }
+        else { [System.Windows.Forms.MessageBox]::Show('Aucun journal C411 disponible.','Ziskbit - C411') | Out-Null }
         exit 0
     }
     $cfg = Read-Config
@@ -85,6 +85,6 @@ try {
     }
 } catch {
     Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'FloppyNexus - C411','OK','Error') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'Ziskbit - C411','OK','Error') | Out-Null
     exit 1
 }

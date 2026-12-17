@@ -1,4 +1,4 @@
-# C:\Floppy\ipcamera.exe (simulated)
+# C:\Ziskbit\ipcamera.exe (simulated)
 @{
     # This is a PowerShell script wrapper for the IP camera test program.
     # It's created to be used as a standalone executable in launch.cfg.

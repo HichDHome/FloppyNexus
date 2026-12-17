@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Fenêtre locale de surveillance C411 (état + surveillances) pour FloppyNexus."""
+"""Fenêtre locale de surveillance C411 (état + surveillances) pour Ziskbit."""
 
 import json
 import os
@@ -13,11 +13,12 @@ import webbrowser
 
 import erreurs
 import interface
+import migration_appdata
 from pathlib import Path
 from tkinter import ttk
 
 APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
-CONFIG_PATH = APPDATA / "FloppyNexus" / "c411-service.json"
+CONFIG_PATH = APPDATA / "Ziskbit" / "c411-service.json"
 
 BG = "#eff1f7"
 PANEL = "#ffffff"
@@ -184,7 +185,7 @@ class PillButton(tk.Canvas):
 
 
 def lire_config() -> dict:
-    """Port et jeton du service C411, depuis %LOCALAPPDATA%\\FloppyNexus\\c411-service.json."""
+    """Port et jeton du service C411, depuis %LOCALAPPDATA%\\Ziskbit\\c411-service.json."""
     try:
         return json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
@@ -200,7 +201,7 @@ def api_post(base: str, chemin: str, jeton: str, donnees: dict, timeout: float =
     corps = json.dumps(donnees, ensure_ascii=False).encode("utf-8")
     requete = urllib.request.Request(base.rstrip("/") + chemin, data=corps, method="POST",
                                      headers={"Content-Type": "application/json",
-                                              "X-Floppy-Token": jeton})
+                                              "X-Ziskbit-Token": jeton})
     with urllib.request.urlopen(requete, timeout=timeout) as reponse:
         return json.loads(reponse.read().decode("utf-8"))
 
@@ -261,8 +262,8 @@ ARBRE_SECOURS = {
 class SurveillanceC411:
     def __init__(self, root: tk.Tk):
         self.root = root
-        root.title("FloppyNexus · Surveillance C411")
-        _iconer(root, "floppynexus-c411.ico", "FloppyNexus.C411")
+        root.title("Ziskbit · Surveillance C411")
+        _iconer(root, "ziskbit-c411.ico", "Ziskbit.C411")
         root.configure(bg=BG)
         root.geometry("760x820")
         root.minsize(460, 380)
@@ -296,7 +297,7 @@ class SurveillanceC411:
         titre.pack(fill="x", padx=24, pady=(20, 8))
 
         parent = interface.volet_defilant(self.root, fond=BG)
-        tk.Label(titre, text="FloppyNexus / C411", bg=BG, fg=TEXT,
+        tk.Label(titre, text="Ziskbit / C411", bg=BG, fg=TEXT,
                  font=("Segoe UI Semibold", 18)).pack(side="left")
         tk.Label(titre, text="SURVEILLANCE LOCALE", bg=BG, fg=MUTED,
                  font=("Consolas", 8, "bold")).pack(side="right")

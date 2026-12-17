@@ -10,6 +10,7 @@ import ctypes
 import json
 import os
 import re
+import shutil
 import time
 import urllib.parse
 import webbrowser
@@ -51,7 +52,7 @@ def _dpapi(data: bytes, decrypt: bool = False) -> bytes:
     else:
         crypt.CryptProtectData.argtypes = [ctypes.POINTER(_Blob), ctypes.c_wchar_p, ctypes.POINTER(_Blob), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(_Blob)]
         crypt.CryptProtectData.restype = ctypes.c_bool
-        ok = crypt.CryptProtectData(ctypes.byref(incoming), "FloppyNexus Daikin tokens", None, None, None, 1, ctypes.byref(outgoing))
+        ok = crypt.CryptProtectData(ctypes.byref(incoming), "Ziskbit Daikin tokens", None, None, None, 1, ctypes.byref(outgoing))
     if not ok:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
@@ -69,8 +70,14 @@ class DaikinClient:
         self.root = project_root or Path(__file__).resolve().parents[1]
         self.config_path = self.root / "config" / "daikin_onecta_config.json"
         self.secret_file = secret_file or Path.home() / "Documents" / "Secret DAIKIN.txt"
-        appdata = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-        self.token_path = appdata / "FloppyNexus" / "Daikin" / "tokens.dpapi"
+        _appdata = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        _ancien = _appdata / "FloppyNexus"
+        if _ancien.is_dir() and not (_appdata / "Ziskbit").exists():
+            try:
+                shutil.copytree(_ancien, _appdata / "Ziskbit")
+            except OSError:
+                pass
+        self.token_path = _appdata / "Ziskbit" / "Daikin" / "tokens.dpapi"
         self.config = self._read_config()
 
     def _read_config(self) -> dict[str, Any]:

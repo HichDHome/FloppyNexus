@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Interface locale « Tags NFC & QR codes » de FloppyNexus.
+"""Interface locale « Tags NFC & QR codes » de Ziskbit.
 
 Remplace la page web des tags côté PC : chaque action de nfc.json est une
 carte avec son QR code et ses boutons Renommer / Copier l'URL / Tester /
@@ -160,8 +160,8 @@ class PillButton(tk.Canvas):
 class TagsNfc:
     def __init__(self, root: tk.Tk):
         self.root = root
-        root.title("FloppyNexus · Tags NFC & QR codes")
-        _iconer(root, "floppynexus-nfc.ico", "FloppyNexus.Nfc")
+        root.title("Ziskbit · Tags NFC & QR codes")
+        _iconer(root, "ziskbit-nfc.ico", "Ziskbit.Nfc")
         root.configure(bg=BG)
         root.geometry("740x820")
         root.minsize(460, 380)

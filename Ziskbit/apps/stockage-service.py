@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Service autonome « Gestion réseau » de FloppyNexus.
+"""Service autonome « Gestion réseau » de Ziskbit.
 
 Petit serveur HTTP local (aucune dépendance, bibliothèque standard seule) qui
 surveille les disques configurés (partages réseau ou disques locaux) et
@@ -14,7 +14,7 @@ Points d'accès (127.0.0.1 uniquement) :
     POST /api/disques → enregistre la liste des disques (JSON) et l'applique à chaud
     POST /arret       → arrête le service
 
-Configuration : %LOCALAPPDATA%\\FloppyNexus\\stockage.json
+Configuration : %LOCALAPPDATA%\\Ziskbit\\stockage.json
     {"port": 8415, "seuil_alerte": 95, "disques": [{"nom": "Cloud (J)", "chemin": "\\\\HICHEM\\j"}, …]}
     D'autres clés (wol_mac, wol_broadcast…) peuvent être ajoutées par la GUI et sont préservées.
 """
@@ -40,12 +40,14 @@ SLOTS_SKIN = 4
 INTERVALLE_CACHE = 10.0
 SEUIL_DEFAUT = 95
 
+import migration_appdata
+
 FICHIER_CONFIG = os.path.join(
-    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "FloppyNexus", "stockage.json"
+    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Ziskbit", "stockage.json"
 )
-FICHIER_LOG = os.path.join(os.environ.get("TEMP", os.path.expanduser("~")), "floppynexus-stockage-service.log")
+FICHIER_LOG = os.path.join(os.environ.get("TEMP", os.path.expanduser("~")), "ziskbit-stockage-service.log")
 FICHIER_METEO = os.path.join(
-    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "FloppyNexus", "meteo.json"
+    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Ziskbit", "meteo.json"
 )
 METEO_TTL = 600.0
 
@@ -330,13 +332,13 @@ def corps_stockage(disques: list, seuil: int = SEUIL_DEFAUT) -> bytes:
 
 
 PAGE_ADMIN = """<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>FloppyNexus · Gestion réseau</title></head>
+<html lang="fr"><head><meta charset="utf-8"><title>Ziskbit · Gestion réseau</title></head>
 <body style="font-family:'Segoe UI',sans-serif;background:#f8faff;color:#1c2438;padding:40px">
 <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #dde4f0;border-radius:16px;padding:28px">
 <h1 style="font-size:20px">Gestion réseau</h1>
 <p style="color:#7c86a2;font-size:13px">Ce service alimente les jauges de disques du panneau Rainmeter.
 Pour ajouter, renommer, réordonner ou supprimer des disques, ouvre l'application
-<strong>Gestion réseau</strong> de FloppyNexus (carte du panneau ou <code>stockage_gui.py</code>).</p>
+<strong>Gestion réseau</strong> de Ziskbit (carte du panneau ou <code>stockage_gui.py</code>).</p>
 </div></body></html>
 """
 

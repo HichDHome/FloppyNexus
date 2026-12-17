@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""FloppyNexus - MIDI Nexus : écoute résidente des contrôleurs MIDI.
+"""Ziskbit - MIDI Nexus : écoute résidente des contrôleurs MIDI.
 
 Transforme les pads, faders et knobs des contrôleurs branchés en lanceurs
-physiques FloppyNexus : un pad peut lancer une disquette (.cfg), un
+physiques Ziskbit : un pad peut lancer une disquette (.cfg), un
 programme (.exe) ou un site web, avec profils par application au premier
 plan (OBS, FL Studio...), banques A/B/C/D, MIDI Learn et synchronisation
 vers le panneau Rainmeter (http://127.0.0.1:8416/rainmeter).
@@ -23,11 +23,13 @@ from pathlib import Path
 
 DOSSIER_APPS = Path(__file__).resolve().parent
 DOSSIER_LAYOUTS = DOSSIER_APPS / "layouts"
+import migration_appdata
+
 APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
-DOSSIER_DONNEES = APPDATA / "FloppyNexus"
+DOSSIER_DONNEES = APPDATA / "Ziskbit"
 FICHIER_DECK = DOSSIER_DONNEES / "midi-deck.json"
-FICHIER_LOG = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "floppynexus-midi-nexus.log"
-FICHIER_LEARN = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "floppynexus_midi_learn.json"
+FICHIER_LOG = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "ziskbit-midi-nexus.log"
+FICHIER_LEARN = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "ziskbit_midi_learn.json"
 
 PORT_HTTP = 8416
 BANQUES = ("A", "B", "C", "D")
@@ -66,7 +68,7 @@ def journaliser(message, niveau="info"):
         try:
             sys.path.insert(0, str(DOSSIER_APPS))
             import notifications
-            notifications.notifier("FloppyNexus MIDI", message, erreur=True)
+            notifications.notifier("Ziskbit MIDI", message, erreur=True)
         except Exception:
             pass
 
@@ -77,7 +79,7 @@ def etat_journal():
 
 
 # ---------------------------------------------------------------------------
-# Deck (mappings) : %LOCALAPPDATA%\FloppyNexus\midi-deck.json
+# Deck (mappings) : %LOCALAPPDATA%\Ziskbit\midi-deck.json
 # ---------------------------------------------------------------------------
 
 _APPAREILS = {
@@ -89,8 +91,9 @@ _APPAREILS = {
 def deck_par_defaut() -> dict:
     return {
         "banque": "A",
+        "port_sortie": "",
         "appareils": {
-            identifiant: {"banques": {b: {} for b in BANQUES}, "profils": {}}
+            identifiant: {"banques": {b: {} for b in BANQUES}, "profils": {}, "couleurs": {}}
             for identifiant in _APPAREILS
         },
     }
@@ -104,7 +107,7 @@ def charger_deck() -> dict:
             for cle, valeur in brut.items():
                 deck[cle] = valeur
     except FileNotFoundError:
-        ancien_chemin = Path(r"C:\Floppy\midi-deck.json")
+        ancien_chemin = Path(r"C:\Ziskbit\midi-deck.json")
         if ancien_chemin.is_file():
             try:
                 ancien = json.loads(ancien_chemin.read_text(encoding="utf-8-sig"))
@@ -313,7 +316,7 @@ def envoyer_raccourci(combine: str):
     )
 
 
-def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict):
+def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict, valeur=None):
     if not entry_valide(entry):
         return False
     type_action = str(entry.get("type", "none")).strip().lower()
@@ -334,6 +337,10 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
             lancer_disquette(Path(cible))
         elif type_action == "hotkey" and cible:
             envoyer_raccourci(cible)
+        elif type_action == "commande" and cible:
+            subprocess.Popen((cible + " " + args).strip(), shell=True)
+        elif type_action == "voicemeeter":
+            piloter_voicemeeter(entry, valeur)
         else:
             return False
     except Exception as exc:
@@ -346,7 +353,7 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
     try:
         sys.path.insert(0, str(DOSSIER_APPS))
         import notifications
-        notifications.notifier("FloppyNexus MIDI", f"{titre} lancé depuis le contrôleur")
+        notifications.notifier("Ziskbit MIDI", f"{titre} lancé depuis le contrôleur")
     except Exception:
         pass
     return True

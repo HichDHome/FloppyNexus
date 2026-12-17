@@ -1,6 +1,6 @@
 # Enregistre les identifiants RTSP pour le lanceur, chiffrés pour ce compte Windows.
 $ErrorActionPreference = 'Stop'
-$credentialFolder = Join-Path $env:APPDATA 'FloppyLauncher'
+$credentialFolder = Join-Path $env:APPDATA 'ZiskbitLauncher'
 $credentialPath = Join-Path $credentialFolder 'camera-credentials.xml'
 
 if (Test-Path -LiteralPath $credentialPath) {
