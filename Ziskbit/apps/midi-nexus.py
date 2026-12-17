@@ -72,7 +72,7 @@ def journaliser(message, niveau="info"):
         try:
             sys.path.insert(0, str(DOSSIER_APPS))
             import notifications
-            notifications.notifier("Ziskbit MIDI", message, erreur=True)
+            notifications.notifier("Ziskbit MIDI", message, erreur=True, service="midi")
         except Exception:
             pass
 
@@ -653,7 +653,7 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
     try:
         sys.path.insert(0, str(DOSSIER_APPS))
         import notifications
-        notifications.notifier("Ziskbit MIDI", f"{titre} lancé depuis le contrôleur")
+        notifications.notifier("Ziskbit MIDI", f"{titre} lancé depuis le contrôleur", service="midi")
     except Exception:
         pass
     return True
