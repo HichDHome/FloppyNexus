@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.14
+
+- **Deux nouveaux boutons dans les OUTILS RAPIDES** : **⚙ Vidéosurveillance** (ouvre les réglages de la surveillance caméra : détection, clips, dossiers, conservation) et **▤ Dossier des captures** (ouvre le dossier des clips enregistrés — celui des réglages, ou `%LOCALAPPDATA%\Ziskbit\camera` par défaut). L'ouverture du dossier passe par `Launch.vbs` (nouvelle action `captures`), qui lit le dossier configuré dans `%LOCALAPPDATA%\Ziskbit\camera-surveillance.json`.
+
 ## Nouveautés v1.16.13
 
 - **Débits réseau lisibles avec leur unité** : l'affichage montrait des octets bruts (`↓ 49610 ↑ 15858`) car les options `AutoScale`/`NumeralFormat` ne sont pas supportées sur les mesures Calc. Nouveau fonctionnement : mesures numériques en Ko et en Mo, et **deux textes superposés** (« ↓ 48,4 Ko/s ↑ 15,5 Ko/s » ou « Mo/s ») basculés automatiquement dès que le débit total dépasse 1 Mo/s (`IfCondition`).
