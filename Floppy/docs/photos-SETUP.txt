@@ -29,6 +29,12 @@ PHOTOS / TELEPHONE - installation sans fil (Android)
 
 CAPTURES D'ECRAN DU TELEPHONE (en plus des photos) :
 
+   ALTERNATIVE SANS SYNCTHING : le dossier T:\Pictures\Screenshots est deja
+   declare dans photos.json et lu DIRECTEMENT sur le telephone via le lecteur
+   T: (WebDAV). Tant que le telephone est connecte, ses captures sont
+   importees — aucune manipulation sur le telephone. D'autres dossiers
+   s'ajoutent dans l'assistant telephone, panneau « Dossiers a importer ».
+
 8. Sur le telephone, ajouter un deuxieme dossier Syncthing :
       DCIM/Screenshots   (ou Pictures/Screenshots selon le telephone)
    Type : Send Only (envoyer uniquement).

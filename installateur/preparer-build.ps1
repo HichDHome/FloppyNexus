@@ -113,4 +113,18 @@ if (-not $asset) { throw 'Aucun installeur Rainmeter trouve dans la derniere rel
 Write-Host ("Telechargement de {0}..." -f $asset.name)
 Invoke-WebRequest -Uri $asset.browser_download_url -OutFile (Join-Path $Build 'Rainmeter.exe') -UseBasicParsing
 
+# 5. Programme : copie fraiche de Floppy (source unique de verite) --------
+# L'installeur embarque ce dossier (FloppyNexus.nsi : File /r build/programme/*.*).
+# Sans cette synchronisation, le setup installerait un miroir perime.
+Write-Host 'Copie du programme (Floppy -> build\programme)...'
+$programme = Join-Path $Build 'programme'
+if (Test-Path $programme) { Remove-Item $programme -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $programme | Out-Null
+Copy-Item -Path (Join-Path $Racine 'Floppy\*') -Destination $programme -Recurse -Force
+Get-ChildItem -Path $programme -Recurse -Force -Include '*.log' -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem -Path $programme -Recurse -Force -Directory -Filter '__pycache__' -ErrorAction SilentlyContinue |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "Programme pret : $((Get-ChildItem $programme -Recurse -File -ErrorAction SilentlyContinue).Count) fichiers"
+
 Write-Host "Build pret : $Build"
