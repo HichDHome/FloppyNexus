@@ -460,8 +460,13 @@ def piloter_voicemeeter(entry, valeur=None):
                 "(ex : 1), ou laisse vide pour piloter un Gain avec le fader/knob."
             )
     elif ".gain" in parametre.lower():
-        # Plage -60 → 0 dB : impossible de saturer le gain par accident.
-        fixe = -60.0 + (max(0, min(127, int(valeur))) / 127.0) * 60.0
+        max_0 = max(0, min(127, int(valeur))) / 127.0
+        if "eq" in parametre.lower():
+            # Gain d'une cellule d'EQ : plage ±12 dB centrée sur 0.
+            fixe = -12.0 + max_0 * 24.0
+        else:
+            # Plage -60 → 0 dB : impossible de saturer le gain par accident.
+            fixe = -60.0 + max_0 * 60.0
     else:
         fixe = 1.0 if valeur > 0 else 0.0
     if dll.Voicemeeter_SetParameterFloat(cle, ctypes.c_float(fixe)) < 0:
@@ -473,43 +478,89 @@ def piloter_voicemeeter(entry, valeur=None):
 
 COMMANDES_OBS = ("scene", "record", "stream", "mute", "volume", "replay")
 
+# Faders Voicemeter utilisés, numérotés comme dans l'interface (1-5 = pistes
+# d'entrée, puis bus de sortie ; ex Banana : 6-10 = A1, A2, A3, B1, B2).
+# Modifier cette liste si l'usage de Voicemeter change.
+FADERS_VOICEMEETER = (1, 4, 6, 7, 9)
+
 
 def voicemeeter_parametres():
-    """Liste des paramètres Voicemeter réellement disponibles, pour le
-    sélecteur de la GUI. On sonde GetParameterFloat strip par strip et bus
-    par bus : la version installée (Basic / Banana / Potato) détermine
-    elle-même la longueur des listes, pas besoin de deviner."""
+    """Liste COURTE et lisible des paramètres Voicemeter pour le sélecteur :
+    uniquement les faders réellement utilisés (FADERS_VOICEMEETER), numérotés
+    comme dans l'interface de Voicemeter (1-5 = entrées, puis sorties), avec
+    Volume / Mute et l'EQ des sorties. La version (Basic/Banana/Potato) est
+    lue dans la DLL ; si elle est inconnue, on retombe sur le sondage complet."""
     dll = voicemeeter_dll()
     if dll is None:
         raise RuntimeError(
             "VoicemeeterRemote.dll introuvable : installe Voicemeter (voicemeeter.com), "
             "lance-le une fois, puis rouvre le volet MIDI."
         )
+    type_vm = 0
+    get_type = getattr(dll, "VBVMR_GetVoicemeeterType", None) or getattr(
+        dll, "Voicemeeter_GetVoicemeeterType", None)
+    if get_type:
+        get_type.restype = ctypes.c_long
+        t = ctypes.c_long(0)
+        if get_type(ctypes.byref(t)) == 0:
+            type_vm = t.value
+
+    entrees = {1: 3, 2: 5, 3: 8}          # nb de pistes d'entrée par version
+    sorties = {1: 2, 2: 5, 3: 8}          # nb de bus de sortie par version
+    noms_entree = {
+        1: ["Entrée matérielle 1", "Entrée matérielle 2", "Entrée virtuelle 1"],
+        2: ["Entrée matérielle 1", "Entrée matérielle 2", "Entrée matérielle 3",
+            "Entrée virtuelle 1", "Entrée virtuelle 2"],
+        3: ["Entrée matérielle 1", "Entrée matérielle 2", "Entrée matérielle 3",
+            "Entrée matérielle 4", "Entrée matérielle 5",
+            "Entrée virtuelle 1", "Entrée virtuelle 2", "Entrée virtuelle 3"],
+    }
+    noms_sortie = {
+        1: ["A1", "B1"],
+        2: ["A1", "A2", "A3", "B1", "B2"],
+        3: ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3"],
+    }
+    if type_vm not in entrees:
+        # Version inconnue : on sonde strip par strip comme avant.
+        parametres = []
+        sondage = ctypes.c_float(0.0)
+        for i in range(8):
+            if dll.Voicemeeter_GetParameterFloat(f"Strip[{i}].Gain".encode("utf-8"),
+                                                 ctypes.byref(sondage)) < 0:
+                break
+            parametres.append({"param": f"Strip[{i}].Gain",
+                               "label": f"Piste d'entrée {i + 1} — Volume (fader/knob)"})
+        for i in range(8):
+            if dll.Voicemeeter_GetParameterFloat(f"Bus[{i}].Gain".encode("utf-8"),
+                                                 ctypes.byref(sondage)) < 0:
+                break
+            parametres.append({"param": f"Bus[{i}].Gain",
+                               "label": f"Bus de sortie {i + 1} — Volume (fader/knob)"})
+        if not parametres:
+            raise RuntimeError("Voicemeter ne répond pas : lance-le, puis rouvre le sélecteur.")
+        return parametres
+
     parametres = []
-    sondage = ctypes.c_float(0.0)
-    for i in range(8):
-        if dll.Voicemeeter_GetParameterFloat(f"Strip[{i}].Gain".encode("utf-8"),
-                                             ctypes.byref(sondage)) < 0:
-            break
-        parametres += [
-            {"param": f"Strip[{i}].Gain", "label": f"Piste d'entrée {i + 1} — Volume (fader/knob)"},
-            {"param": f"Strip[{i}].Mute", "label": f"Piste d'entrée {i + 1} — Mute"},
-            {"param": f"Strip[{i}].Solo", "label": f"Piste d'entrée {i + 1} — Solo"},
-            {"param": f"Strip[{i}].Mono", "label": f"Piste d'entrée {i + 1} — Mono"},
-        ]
-    for i in range(8):
-        if dll.Voicemeeter_GetParameterFloat(f"Bus[{i}].Gain".encode("utf-8"),
-                                             ctypes.byref(sondage)) < 0:
-            break
-        parametres += [
-            {"param": f"Bus[{i}].Gain", "label": f"Bus de sortie {i + 1} — Volume (fader/knob)"},
-            {"param": f"Bus[{i}].Mute", "label": f"Bus de sortie {i + 1} — Mute"},
-            {"param": f"Bus[{i}].Mono", "label": f"Bus de sortie {i + 1} — Mono"},
-        ]
-    if not parametres:
-        raise RuntimeError(
-            "Voicemeter ne répond pas : lance-le, puis rouvre le sélecteur."
-        )
+    ne, ns = entrees[type_vm], sorties[type_vm]
+    for f in FADERS_VOICEMEETER:
+        if 1 <= f <= ne:
+            i = f - 1
+            nom = noms_entree[type_vm][i]
+            parametres += [
+                {"param": f"Strip[{i}].Gain", "label": f"Fader {f} — {nom} — Volume (fader/knob)"},
+                {"param": f"Strip[{i}].Mute", "label": f"Fader {f} — {nom} — Mute"},
+            ]
+        elif ne < f <= ne + ns:
+            i = f - ne - 1
+            nom = noms_sortie[type_vm][i]
+            parametres += [
+                {"param": f"Bus[{i}].Gain", "label": f"Fader {f} — Sortie {nom} — Volume (fader/knob)"},
+                {"param": f"Bus[{i}].Mute", "label": f"Fader {f} — Sortie {nom} — Mute"},
+                {"param": f"Bus[{i}].EQ.channel[0].cell[0].on",
+                 "label": f"Fader {f} — Sortie {nom} — EQ : activer/couper"},
+                {"param": f"Bus[{i}].EQ.channel[0].cell[0].gain",
+                 "label": f"Fader {f} — Sortie {nom} — EQ : gain (knob, ±12 dB)"},
+            ]
     return parametres
 
 
