@@ -297,20 +297,21 @@ try {
                         }
                     }
                     if (($lecteur -or $ip) -and $cfg.import_auto -ne $false -and $photosCfg) {
-                        $source = $null
+                        # Toutes les sources (photos ET captures d'ecran), pas seulement la premiere.
+                        $sources = @()
                         foreach ($s in @($photosCfg.sources)) {
-                            if ($s -is [string]) { $source = $s } elseif ($s.path) { $source = $s.path }
-                            break
+                            if ($s -is [string]) { $sources += [Environment]::ExpandEnvironmentVariables($s) }
+                            elseif ($s -and $s.path) { $sources += [Environment]::ExpandEnvironmentVariables([string]$s.path) }
                         }
-                        if ($source) {
-                            $source = [Environment]::ExpandEnvironmentVariables($source)
+                        if ($sources.Count -gt 0) {
                             if (-not (Test-Path -LiteralPath $marqueurPath)) {
                                 (Get-Date).ToString('o') | Out-File -FilePath $marqueurPath -Encoding utf8
                             }
                             $marque = [datetime]::MinValue
                             try { $marque = [datetime](Get-Content -LiteralPath $marqueurPath -Raw) } catch {}
-                            $nouveaux = @(Get-ChildItem -LiteralPath $source -File -Recurse -ErrorAction SilentlyContinue |
-                                Where-Object { $_.LastWriteTime -gt $marque })
+                            $nouveaux = @($sources | ForEach-Object {
+                                Get-ChildItem -LiteralPath $_ -File -Recurse -ErrorAction SilentlyContinue
+                            } | Where-Object { $_.LastWriteTime -gt $marque })
                             if ($nouveaux.Count -ge 3) {
                                 Show-Ballon "$($nouveaux.Count) nouvelles photos détectées — import automatique…"
                                 Start-Process -FilePath 'wscript.exe' -ArgumentList ('"{0}"' -f (Join-Path $PSScriptRoot 'photos.vbs'))
