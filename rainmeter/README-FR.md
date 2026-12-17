@@ -25,6 +25,12 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.18
+
+- **La carte Psychodata ouvre son skin Rainmeter** : le bouton **Ouvrir Psychodata** active directement le skin `Psychodata` (recherche Wikipédia intégrée avec champ de saisie, résultats cliquables, découverte aléatoire) au lieu d'ouvrir un terminal PowerShell. L'action terminal a été retirée du Launch.vbs.
+
+- **Faders MIDI mieux espacés** : les rangées de faders ne touchent plus le bouton *Ouvrir le volet* (décalage de 10 px vers le bas).
+
 ## Nouveautés v1.16.17
 
 - **Faders MIDI horizontaux** sur la carte : barres fines (12 px, un peu plus épaisses que les jauges de la Gestion réseau) avec le **nom complet de l'automatisation** sous chaque fader. Les knobs restent des molettes rondes (arc 270°), rangées sous les faders. La carte s'adapte (300 px de haut).
