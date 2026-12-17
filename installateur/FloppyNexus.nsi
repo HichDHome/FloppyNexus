@@ -45,7 +45,7 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${PUBLISHER}"
 !define MUI_FINISHPAGE_RUN_TEXT "Lancer FloppyNexus maintenant"
 
 Function LancerApresInstall
-    Exec '"$WINDIR\System32\wscript.exe" "$INSTDIR\lanceur-disquettes.vbs"'
+    Exec '"$WINDIR\System32\wscript.exe" "$INSTDIR\lanceur\lanceur-disquettes.vbs"'
 FunctionEnd
 
 !insertmacro MUI_PAGE_WELCOME
@@ -126,13 +126,13 @@ SectionEnd
 
 Section "Demarrage automatique avec Windows" SEC_STARTUP
     CreateShortCut "$SMSTARTUP\FloppyNexus.lnk" "$WINDIR\System32\wscript.exe" \
-        '"$INSTDIR\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0 "" "" "Demarre FloppyNexus avec Windows"
+        '"$INSTDIR\lanceur\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0 "" "" "Demarre FloppyNexus avec Windows"
 SectionEnd
 
 Section "Raccourcis menu Demarrer" SEC_MENU
     CreateDirectory "$SMPROGRAMS\FloppyNexus"
     CreateShortCut "$SMPROGRAMS\FloppyNexus\FloppyNexus.lnk" "$WINDIR\System32\wscript.exe" \
-        '"$INSTDIR\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0
+        '"$INSTDIR\lanceur\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0
     CreateShortCut "$SMPROGRAMS\FloppyNexus\Desinstaller FloppyNexus.lnk" "$INSTDIR\Desinstaller.exe"
 SectionEnd
 
@@ -159,7 +159,7 @@ Section "-Post-installation" SEC_POST
     WriteRegStr HKLM "Software\FloppyNexus" "InstallDir" "$INSTDIR"
     WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME} ${APPVERSION}"
     WriteRegStr HKLM "${UNINSTKEY}" "UninstallString" '"$INSTDIR\Desinstaller.exe"'
-    WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\floppynexus-lightbulb.ico"
+    WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\apps\floppynexus-lightbulb.ico"
     WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "${PUBLISHER}"
     WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${APPVERSION}"
     WriteRegDWORD HKLM "${UNINSTKEY}" "NoModify" 1
