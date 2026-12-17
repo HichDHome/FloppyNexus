@@ -9,13 +9,14 @@ tourne seul, sur son propre port.
 Points d'accès (127.0.0.1 uniquement) :
     GET  /            → page d'information (la gestion se fait dans stockage_gui.py)
     GET  /donnees     → JSON : disques configurés + valeurs en direct
-    GET  /stockage    → format Rainmeter : n=..;d1nom=..;d1txt=..;d1calc=..;…
+    GET  /stockage    → format Rainmeter : n=..;d1nom=..;d1txt=..;d1calc=..;d1rouge=..;d1ok=..;d1ko=..;d1chemin=..;…
     GET  /status      → JSON d'état
     POST /api/disques → enregistre la liste des disques (JSON) et l'applique à chaud
     POST /arret       → arrête le service
 
 Configuration : %LOCALAPPDATA%\\FloppyNexus\\stockage.json
-    {"port": 8415, "disques": [{"nom": "Cloud (J)", "chemin": "\\\\SERVEUR\\j"}, …]}
+    {"port": 8415, "seuil_alerte": 95, "disques": [{"nom": "Cloud (J)", "chemin": "\\\\SERVEUR\\j"}, …]}
+    D'autres clés (wol_mac, wol_broadcast…) peuvent être ajoutées par la GUI et sont préservées.
 """
 
 import html
@@ -35,6 +36,7 @@ DISQUES = [
 ]
 SLOTS_SKIN = 4
 INTERVALLE_CACHE = 10.0
+SEUIL_DEFAUT = 95
 
 FICHIER_CONFIG = os.path.join(
     os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "FloppyNexus", "stockage.json"
@@ -61,6 +63,7 @@ def normaliser_disque(entree) -> dict | None:
 
 def charger_config() -> dict:
     port, disques = PORT, [dict(d) for d in DISQUES]
+    seuil = SEUIL_DEFAUT
     try:
         with open(FICHIER_CONFIG, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -72,15 +75,27 @@ def charger_config() -> dict:
             propres = [d for d in (normaliser_disque(e) for e in brut) if d]
             if propres:
                 disques = propres
+        seuil = max(50, min(100, int(data.get("seuil_alerte", SEUIL_DEFAUT))))
     except (OSError, ValueError):
         pass
-    return {"port": port, "disques": disques}
+    return {"port": port, "disques": disques, "seuil_alerte": seuil}
 
 
 def enregistrer_config(config: dict) -> None:
+    """Fusionne avec la config existante : les clés ajoutées par la GUI (WOL…) sont préservées."""
+    existant = {}
+    try:
+        with open(FICHIER_CONFIG, "r", encoding="utf-8") as f:
+            existant = json.load(f)
+    except (OSError, ValueError):
+        pass
+    existant["port"] = config["port"]
+    existant["disques"] = config["disques"]
+    if "seuil_alerte" in config:
+        existant["seuil_alerte"] = config["seuil_alerte"]
     os.makedirs(os.path.dirname(FICHIER_CONFIG), exist_ok=True)
     with open(FICHIER_CONFIG, "w", encoding="utf-8") as f:
-        json.dump({"port": config["port"], "disques": config["disques"]}, f, ensure_ascii=False, indent=2)
+        json.dump(existant, f, ensure_ascii=False, indent=2)
 
 
 def ecrire_log(message: str) -> None:
@@ -115,22 +130,34 @@ def mesures(disques: list) -> list:
         resultats = []
         for disque in disques:
             texte, calc = infos_disque(disque["chemin"])
-            resultats.append({"nom": disque["nom"], "chemin": disque["chemin"], "txt": texte, "calc": calc})
+            ok = texte != "Non connecté"
+            resultats.append(
+                {"nom": disque["nom"], "chemin": disque["chemin"], "txt": texte, "calc": calc, "ok": ok}
+            )
         _derniere_lecture = time.monotonic()
         _dernieres_mesures = [dict(m) for m in resultats]
         return resultats
 
 
-def corps_stockage(disques: list) -> bytes:
-    """Format Rainmeter : n=<configurés>;d1nom=..;d1txt=..;d1calc=..;… (SLOTS_SKIN slots)."""
+def corps_stockage(disques: list, seuil: int = SEUIL_DEFAUT) -> bytes:
+    """Format Rainmeter, 7 champs par slot : d1nom;d1txt;d1calc;d1rouge;d1ok;d1ko;d1chemin."""
     resultats = mesures(disques)
     morceaux = [f"n={min(len(resultats), SLOTS_SKIN)}"]
     for i in range(SLOTS_SKIN):
         if i < len(resultats):
             m = resultats[i]
-            morceaux.append(f"d{i + 1}nom={m['nom']};d{i + 1}txt={m['txt']};d{i + 1}calc={m['calc']}")
+            chemin = re.sub(r"[;=]", " ", m["chemin"])
+            rouge = m["calc"] if m["calc"] >= seuil else 0
+            ok = 100 if m["ok"] else 0
+            ko = 0 if m["ok"] else 100
+            morceaux.append(
+                f"d{i + 1}nom={m['nom']};d{i + 1}txt={m['txt']};d{i + 1}calc={m['calc']};"
+                f"d{i + 1}rouge={rouge};d{i + 1}ok={ok};d{i + 1}ko={ko};d{i + 1}chemin={chemin}"
+            )
         else:
-            morceaux.append(f"d{i + 1}nom=;d{i + 1}txt=;d{i + 1}calc=0")
+            morceaux.append(
+                f"d{i + 1}nom=;d{i + 1}txt=;d{i + 1}calc=0;d{i + 1}rouge=0;d{i + 1}ok=0;d{i + 1}ko=0;d{i + 1}chemin="
+            )
     return ";".join(morceaux).encode("utf-8")
 
 
@@ -176,9 +203,16 @@ class ServiceHandler(BaseHTTPRequestHandler):
             self._send(200, PAGE_ADMIN.encode("utf-8"), "text/html; charset=utf-8")
         elif path == "/donnees":
             resultats = mesures(self.config["disques"])
-            self._json(200, {"ok": True, "disques": resultats, "slots": SLOTS_SKIN})
+            self._json(
+                200,
+                {"ok": True, "disques": resultats, "slots": SLOTS_SKIN, "seuil": self.config.get("seuil_alerte", SEUIL_DEFAUT)},
+            )
         elif path == "/stockage":
-            self._send(200, corps_stockage(self.config["disques"]), "text/plain; charset=utf-8")
+            self._send(
+                200,
+                corps_stockage(self.config["disques"], self.config.get("seuil_alerte", SEUIL_DEFAUT)),
+                "text/plain; charset=utf-8",
+            )
         elif path == "/status":
             self._json(200, {"service": "stockage", "ok": True, "disques": len(self.config["disques"])})
         else:
@@ -198,6 +232,10 @@ class ServiceHandler(BaseHTTPRequestHandler):
                     self._json(400, {"ok": False, "error": "12 disques maximum."})
                     return
                 self.config["disques"] = propres
+                try:
+                    self.config["seuil_alerte"] = max(50, min(100, int(data.get("seuil_alerte", self.config.get("seuil_alerte", SEUIL_DEFAUT)))))
+                except (TypeError, ValueError):
+                    pass
                 enregistrer_config(self.config)
                 reinitialiser_cache()
                 ecrire_log(f"Disques mis à jour : {[d['nom'] for d in propres]}")
