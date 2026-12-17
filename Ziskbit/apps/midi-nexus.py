@@ -622,6 +622,31 @@ def _obs_requete(commande: str, donnees: dict, cfg: dict) -> dict:
             pass
 
 
+def action_continue(entry) -> bool:
+    """Vrai si l'action pilote un paramètre en continu (gain/volume avec un
+    fader ou un knob) : chaque mouvement CC doit alors être appliqué, montée
+    comme descente — au lieu du déclenchement sur franchissement de seuil."""
+    if not entry_valide(entry):
+        return False
+    type_action = str(entry.get("type") or "").strip().lower()
+    cible = str(entry.get("cible") or "").strip().lower()
+    args = entry.get("args") or ""
+    if isinstance(args, list):
+        args = " ".join(str(a) for a in args)
+    args = str(args).strip().lower()
+    if type_action == "voicemeeter":
+        if ".gain" not in cible or args == "toggle":
+            return False
+        try:
+            float(args.replace(",", "."))
+            return False  # valeur fixe : comportement bouton
+        except ValueError:
+            return True
+    if type_action == "obs":
+        return "volume" in cible
+    return False
+
+
 def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict, valeur=None):
     if not entry_valide(entry):
         return False
@@ -838,17 +863,26 @@ class MoteurMidi:
             avant = self.derniere_valeur_cc.get(cle, 0)
             self.derniere_valeur_cc[cle] = msg.value
             self.activite[(identifiant, control_id)] = {"valeur": msg.value / 127.0, "quand": time.time()}
+            entry = resoudre(self.deck, identifiant, control_id, self.profil)
+            if action_continue(entry):
+                # Fader/knob vers un gain ou un volume : suivi continu, chaque
+                # mouvement compte (montée comme descente).
+                executer_action(entry, identifiant, control_id, self.dernier_badge,
+                                valeur=msg.value)
+                return
             if not (avant < SEUIL_CC <= msg.value):
                 return
         else:
             self.activite[(identifiant, control_id)] = {"valeur": 1.0, "quand": time.time()}
+            entry = None
 
         maintenant = time.monotonic()
         if maintenant - self.dernier_declenchement.get((port, control_id), 0.0) < INTERVALLE_REPRISE:
             return
         self.dernier_declenchement[(port, control_id)] = maintenant
 
-        entry = resoudre(self.deck, identifiant, control_id, self.profil)
+        if entry is None:
+            entry = resoudre(self.deck, identifiant, control_id, self.profil)
         executer_action(entry, identifiant, control_id, self.dernier_badge)
 
     def retransmettre(self, msg):
