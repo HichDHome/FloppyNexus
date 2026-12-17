@@ -15,8 +15,12 @@ Objectif : tout le stockage du telephone (stockage interne
 entier), en LECTURE ET ECRITURE, sans fil.
 
 1. Sur le telephone (une seule fois) :
-   - Installez une application « serveur SMB » du Play Store
-     (ex. SMBServer, LAN drive, ou le serveur SMB integre a
+   - Installez une application « WebDAV Server » du Play Store
+     (QR code de l'assistant). NB : une application serveur SMB ne
+     peut PAS marcher ici — Windows ne se connecte en SMB qu'au
+     port 445, qu'Android ne peut pas ouvrir sans root. Le WebDAV,
+     lui, est gere nativement par Windows sur n'importe quel port
+     (ex. WebDAV Server, ou le serveur WebDAV integre a
      certains gestionnaires de fichiers).
    - Partagez le STOCKAGE INTERNE COMPLET :
        /storage/emulated/0
@@ -25,7 +29,7 @@ entier), en LECTURE ET ECRITURE, sans fil.
    - ACTIVEZ L'ECRITURE sur le partage (option « writable » /
      « lecture seule » DECochee) et donnez a l'application
      l'autorisation « Acces a tous les fichiers »
-     (Parametres -> Applications -> Serveur SMB -> Autorisations).
+     (Parametres -> Applications -> WebDAV Server -> Autorisations).
    - Nom de partage conseille : Telephone
    - Laissez l'acces « invite / sans mot de passe » pour rester
      simple, ou notez les identifiants dans telephone.json.
@@ -104,11 +108,11 @@ Pour desactiver seulement l'import auto :
 PORT ET PARTAGE (important)
 ------------------------------------------------------------
 
-L'application « SMB Server » (Android) ecoute par defaut sur le
-PORT 4455 (et non le 445 standard). Le script gere ce port tout
-seul (syntaxe \\IP@4455\partage). Si votre app utilise un autre
+L'application « WebDAV Server » (Android) ecoute par defaut sur un
+port libre (souvent 8080). Le script essaie tout seul les formes
+WebDAV (http://IP:port/...). Si votre app utilise un autre
 port, mettez-le dans telephone.json :
-   "port": 4455
+   "port": 8080
 
 Pour voir TOUT le stockage du telephone (lecture + ecriture) :
    "partage": "Internal"
@@ -117,10 +121,10 @@ Et accordez l'autorisation « Tous les fichiers » a l'application.
 ------------------------------------------------------------
 DEPANNAGE
 ------------------------------------------------------------
-- « Telephone introuvable » : l'application serveur SMB du
+- « Telephone introuvable » : l'application serveur WebDAV du
   telephone est-elle demarree ? PC et telephone sur le meme Wi-Fi ?
   Notez l'IP du telephone dans telephone.json (champ « ip »).
-- Le lecteur T: disparait : le serveur SMB du telephone s'est
+- Le lecteur T: disparait : le serveur WebDAV du telephone s'est
   arrete (economie de batterie) - desactivez l'optimisation de
   batterie pour cette application.
 - Le partage « Phototheque » refuse : il faut lancer l'action

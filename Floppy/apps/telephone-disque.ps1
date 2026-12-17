@@ -16,7 +16,7 @@ function Write-Log {
 }
 
 function Read-Config {
-    $cfg = @{ ip = ''; lecteur = 'T:'; partage = 'Internal'; port = 4455; phototheque = ''; surveillance = $true; import_auto = $true }
+    $cfg = @{ ip = ''; lecteur = 'T:'; partage = ''; port = 8080; utilisateur = ''; mot_de_passe = ''; phototheque = ''; surveillance = $true; import_auto = $true }
     if (Test-Path -LiteralPath $configPath) {
         try {
             $data = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -24,6 +24,8 @@ function Read-Config {
             if ($data.lecteur)    { $cfg.lecteur    = [string]$data.lecteur }
             if ($data.partage)    { $cfg.partage    = [string]$data.partage }
             if ($data.port)       { $cfg.port       = [int]$data.port }
+            if ($data.utilisateur)  { $cfg.utilisateur  = [string]$data.utilisateur }
+            if ($data.mot_de_passe) { $cfg.mot_de_passe = [string]$data.mot_de_passe }
             if ($data.phototheque){ $cfg.phototheque= [string]$data.phototheque }
             if ($null -ne $data.surveillance) { $cfg.surveillance = [bool]$data.surveillance }
             if ($null -ne $data.import_auto)  { $cfg.import_auto  = [bool]$data.import_auto }
@@ -39,10 +41,68 @@ function Save-Config {
     $Cfg | ConvertTo-Json | Out-File -FilePath $configPath -Encoding utf8
 }
 
-function Get-UncTelephone {
-    param([string]$Ip, [int]$Port, [string]$Partage)
-    if ($Port -eq 445) { return "\\$Ip\$Partage" }
-    return "\\$Ip@${Port}\$Partage"
+function Assurer-WebClient {
+    # Le lecteur WebDAV de Windows (service WebClient) doit tourner pour
+    # les cibles http:// et \\IP@port\... ; on le demarre si besoin.
+    $svc = Get-Service WebClient -ErrorAction SilentlyContinue
+    if (-not $svc) { return }
+    if ($svc.Status -ne 'Running') {
+        try { Start-Service WebClient -ErrorAction Stop } catch {
+            try {
+                Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait `
+                    -ArgumentList '-NoProfile', '-Command', 'Start-Service WebClient'
+            } catch {}
+        }
+    }
+}
+
+function Get-ArgumentsConnexion {
+    param($Cfg)
+    $arguments = @('/persistent:yes')
+    if ($Cfg.utilisateur) {
+        $arguments = @('/user:' + $Cfg.utilisateur)
+        if ($Cfg.mot_de_passe) { $arguments += $Cfg.mot_de_passe }
+        $arguments += '/persistent:yes'
+    }
+    return $arguments
+}
+
+function Connect-Telephone {
+    # Essaie toutes les formes possibles (WebDAV http://, \\IP@port\, SMB
+    # standard \\IP\ sur le port 445) et renvoie la premiere qui fonctionne.
+    param($Cfg, [string]$Ip)
+
+    $cibles = @()
+    $port445 = ($Cfg.port -eq 445) -or (Test-PortSmb -Adresse $Ip -Port 445 -DelaiMs 150)
+    if ($port445) {
+        $partages = @($Cfg.partage) + @('Internal','sdcard','storage','Download','DCIM','Public','root','share') |
+            Where-Object { $_ } | Select-Object -Unique
+        foreach ($p in $partages) { $cibles += "\\$Ip\$p" }
+    }
+    if ($Cfg.port -ne 445 -and (Test-PortSmb -Adresse $Ip -Port $Cfg.port -DelaiMs 400)) {
+        Assurer-WebClient
+        $chemins = @($Cfg.partage) + @('', 'dav', 'sdcard', 'Internal', 'storage', 'webdav') |
+            Select-Object -Unique
+        foreach ($c in $chemins) {
+            $cibles += ("http://{0}:{1}/{2}" -f $Ip, $Cfg.port, $c).TrimEnd('/') + '/'
+        }
+    }
+
+    $arguments = Get-ArgumentsConnexion -Cfg $Cfg
+    $detail = ''
+    foreach ($cible in $cibles) {
+        Write-Log "  -> essai $cible"
+        $sortie = net use "$($Cfg.lecteur):" $cible @arguments 2>&1
+        if ($LASTEXITCODE -eq 0) { return @{ Ok = $true; Cible = $cible; Detail = '' } }
+        $detail = ($sortie -join ' ')
+        if ($detail -match 'système 1219') {
+            net use "$($Cfg.lecteur):" /delete /y 2>&1 | Out-Null
+            $sortie = net use "$($Cfg.lecteur):" $cible @arguments 2>&1
+            if ($LASTEXITCODE -eq 0) { return @{ Ok = $true; Cible = $cible; Detail = '' } }
+            $detail = ($sortie -join ' ')
+        }
+    }
+    return @{ Ok = $false; Cible = ''; Detail = $detail }
 }
 
 function Show-Popup {
@@ -51,7 +111,7 @@ function Show-Popup {
 }
 
 function Test-PortSmb {
-    param([string]$Adresse, [int]$DelaiMs = 300, [int]$Port = 4455)
+    param([string]$Adresse, [int]$DelaiMs = 300, [int]$Port = 8080)
     $client = New-Object System.Net.Sockets.TcpClient
     try {
         $async = $client.BeginConnect($Adresse, $Port, $null, $null)
@@ -84,7 +144,7 @@ function Get-AdressesLocales {
 }
 
 function Find-Telephone {
-    param([int]$Port = 4455)
+    param([int]$Port = 8080)
     foreach ($ip in (Get-AdressesLocales)) {
         Write-Log "  -> test SMB sur $ip (port $Port)"
         if (Test-PortSmb -Adresse $ip -Port $Port) { return $ip }
@@ -120,36 +180,35 @@ try {
                 exit 0
             }
             $ip = $cfg.ip
-            if (-not $ip -or -not (Test-PortSmb -Adresse $ip -Port $cfg.port)) {
+            if (-not $ip -or (-not (Test-PortSmb -Adresse $ip -Port $cfg.port) -and -not (Test-PortSmb -Adresse $ip -Port 445))) {
                 Write-Log 'Recherche du téléphone sur le réseau...'
                 $ip = Find-Telephone -Port $cfg.port
+                if (-not $ip -and $cfg.port -ne 445) { $ip = Find-Telephone -Port 445 }
                 if ($ip) {
                     $cfg.ip = $ip
                     Save-Config $cfg
                 }
             }
             if (-not $ip) {
-                Show-Popup "Téléphone introuvable sur le réseau.`n`nVérifie : l'application serveur SMB est active sur le téléphone, le PC et le téléphone sont sur le même Wi-Fi.`n`nTu peux aussi noter l'IP du téléphone dans Floppy\telephone.json (champ « ip »)." 'FloppyNexus · Téléphone' 'Warning'
+                Show-Popup "Téléphone introuvable sur le réseau.`n`nVérifie : l'application serveur (WebDAV) est démarrée sur le téléphone, le PC et le téléphone sont sur le même Wi-Fi.`n`nTu peux aussi noter l'IP du téléphone dans Floppy\telephone.json (champ « ip »)." 'FloppyNexus · Téléphone' 'Warning'
                 exit 1
             }
-            $unc = Get-UncTelephone -Ip $ip -Port $cfg.port -Partage $cfg.partage
-            Write-Log "Connexion de $($cfg.lecteur): vers $unc"
-            $resultat = net use "$($cfg.lecteur):" $unc '/persistent:yes' 2>&1
-            if ($LASTEXITCODE -ne 0) {
-                $detail = ($resultat -join ' ')
+            $essai = Connect-Telephone -Cfg $cfg -Ip $ip
+            if (-not $essai.Ok) {
+                $detail = $essai.Detail
                 $conseil = ''
-                if ($detail -match 'système 67') {
-                    $conseil = "`n`nErreur 67 : le partage « $($cfg.partage) » n'existe pas sur le téléphone. Ouvre l'application SMB Server sur le téléphone et note le nom exact du partage (champ « Nom du partage »), puis corrige le champ « Partage » de l'assistant et réessaie."
-                } elseif ($detail -match 'système 5|1326') {
-                    $conseil = "`n`nAccès refusé : dans l'application SMB Server, active l'accès invité/anonyme (ou note l'utilisateur et le mot de passe et ajoute-les à telephone.json)."
-                } elseif ($detail -match '1272') {
-                    $conseil = "`n`nWindows bloque l'accès invité non sécurisé : dans l'application SMB Server, définis un utilisateur et un mot de passe, puis ajoute-les à telephone.json (champs « utilisateur » et « mot_de_passe »)."
+                if ($detail -match 'système 5|1326') {
+                    $conseil = "`n`nAccès refusé : dans l'application du téléphone, active l'accès invité, ou note l'utilisateur et le mot de passe dans Floppy\telephone.json (champs « utilisateur » et « mot_de_passe »)."
+                } elseif ($detail -match 'système 1244|1272') {
+                    $conseil = "`n`nWindows refuse l'authentification : définis un utilisateur et un mot de passe dans l'application du téléphone, puis note-les dans Floppy\telephone.json (champs « utilisateur » et « mot_de_passe »)."
+                } elseif ($detail -match 'système 67|53') {
+                    $conseil = "`n`nLe serveur répond mais Windows n'a pas pu monter le lecteur.`n- Si l'application du téléphone est un serveur SMB : Windows ne sait se connecter qu'au port 445, qu'Android ne peut pas ouvrir sans root. Installe une application « WebDAV Server » à la place (QR code dans l'assistant) et note son port (souvent 8080) dans le champ « Port ».`n- Sinon, vérifie que le serveur est démarré et que le champ « Port » correspond bien au port affiché par l'application."
                 }
-                Write-Log "  -> échec net use : $detail"
-                Show-Popup "Connexion impossible à $unc.`n`nDétail : $detail$conseil" 'FloppyNexus · Téléphone' 'Error'
+                Write-Log "  -> échec connexion : $detail"
+                Show-Popup "Connexion impossible au téléphone ($ip).`n`nDétail : $detail$conseil" 'FloppyNexus · Téléphone' 'Error'
                 exit 1
             }
-            Show-Popup "Téléphone connecté sur $($cfg.lecteur): → $unc`n`nLecture et écriture : tu navigues et modifies tout le stockage du téléphone depuis Ce PC, tant que l'application serveur SMB reste active."
+            Show-Popup "Téléphone connecté sur $($cfg.lecteur): → $($essai.Cible)`n`nLecture et écriture : tu navigues et modifies le stockage du téléphone depuis Ce PC, tant que l'application serveur reste active."
         }
 
         'deconnecter' {
@@ -227,11 +286,10 @@ try {
                     }
                     $lecteur = Get-LecteurTelephone -Lecteur $cfg.lecteur
                     if ($ip -and -not $lecteur) {
-                        $unc = Get-UncTelephone -Ip $ip -Port $cfg.port -Partage $cfg.partage
-                        net use "$($cfg.lecteur):" $unc '/persistent:yes' 2>&1 | Out-Null
-                        if ($LASTEXITCODE -eq 0) {
-                            Write-Log "Auto-montage $($cfg.lecteur): -> $unc"
-                            Show-Ballon "Téléphone connecté sur $($cfg.lecteur): ($unc)"
+                        $essai = Connect-Telephone -Cfg $cfg -Ip $ip
+                        if ($essai.Ok) {
+                            Write-Log "Auto-montage $($cfg.lecteur): -> $($essai.Cible)"
+                            Show-Ballon "Téléphone connecté sur $($cfg.lecteur): ($($essai.Cible))"
                         }
                     }
                     if (($lecteur -or $ip) -and $cfg.import_auto -ne $false -and $photosCfg) {

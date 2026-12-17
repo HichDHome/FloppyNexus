@@ -3,7 +3,8 @@
 #  sans reinstaller le setup.
 #
 #  Telecharge l'archive du depot GitHub (branche au choix, main par
-#  defaut) et recopie Floppy\apps, Floppy\lanceur et Floppy\docs dans
+#  defaut) et recopie Floppy\apps, Floppy\lanceur, Floppy\docs et
+#  Floppy\disquettes dans
 #  le dossier d'installation (registre HKLM\Software\FloppyNexus, sinon
 #  C:\Floppy). Ne touche ni au runtime Python, ni aux configurateurs,
 #  ni aux cles USB.
@@ -56,6 +57,11 @@ try {
     if (Test-Path (Join-Path $racine.FullName 'Floppy\docs')) {
         New-Item -ItemType Directory -Force -Path (Join-Path $inst 'docs') | Out-Null
         Copy-Item (Join-Path $racine.FullName 'Floppy\docs\*') (Join-Path $inst 'docs') -Recurse -Force
+    }
+    if (Test-Path (Join-Path $racine.FullName 'Floppy\disquettes')) {
+        Info "Copie des disquettes..."
+        New-Item -ItemType Directory -Force -Path (Join-Path $inst 'disquettes') | Out-Null
+        Copy-Item (Join-Path $racine.FullName 'Floppy\disquettes\*') (Join-Path $inst 'disquettes') -Recurse -Force
     }
 
     Info "Mise a jour du skin Rainmeter..."
