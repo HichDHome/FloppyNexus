@@ -3,7 +3,7 @@
 
 Usage : python construire-rmskin.py
 Le paquet contient le dossier de skin FloppyNexusPanel (panneau, Launch.vbs,
-Lanceur.ini, Camera.ps1) et s'installe via l'installateur de skins Rainmeter.
+Lanceur dans un sous-dossier, Camera.ps1) et s'installe via l'installateur de skins Rainmeter.
 """
 
 import struct
@@ -13,7 +13,7 @@ from pathlib import Path
 DOSSIER = Path(__file__).resolve().parent
 PAQUET = DOSSIER / "FloppyNexus-Panel.rmskin"
 SKIN = "FloppyNexusPanel"
-FICHIERS = ("FloppyNexusPanel.ini", "Launch.vbs", "Lanceur.ini", "Camera.ps1")
+FICHIERS = ("FloppyNexusPanel.ini", "Launch.vbs", "Camera.ps1", "Lanceur/Lanceur.ini")
 VERSION = "1.7.0"
 
 RMSKIN_INI = f"""[rmskin]
