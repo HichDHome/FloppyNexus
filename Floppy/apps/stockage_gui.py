@@ -22,6 +22,8 @@ from tkinter import ttk, messagebox, simpledialog
 
 import importlib.util
 
+import erreurs
+
 BG = "#eff1f7"
 PANEL = "#ffffff"
 TEXT = "#202943"
@@ -386,7 +388,8 @@ class GestionReseau:
                     self._statut("Enregistré localement — démarre le service pour l'appliquer au skin.")
                     return True
                 except OSError as exc:
-                    self._statut(f"Enregistrement impossible : {exc}", erreur=True)
+                    self._statut("Enregistrement impossible : " + erreurs.court(exc), erreur=True)
+                    erreurs.afficher(self.root, "Gestion réseau", exc, "L'enregistrement de la configuration")
                     return False
             try:
                 FICHIER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
@@ -395,7 +398,8 @@ class GestionReseau:
                 self._statut("Enregistré localement — démarre le service pour l'appliquer au skin.")
                 return True
             except OSError as exc:
-                self._statut(f"Enregistrement impossible : {exc}", erreur=True)
+                self._statut("Enregistrement impossible : " + erreurs.court(exc), erreur=True)
+                erreurs.afficher(self.root, "Gestion réseau", exc, "L'enregistrement de la configuration")
                 return False
 
     def nouveau_disque(self):
@@ -594,7 +598,8 @@ class GestionReseau:
                 sock.sendto(paquet, (diffusion, 9))
             self._statut("Paquet magique envoyé — le serveur démarre dans quelques secondes.")
         except OSError as exc:
-            self._statut(f"Envoi WOL impossible : {exc}", erreur=True)
+            self._statut("Envoi WOL impossible : " + erreurs.court(exc), erreur=True)
+            erreurs.afficher(self.root, "Réveil réseau (WOL)", exc, "L'envoi du paquet magique")
 
     def verifier_sante(self):
         def tester(hote, port):

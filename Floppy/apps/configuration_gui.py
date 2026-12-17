@@ -9,6 +9,8 @@ section lit et écrit directement les fichiers de configuration dans
 """
 
 import json
+
+import erreurs
 import os
 import re
 import socket
@@ -339,7 +341,8 @@ class Configuration:
                 sock.sendto(paquet, (diffusion, 9))
             self._statut_reveil("Paquet magique envoyé — le serveur démarre dans quelques secondes.")
         except OSError as exc:
-            self._statut_reveil(f"Envoi impossible : {exc}", erreur=True)
+            self._statut_reveil("Envoi impossible : " + erreurs.court(exc), erreur=True)
+            erreurs.afficher(self.root, "Réveil du serveur", exc, "L'envoi du paquet magique")
 
 
 def main():

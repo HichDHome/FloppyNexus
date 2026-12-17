@@ -324,6 +324,6 @@ try {
 }
 catch {
     Write-Log "ERREUR ($Action) : $($_.Exception.Message)"
-    Show-Popup "Erreur : $($_.Exception.Message)" 'FloppyNexus · Téléphone' 'Error'
+    Show-Popup "Une erreur inattendue est survenue pendant « $Action ».`n`nDétail : $($_.Exception.Message)`n`nJournal complet : $logPath" 'FloppyNexus · Téléphone' 'Error'
     exit 1
 }
