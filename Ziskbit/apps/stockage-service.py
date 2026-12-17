@@ -598,11 +598,28 @@ def reinitialiser_cache() -> None:
         _dernieres_mesures = []
 
 
+def demarrer_ecran() -> None:
+    """Lance (silencieusement) l'affichage de l'écran du boîtier (lcd-soeyi)."""
+    try:
+        import importlib.util
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lcd-soeyi.py")
+        spec = importlib.util.spec_from_file_location("ziskbit_lcd_soeyi", chemin)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        if module.demarrer():
+            ecrire_log("Écran du boîtier (lcd-soeyi) démarré.")
+        else:
+            ecrire_log("Écran du boîtier absent : affichage non démarré.")
+    except Exception as exc:
+        ecrire_log(f"Écran du boîtier non démarré : {exc}")
+
+
 def main() -> None:
     config = charger_config()
     ServiceHandler.config = config
     serveur = ThreadingHTTPServer(("127.0.0.1", config["port"]), ServiceHandler)
     ServiceHandler.serveur = serveur
+    demarrer_ecran()
     ecrire_log(f"Service stockage démarré sur le port {config['port']} : {[d['nom'] for d in config['disques']]}")
     try:
         serveur.serve_forever()

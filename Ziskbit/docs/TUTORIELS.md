@@ -261,3 +261,21 @@ Le panneau affiche en haut, à côté de CPU et RAM : l'**utilisation GPU** (nat
 Le service Gestion réseau (port 8415) interroge LibreHardwareMonitor toutes les 30 s (`/systeme`) et le skin lit cette valeur. OpenHardwareMonitor (ancêtre) est aussi reconnu. Si LibreHardwareMonitor a été fermé, le service le **relance tout seul** via la tâche planifiée (au plus une fois toutes les 10 minutes) : les températures reviennent sous ~15 secondes.
 
 **Cartes NVIDIA** : sans LibreHardwareMonitor, le service lit quand même l'utilisation et la température du GPU via `nvidia-smi` (inclus avec les pilotes NVIDIA). Le CPU, lui, a toujours besoin de LibreHardwareMonitor (ou des zones ACPI, accessibles seulement en admin).
+
+## 15. Écran du boîtier (remplace l'application MARS GAMING)
+
+L'écran segmenté du boîtier (étiquettes en verre : température CPU en haut, fréquence CPU en 4 chiffres, température GPU en bas à droite) est piloté **directement par Ziskbit** : plus besoin de l'application MARS GAMING (`LCD-CS.exe`). Le service Gestion réseau fait tourner en lui-même un petit module (`apps\lcd-soeyi.py`) qui écrit une fois par seconde les vraies valeurs sur l'écran, via l'USB (module Soeyi, VID 0x5131 / PID 0x2007) :
+
+- **Températures CPU et GPU** : LibreHardwareMonitor (tutoriel 14) et `nvidia-smi` pour le GPU ;
+- **Fréquence CPU (MHz)** : capteurs d'horloge de LibreHardwareMonitor ;
+- **Puissances CPU et GPU (W)** : envoyées aussi (usage futur de l'écran).
+
+Si LibreHardwareMonitor n'est pas lancé, le service le **relance tout seul** (tâche planifiée « Ziskbit - LibreHardwareMonitor »), comme pour le panneau.
+
+**Important — ne pas relancer l'application MARS GAMING** : si `LCD-CS.exe` tourne en même temps, les deux logiciels écrivent leurs trames en concurrence et l'écran clignote entre les deux. Son démarrage automatique est la tâche planifiée **« SoeyiAutomaticStartTask »** (lancée à l'ouverture de session, en admin) : désactive-la une fois pour toutes avec une invite admin dans PowerShell :
+
+```powershell
+Disable-ScheduledTask -TaskName 'SoeyiAutomaticStartTask'
+```
+
+L'application MARS GAMING peut rester installée (Ziskbit ne l'utilise plus du tout) ; tu peux aussi la désinstaller. Journal du module : `%TEMP%\ziskbit-lcd-soeyi.log`. Test manuel possible : `python apps\lcd-soeyi.py` depuis `C:\Ziskbit` (Ctrl+C pour arrêter).
