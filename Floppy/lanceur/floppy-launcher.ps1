@@ -46,6 +46,45 @@ function Write-Log($msg) {
     Add-Content -Path $logFile -Value $line
 }
 
+function Get-SignatureDossier {
+    # Empreinte des fichiers du dossier Floppy (chemin, taille, date) : sert a
+    # detecter une mise a jour (nouvelle copie du depot) au demarrage.
+    param([string]$Chemin)
+    $entrees = @()
+    try {
+        Get-ChildItem -LiteralPath $Chemin -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+            $entrees += ('{0}|{1}|{2}' -f $_.FullName.Substring($Chemin.Length).TrimStart('\'), $_.Length, $_.LastWriteTimeUtc.Ticks)
+        }
+    } catch {}
+    return @($entrees | Sort-Object)
+}
+
+function Log-NouvelleMaj {
+    # Compare l'empreinte actuelle a celle du demarrage precedent et journalise
+    # les fichiers ajoutes, modifies ou supprimes.
+    $etatDir = Join-Path $env:LOCALAPPDATA 'FloppyNexus'
+    $etatFile = Join-Path $etatDir 'derniere-empreinte.txt'
+    $actuelle = @(Get-SignatureDossier -Chemin $script:Dossier)
+    $avant = @()
+    try { $avant = @(Get-Content -LiteralPath $etatFile -ErrorAction Stop) } catch {}
+    if ($avant.Count -gt 0) {
+        $nouveau = @($actuelle | Where-Object { $avant -notcontains $_ })
+        $disparu = @($avant | Where-Object { $actuelle -notcontains $_ })
+        if ($nouveau.Count -gt 0 -or $disparu.Count -gt 0) {
+            Write-Log ("NOUVELLE MISE A JOUR detectee : {0} fichier(s) ajoute(s)/modifie(s), {1} supprime(s)." -f $nouveau.Count, $disparu.Count)
+            foreach ($n in ($nouveau | Select-Object -First 10)) { Write-Log ("  + {0}" -f (($n -split '\|')[0])) }
+            foreach ($n in ($disparu | Select-Object -First 10)) { Write-Log ("  - {0}" -f (($n -split '\|')[0])) }
+            if ($nouveau.Count -gt 10 -or $disparu.Count -gt 10) { Write-Log '  (liste tronquee aux 10 premiers)' }
+        } else {
+            Write-Log 'Aucune mise a jour depuis le demarrage precedent.'
+        }
+    }
+    try {
+        if (-not (Test-Path -LiteralPath $etatDir)) { New-Item -ItemType Directory -Path $etatDir -Force | Out-Null }
+        $actuelle | Set-Content -LiteralPath $etatFile -Encoding UTF8
+    } catch {}
+}
+
 function Update-Tip {
     try {
         $t = "Statut: {0} | RAM: {1}" -f $script:status, $script:ram_usage
@@ -211,6 +250,7 @@ function Start-FloppyGui {
     param([string]$Fichier, [string]$Titre)
     $pythonw = Get-PythonW
     if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
+    Write-Log ("Ouverture du volet {0} ({1})..." -f $Titre, [IO.Path]::GetFileName($Fichier))
     $nom = [IO.Path]::GetFileNameWithoutExtension($Fichier)
     $errLog = Join-Path $env:TEMP ("floppy-gui-{0}.log" -f $nom)
     $proc = Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f $Fichier) `
@@ -1126,7 +1166,15 @@ try {
             Write-Log 'Configuration caméra locale chargée'
         }
     }
-    Write-Log "Lanceur demarre"
+    Write-Log '=== Demarrage du Lanceur ==='
+    if ($Restart) { Write-Log 'Redemarrage demande depuis le menu.' }
+    Write-Log ("Dossier FloppyNexus : {0}" -f $script:Dossier)
+    Write-Log ("Windows {0} - PowerShell {1}" -f [Environment]::OSVersion.VersionString, $PSVersionTable.PSVersion)
+    $pythonwDemarrage = Get-PythonW
+    if ($pythonwDemarrage) { Write-Log ("Python des volets : {0}" -f $pythonwDemarrage) }
+    else { Write-Log 'ATTENTION : pythonw.exe introuvable, les volets ne pourront pas s ouvrir.' }
+    Log-NouvelleMaj
+    Write-Log 'Lanceur demarre'
     $notify.Visible = $true
     Check-Floppies
     $timer.Start(); $uiTimer.Start(); $logTimer.Start()
