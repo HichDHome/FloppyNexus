@@ -14,8 +14,8 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 4. [Les disquettes fournies](#les-disquettes-fournies)
 5. [Lancer depuis le téléphone : NFC et QR codes](#lancer-depuis-le-téléphone--nfc-et-qr-codes)
 6. [Le téléphone comme disque réseau](#le-téléphone-comme-disque-réseau)
-7. [Le volet MIDI : contrôleurs en lanceurs physiques](#le-volet-midi--contrôleurs-en-lanceurs-physiques)
-8. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
+7. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
+8. [Le volet MIDI : contrôleurs en lanceurs physiques](#le-volet-midi--contrôleurs-en-lanceurs-physiques)
 9. [Configuration et journaux](#configuration-et-journaux)
 10. [Sécurité et vie privée](#sécurité-et-vie-privée)
 11. [Dépannage](#dépannage)
@@ -87,6 +87,8 @@ Pour tout retirer proprement : **`Desinstaller Ziskbit.vbs`** (méthode 2) ou l'
 4. Copiez le `launch.cfg` de votre choix sur une clé USB, insérez-la : c'est tout.
 
 > Avec l'installation par assistant, `photos.vbs` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
+
+Pour mettre à jour une installation existante : double-clic sur **`Mettre-a-jour-les-applications.vbs`** (racine du dépôt) — mise à jour **fiable** : un mutex empêche deux mises à jour simultanées, tout passe par un **ZIP unique**, et le **Lanceur comme le skin Rainmeter** sont remplacés puis Rainmeter est actualisé automatiquement.
 
 Chaque module a sa fiche d'installation détaillée : [`photos-SETUP.txt`](Ziskbit/docs/photos-SETUP.txt) (Syncthing sans fil), [`scripts/dashboard/INSTALLATION.md`](Ziskbit/scripts/dashboard/INSTALLATION.md) (Daikin Onecta).
 
@@ -215,6 +217,36 @@ Le PC peut aussi monter **tout le stockage du téléphone** comme un disque rés
 
 ---
 
+## Panneau Rainmeter et applications de bureau
+
+Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14 ; sur une carte NVIDIA, l'utilisation et la température du GPU viennent aussi de `nvidia-smi`, sans rien installer), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent ⚙ **Vidéosurveillance** (réglages de la surveillance caméra : détection, clips, dossiers, conservation), ▤ **Dossier des captures** (dossier des clips enregistrés), 🖥 **Écran du boîtier** (contenu des zones, test, marche/arrêt), Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
+
+| Carte du panneau | Application ouverte | Rôle |
+|---|---|---|
+| Lanceur | Panneau Lanceur (config séparée `Lanceur\Lanceur.ini`) | Générateur de lancements, serveur NFC, icône de lancement, journal — s'ouvre **sans fermer** le tableau de bord |
+| Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight**, lumières ajoutables/supprimables dans le volet |
+| Climat | Panneau Daikin Onecta | Splits, horaires, programmation hebdomadaire |
+| Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
+| Téléphone | Menu de l'icône (Gestion réseau) / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
+| Surveillance C411 | `c411_gui.py` | Surveillances (titres à télécharger tout seuls), rangement dans tes catégories qBittorrent, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
+| Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
+| Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN), **bulles de notification activables/désactivables par service** (lanceur, gestion réseau, téléphone, photos, MIDI, C411, NFC — avec bulle de test), **surveillance caméra IP** (activation, flux, dossiers, sensibilité, conservation, démarrage auto) |
+| Surveillance caméra | `camera-surveillance.py` (service caché) | Enregistre des clips quand la caméra du portail voit une **personne**, un **animal** (dossier séparé `animaux`) ou un **véhicule arrêté** — une voiture qui passe ne déclenche rien ; les clips d'animaux sont nommés **« espèce - probabilité »** (espèces précises : oiseaux, races… ; araignées détectées en gros plan) ; réglages dans le volet Configuration |
+| Psychodata | `PsychoData.ps1` | Terminal Wikipedia : recherche, favoris, historique (menu console) |
+| MIDI | `midi_gui.py` | Contrôleurs MIDI en lanceurs physiques, **réplique photo-réaliste au bouton près** (Trigger Finger Pro, KeyLab Essential 49) : pads/faders → programme, disquette .cfg, site web ou raccourci clavier ; pads qui s'illuminent à l'appui, couleurs personnalisables, banques A/B/C/D, profils automatiques par fenêtre active (OBS, DAW...), MIDI Learn, retransmission vers FL Studio (loopMIDI), journal en direct |
+
+Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
+
+- **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`. À chaque **nouveau téléchargement démarré sur qBittorrent**, une **bulle de notification Windows** s'affiche en bas à droite (nom du torrent, taille ; une seule bulle récapitulative si plusieurs d'un coup). Les torrents sont rangés dans les **catégories qBittorrent** (FILMS, SERIES, ANIMÉS, ANIMATION, EBOOKS, MUSIQUE, TV, SPECTACLE… via la table `CATEGORIES_QBIT` du service) ; une **catégorie absente est créée automatiquement**, avec son dossier de destination `\\hichem\p\<NOM>` (`DOSSIER_CATEGORIES`), et les vieilles catégories `c411-*` sont re-rangées. Connexion WebUI compatible qBittorrent 5.3+ (`/auth/login`) et antérieures (`/login`).
+- **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI (M-Audio Trigger Finger Pro, Arturia KeyLab Essential 49 MK4) ; sert l'état au volet et au panneau via `/etat` et `/rainmeter`.
+- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\HICHEM\j`, `\\HICHEM\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (raccourci créé dans `shell:startup` par l'installeur, option « Démarrage automatique ») : le service — et donc l'écran du boîtier — se lance à l'ouverture de la session. Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**. Il pilote aussi l'**écran du boîtier** (module `lcd-soeyi.py` : températures CPU/GPU et fréquence CPU écrites une fois par seconde en USB HID, en remplacement de l'application MARS GAMING — tutoriel 15), réglable dans l'outil **Écran du boîtier** (`ecran-boitier_gui.py` : contenu de chaque zone, test « 88 », marche/arrêt, état en direct).
+
+Les **contrôleurs MIDI** ont leur section dédiée : [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) (réplique photo-réaliste, actions, banques, profils, retransmission loopMIDI vers FL Studio). Le panneau affiche la banque active et le dernier déclenchement via la carte **Contrôleurs MIDI**, où les **faders et knobs s'assignent en direct** (faders horizontaux, knobs avec angle de départ corrigé) — et la carte **Psychodata** ouvre le terminal Wikipedia. **Guide illustré pas à pas** (captures d'écran, mapping, banques, profils, couleurs, retransmission) : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md).
+
+L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
+
+---
+
 ## Le volet MIDI : contrôleurs en lanceurs physiques
 
 Les contrôleurs MIDI branchés au PC deviennent des **lanceurs physiques** : chaque pad, fader, knob ou bouton déclenche une action — lancer un programme, monter une disquette, ouvrir un site, envoyer un raccourci clavier — **tout en continuant de jouer normalement dans FL Studio ou un autre DAW**.
@@ -258,36 +290,12 @@ Avec une **sortie MIDI virtuelle [loopMIDI](https://www.tobias-erichsen.de/softw
 - Layouts calibrés : [`Ziskbit/apps/layouts/`](Ziskbit/apps/layouts/) (`m-audio-trigger-finger-pro.json`, `arturia-keylab-essential-49-mk4.json`) ; cartes MIDI par défaut, numéros de notes/CC et réglages matériel documentés.
 - L'ancien `C:\Ziskbit\midi-deck.json` est **importé automatiquement** au premier lancement.
 - Fiches techniques complètes du matériel (dimensions, messages MIDI par défaut, réglage des couleurs sur le matériel, manuels PDF) : [`docs/materiel/MIDI-MATERIEL.md`](docs/materiel/MIDI-MATERIEL.md).
-- **Guide illustré pas à pas du volet** (captures d'écran, premier mapping, types d'actions, banques, profils, couleurs, retransmission, dépannage) : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md).
-
----
-
-## Panneau Rainmeter et applications de bureau
-
-Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14 ; sur une carte NVIDIA, l'utilisation et la température du GPU viennent aussi de `nvidia-smi`, sans rien installer), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
-
-| Carte du panneau | Application ouverte | Rôle |
-|---|---|---|
-| Lanceur | Panneau Lanceur (config séparée `Lanceur\Lanceur.ini`) | Générateur de lancements, serveur NFC, icône de lancement, journal — s'ouvre **sans fermer** le tableau de bord |
-| Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight**, lumières ajoutables/supprimables dans le volet |
-| Climat | Panneau Daikin Onecta | Splits, horaires, programmation hebdomadaire |
-| Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
-| Téléphone | Menu de l'icône (Gestion réseau) / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
-| Surveillance C411 | `c411_gui.py` | Surveillances (titres à télécharger tout seuls), rangement dans tes catégories qBittorrent, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
-| Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
-| Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN), **bulles de notification activables/désactivables par service** (lanceur, gestion réseau, téléphone, photos, MIDI, C411, NFC — avec bulle de test), **surveillance caméra IP** (activation, flux, dossiers, sensibilité, conservation, démarrage auto) |
-| Surveillance caméra | `camera-surveillance.py` (service caché) | Enregistre des clips quand la caméra du portail voit une **personne**, un **animal** (dossier séparé `animaux`) ou un **véhicule arrêté** — une voiture qui passe ne déclenche rien ; réglages dans le volet Configuration |
-| MIDI | `midi_gui.py` | Contrôleurs MIDI en lanceurs physiques, **réplique photo-réaliste au bouton près** (Trigger Finger Pro, KeyLab Essential 49) : pads/faders → programme, disquette .cfg, site web ou raccourci clavier ; pads qui s'illuminent à l'appui, couleurs personnalisables, banques A/B/C/D, profils automatiques par fenêtre active (OBS, DAW...), MIDI Learn, retransmission vers FL Studio (loopMIDI), journal en direct |
-
-Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
-
-- **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`. À chaque **nouveau téléchargement démarré sur qBittorrent**, une **bulle de notification Windows** s'affiche en bas à droite (nom du torrent, taille ; une seule bulle récapitulative si plusieurs d'un coup). Les torrents sont rangés dans les **catégories qBittorrent** (FILMS, SERIES, ANIMÉS, ANIMATION, EBOOKS, MUSIQUE, TV, SPECTACLE… via la table `CATEGORIES_QBIT` du service) ; une **catégorie absente est créée automatiquement**, avec son dossier de destination `\\hichem\p\<NOM>` (`DOSSIER_CATEGORIES`), et les vieilles catégories `c411-*` sont re-rangées. Connexion WebUI compatible qBittorrent 5.3+ (`/auth/login`) et antérieures (`/login`).
-- **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI (M-Audio Trigger Finger Pro, Arturia KeyLab Essential 49 MK4) ; sert l'état au volet et au panneau via `/etat` et `/rainmeter`.
-- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\HICHEM\j`, `\\HICHEM\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (raccourci créé dans `shell:startup` par l'installeur, option « Démarrage automatique ») : le service — et donc l'écran du boîtier — se lance à l'ouverture de la session. Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**. Il pilote aussi l'**écran du boîtier** (module `lcd-soeyi.py` : températures CPU/GPU et fréquence CPU écrites une fois par seconde en USB HID, en remplacement de l'application MARS GAMING — tutoriel 15), réglable dans l'outil **Écran du boîtier** (`ecran-boitier_gui.py` : contenu de chaque zone, test « 88 », marche/arrêt, état en direct).
-
-Les **contrôleurs MIDI** ont leur section dédiée : [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) (réplique photo-réaliste, actions, banques, profils, retransmission loopMIDI vers FL Studio). Le panneau affiche la banque active et le dernier déclenchement via la carte **Contrôleurs MIDI**. **Guide illustré pas à pas** (captures d'écran, mapping, banques, profils, couleurs, retransmission) : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md).
-
-L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
+- **Robustesse MIDI** : les ports sont reconnus malgré la **renumérotation Windows** (rebranchement, hub USB) ; l'ouverture et l'énumération des ports ne peuvent plus bloquer le volet (appels `rtmidi` passés dans un **sous-processus tuable**) ; la **sortie MIDI** est résolue par nom de base, plus besoin du nom exact du port.
+- **Réactivité** : les actions continues (faders, knobs) sont **coalescées** (une seule application en vol, pas d'engorgement) et la connexion **OBS est persistante** (reconnexion automatique).
+- **Écran LCD du Trigger Finger Pro piloté par Ziskbit** : réécrit en dynamique — banque active, profil, dernier contrôle déclenché et son action.
+- **Voicemeeter** passe par l'API officielle `VBVMR_*` (compatibilité étendue) ; layout TFP : knobs sur CC 0-3.
+- **Diagnostic** : `/etat` expose aussi un tampon des derniers messages MIDI bruts (utile pour caler un layout).
+- **Guide illustré pas à pas du volet** (captures d'écran, premier mapping, types d'actions, banques, profils, couleurs, retransmission, dépannage — avec **préambule des réglages matériels recommandés**) : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md).
 
 ---
 
