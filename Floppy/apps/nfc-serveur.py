@@ -292,6 +292,30 @@ def renommer_action(ancien: str, nouveau: str) -> tuple[bool, str]:
                   "Reecris le tag NFC ou reimprime le QR : l'ancienne URL ne repond plus.")
 
 
+def supprimer_action(nom: str) -> tuple[bool, str]:
+    """Retire une action de nfc.json et supprime son dossier disquette.
+
+    Le tag NFC ou le QR code deja ecrits ne repondront plus : page(404).
+    """
+    config, _cree = charger_config()
+    actions = config.get("actions") if isinstance(config.get("actions"), dict) else {}
+    if nom not in actions:
+        return False, f"Action inconnue : {nom}"
+    actions.pop(nom)
+    config["actions"] = actions
+    with CONFIG_PATH.open("w", encoding="utf-8") as fh:
+        json.dump(config, fh, indent=2, ensure_ascii=False)
+    dossier = DOSSIER / "disquettes" / nom
+    if dossier.is_dir():
+        try:
+            shutil.rmtree(dossier)
+        except Exception as exc:
+            log(f"Suppression du dossier {dossier} impossible : {exc}")
+    log(f"Action supprimee : {nom}")
+    return True, (f"Action supprimee : {nom}. Le tag NFC ou le QR code "
+                  "deja ecrits ne repondent plus.")
+
+
 # ---------------------------------------------------------------------
 #  Pages HTML (volontairement minuscules)
 # ---------------------------------------------------------------------
