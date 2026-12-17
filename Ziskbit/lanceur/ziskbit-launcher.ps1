@@ -53,7 +53,9 @@ $logFile = Join-Path $env:TEMP "ziskbit-launcher.log"
 
 function Write-Log($msg) {
     $line = "{0:dd/MM/yyyy HH:mm:ss}  {1}" -f (Get-Date), $msg
-    Write-Host $line
+    # Compile (Ziskbit-Lanceur.exe, -noConsole) : Write-Host serait affiche
+    # dans une MessageBox par l'hote ps2exe (une boite par battement de coeur !).
+    if (-not $script:Compile) { Write-Host $line }
     Add-Content -Path $logFile -Value $line
 }
 
