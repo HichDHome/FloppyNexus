@@ -25,6 +25,11 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.4
+
+- **Carte MIDI : bouton dessous** : « Ouvrir le volet » se place maintenant sous le titre, comme sur les autres cartes (la carte passe à la même hauteur, 132 px). Le bas du panneau (Outils rapides, boutons, version) est décalé en conséquence.
+- **Jauge Téléphone dégagée du bord** : dans la carte Gestion réseau, la 4ᵉ jauge collait au bord bas du cadre (4 px). L'espacement des rangées passe de 42 à 38 px : il reste désormais 16 px sous la dernière jauge, comme sur les côtés.
+
 ## Nouveautés v1.16.3
 
 - **Ligne parasite supprimée** : un trait horizontal hérité de l'ancienne mise en page (704 px, `MeterDivider`) traversait la zone du haut — la ligne des températures « CPU · GPU » et la météo. Il est retiré : les cartes ont déjà leur propre contour, la séparation est nette.
