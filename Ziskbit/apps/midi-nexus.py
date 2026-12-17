@@ -1393,8 +1393,8 @@ def slots_panneau(deck: dict, profil: str, moteur=None) -> tuple:
             titre = re.sub(r"[;|=]", " ", str(entry.get("titre") or "")).strip()
             if not titre:
                 titre = str(entry.get("type") or "mappé")
-            # faders : nom complet sous la barre ; knobs : place limitée
-            limite = 10 if est_knob else 60
+            # faders : nom complet sous la barre ; knobs : cellule de 80 px
+            limite = 13 if est_knob else 60
             if len(titre) > limite:
                 titre = titre[:limite - 1] + "…"
             cible.append((titre, valeur))
