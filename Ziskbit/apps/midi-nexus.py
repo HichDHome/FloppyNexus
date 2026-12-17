@@ -11,8 +11,12 @@ Lancé par le volet « MIDI » (midi_gui.py), qui sert aussi d'éditeur.
 """
 
 import ctypes
+import base64
+import hashlib
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -315,6 +319,7 @@ def envoyer_raccourci(combine: str):
     subprocess.run(
         ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
         capture_output=True, timeout=6, check=False,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
 
@@ -398,6 +403,215 @@ def piloter_voicemeeter(entry, valeur=None):
         )
 
 
+COMMANDES_OBS = ("scene", "record", "stream", "mute", "volume", "replay")
+
+OBS_PAR_DEFAUT = {"hote": "127.0.0.1", "port": 4455, "mot_de_passe": ""}
+FICHIER_OBS = DOSSIER_DONNEES / "obs-websocket.json"
+
+
+def obs_config() -> dict:
+    cfg = dict(OBS_PAR_DEFAUT)
+    try:
+        brut = json.loads(FICHIER_OBS.read_text(encoding="utf-8-sig"))
+        if isinstance(brut, dict):
+            cfg.update({k: brut[k] for k in OBS_PAR_DEFAUT if k in brut})
+    except Exception:
+        pass
+    try:
+        cfg["port"] = int(cfg.get("port") or 4455)
+    except (TypeError, ValueError):
+        cfg["port"] = 4455
+    return cfg
+
+
+def obs_enregistrer_config(cfg: dict) -> None:
+    FICHIER_OBS.parent.mkdir(parents=True, exist_ok=True)
+    FICHIER_OBS.write_text(
+        json.dumps({k: cfg.get(k, OBS_PAR_DEFAUT[k]) for k in OBS_PAR_DEFAUT},
+                   ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def piloter_obs(entry, valeur=None, cfg=None):
+    """Pilotage natif d'OBS Studio via obs-websocket (v5, port 4455).
+
+    Cible = commande OBS : scene, record, stream, mute, volume ou replay.
+    Arguments = nom de la scène (scene) ou de la source audio (mute/volume).
+    volume : vide = valeur fixe 0 dB, ou fader/knob (0-127 → -60/+6 dB).
+    """
+    cfg = cfg or obs_config()
+    commande = str(entry.get("cible") or "").strip().lower()
+    parametre = str(entry.get("args") or "").strip()
+    if commande not in COMMANDES_OBS:
+        raise RuntimeError(
+            "Commande OBS inconnue : « " + (commande or "vide") + " ». "
+            "Mets-en une en Cible : " + ", ".join(COMMANDES_OBS) + "."
+        )
+    if commande == "scene":
+        if not parametre:
+            raise RuntimeError(
+                "Nom de scène manquant : mets-le en Arguments (ex : « Scène 1 »), "
+                "orthographié exactement comme dans OBS."
+            )
+        _obs_requete("SetCurrentProgramScene", {"sceneName": parametre}, cfg)
+        return
+    if commande == "record":
+        _obs_requete("ToggleRecord", {}, cfg)
+        return
+    if commande == "stream":
+        _obs_requete("ToggleStream", {}, cfg)
+        return
+    if commande == "replay":
+        _obs_requete("SaveReplayBuffer", {}, cfg)
+        return
+    if not parametre:
+        raise RuntimeError(
+            "Nom de source manquant : mets-le en Arguments (ex : « Microfone » ou « Bureau »), "
+            "orthographié exactement comme dans OBS (Mixer audio)."
+        )
+    if commande == "mute":
+        _obs_requete("ToggleMute", {"inputName": parametre}, cfg)
+        return
+    if valeur is None:
+        db = 0.0
+    else:
+        db = -60.0 + (max(0, min(127, int(valeur))) / 127.0) * 66.0
+    _obs_requete("SetInputVolume", {"inputName": parametre, "inputVolumeDb": round(db, 1)}, cfg)
+
+
+def obs_tester(cfg: dict = None) -> str:
+    infos = _obs_requete("GetVersion", {}, cfg or obs_config())
+    return str(infos.get("obsWebSocketVersion") or infos.get("obsVersion") or "OBS")
+
+
+def _obs_requete(commande: str, donnees: dict, cfg: dict) -> dict:
+    hote = str(cfg.get("hote") or "127.0.0.1")
+    port = int(cfg.get("port") or 4455)
+    cle = base64.b64encode(os.urandom(16)).decode("ascii")
+    try:
+        sock = socket.create_connection((hote, port), timeout=4)
+    except OSError as exc:
+        raise RuntimeError(
+            f"Impossible de joindre OBS sur {hote}:{port} ({exc}). "
+            "Dans OBS : Outils → WebSocket Server Settings → « Enable WebSocket server », "
+            "note le port (4455 par défaut), puis reporte-le dans le volet MIDI."
+        )
+    try:
+        sock.sendall((
+            f"GET / HTTP/1.1\r\nHost: {hote}:{port}\r\nUpgrade: websocket\r\n"
+            f"Connection: Upgrade\r\nSec-WebSocket-Key: {cle}\r\n"
+            f"Sec-WebSocket-Version: 13\r\n\r\n"
+        ).encode("ascii"))
+        reste = b""
+        while b"\r\n\r\n" not in reste:
+            morceau = sock.recv(4096)
+            if not morceau:
+                raise RuntimeError("Connexion fermée par OBS pendant la poignée de main WebSocket.")
+            reste += morceau
+        entetes, reste = reste.split(b"\r\n\r\n", 1)
+        if b" 101 " not in entetes.split(b"\r\n", 1)[0]:
+            raise RuntimeError(
+                "OBS a refusé la connexion WebSocket : vérifie que le serveur obs-websocket "
+                "est activé (Outils → WebSocket Server Settings) et que le port est bon."
+            )
+
+        def lire_trame():
+            nonlocal reste
+            while len(reste) < 2:
+                morceau = sock.recv(4096)
+                if not morceau:
+                    raise RuntimeError(
+                        "Connexion fermée par OBS en pleine lecture — le serveur obs-websocket "
+                        "a probablement été arrêté ou le port est occupé par autre chose."
+                    )
+                reste += morceau
+            longueur = reste[1] & 0x7F
+            pos = 2
+            if longueur == 126:
+                while len(reste) < 4:
+                    morceau = sock.recv(4096)
+                    if not morceau:
+                        raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
+                    reste += morceau
+                longueur = struct.unpack(">H", reste[2:4])[0]
+                pos = 4
+            elif longueur == 127:
+                while len(reste) < 10:
+                    morceau = sock.recv(4096)
+                    if not morceau:
+                        raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
+                    reste += morceau
+                longueur = struct.unpack(">Q", reste[2:10])[0]
+                pos = 10
+            while len(reste) < pos + longueur:
+                morceau = sock.recv(4096)
+                if not morceau:
+                    raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
+                reste += morceau
+            charge = reste[pos:pos + longueur]
+            reste = reste[pos + longueur:]
+            return json.loads(charge.decode("utf-8"))
+
+        def envoyer_trame(objet):
+            charge = json.dumps(objet).encode("utf-8")
+            masque = os.urandom(4)
+            entete = bytearray([0x81])
+            n = len(charge)
+            if n < 126:
+                entete.append(0x80 | n)
+            elif n < 65536:
+                entete.append(0x80 | 126)
+                entete += struct.pack(">H", n)
+            else:
+                entete.append(0x80 | 127)
+                entete += struct.pack(">Q", n)
+            entete += masque
+            entete += bytes(octet ^ masque[i % 4] for i, octet in enumerate(charge))
+            sock.sendall(bytes(entete))
+
+        bonjour = lire_trame()
+        identite = {"rpcVersion": 11}
+        auth = (bonjour.get("d") or {}).get("authentication")
+        if auth:
+            mot_de_passe = str(cfg.get("mot_de_passe") or "")
+            if not mot_de_passe:
+                raise RuntimeError(
+                    "obs-websocket exige un mot de passe : remplis « Mot de passe OBS » "
+                    "dans le volet MIDI (celui d'Outils → WebSocket Server Settings) puis réessaie."
+                )
+            clef = base64.b64encode(hashlib.sha256(
+                (mot_de_passe + auth["salt"]).encode("utf-8")).digest()).decode("ascii")
+            identite["authentication"] = base64.b64encode(hashlib.sha256(
+                (clef + auth["challenge"]).encode("utf-8")).digest()).decode("ascii")
+        envoyer_trame({"op": 1, "d": identite})
+        while True:
+            message = lire_trame()
+            if message.get("op") == 2:
+                break
+            if message.get("op") in (3, 9):
+                raise RuntimeError(
+                    "OBS a refusé l'identification : le mot de passe obs-websocket "
+                    "ne correspond pas (Outils → WebSocket Server Settings)."
+                )
+        identifiant = f"ziskbit-{int(time.time() * 1000)}"
+        envoyer_trame({"op": 6, "d": {
+            "requestType": commande, "requestId": identifiant, "requestData": donnees or {}}})
+        while True:
+            message = lire_trame()
+            if message.get("op") == 7 and (message.get("d") or {}).get("requestId") == identifiant:
+                statut = message["d"].get("requestStatus") or {}
+                if not statut.get("result"):
+                    raise RuntimeError(
+                        f"OBS a refusé « {commande} » : {statut.get('comment') or ('code ' + str(statut.get('code')))}. "
+                        "Vérifie le nom exact de la scène ou de la source dans OBS."
+                    )
+                return message["d"].get("responseData") or {}
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
 def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict, valeur=None):
     if not entry_valide(entry):
         return False
@@ -412,7 +626,8 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
     try:
         if type_action == "launch_exe" and cible:
             commande = [cible] + (args.split() if args else [])
-            subprocess.Popen(commande, shell=False, cwd=str(Path(cible).parent))
+            subprocess.Popen(commande, shell=False, cwd=str(Path(cible).parent),
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         elif type_action == "url" and cible:
             os.startfile(cible)
         elif type_action == "disquette" and cible:
@@ -420,9 +635,12 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
         elif type_action == "hotkey" and cible:
             envoyer_raccourci(cible)
         elif type_action == "commande" and cible:
-            subprocess.Popen((cible + " " + args).strip(), shell=True)
+            subprocess.Popen((cible + " " + args).strip(), shell=True,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         elif type_action == "voicemeeter":
             piloter_voicemeeter(entry, valeur)
+        elif type_action == "obs":
+            piloter_obs(entry, valeur)
         else:
             return False
     except Exception as exc:
@@ -471,7 +689,8 @@ def lancer_disquette(chemin_cfg: Path):
             app = str(racine / app)
         arguments = cfg.get("args", "")
         subprocess.Popen([app] + (arguments.split() if arguments else []),
-                         cwd=str(Path(app).parent))
+                         cwd=str(Path(app).parent),
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 # ---------------------------------------------------------------------------

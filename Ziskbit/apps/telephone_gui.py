@@ -328,7 +328,8 @@ class AssistantTelephone:
             return
         self._enregistrer()
         subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                          "-File", str(SCRIPT_TELEPHONE), "-Action", "connecter"])
+                          "-File", str(SCRIPT_TELEPHONE), "-Action", "connecter"],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self._statut("Connexion lancée — une fenêtre confirmera le montage de T:.")
 
     def ouvrir_guide(self):
@@ -405,7 +406,8 @@ class AssistantTelephone:
         if not SCRIPT_PHOTOS.is_file():
             self._statut(f"photos.vbs introuvable : {SCRIPT_PHOTOS}", erreur=True)
             return
-        subprocess.Popen(["wscript.exe", str(SCRIPT_PHOTOS)])
+        subprocess.Popen(["wscript.exe", str(SCRIPT_PHOTOS)],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self._statut("Import lancé — l'album s'ouvrira s'il y a de nouvelles photos.")
 
 

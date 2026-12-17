@@ -239,6 +239,8 @@ Un clic sur un contrôle (ou un **MIDI Learn** — bouton dédié, puis touche l
 | **Disquette** (.cfg) | Monte une disquette : réutilise les formats `launch.cfg` (`exe`, `url`, `steam`) — une disquette devient un pad |
 | **Site web** | Ouvre l'URL dans le navigateur par défaut |
 | **Raccourci clavier** | Envoie la combinaison à la **fenêtre active** (ex : `Ctrl+R` pour OBS) |
+| **OBS Studio** (obs-websocket) | Contrôle **natif** d'OBS : changer de **scène**, démarrer/arrêter **enregistrement** ou **stream**, couper une **source audio**, **volume** d'une source piloté par fader/knob (0-127 → −60/+6 dB), **buffer de replay**. À activer une fois dans OBS : Outils → **WebSocket Server Settings** (port 4455, mot de passe réglable dans le volet, bouton « Tester OBS ») |
+| **Voicemeeter** (paramètre) | Fader/knob → volume Voicemeeter en direct, bouton → on/off |
 
 ### Banques et profils automatiques
 
@@ -329,6 +331,7 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 |---|---|
 | « pas de launch.cfg a la racine » dans le journal | Le fichier s'appelle `launch.cfg.txt` (extensions masquées) ou n'est pas à la racine |
 | La disquette est visible dans Ce PC mais pas dans le lanceur | Clé USB 3.0 / SSD externe déclarée « Disque local » ? C'est géré depuis la mise à jour du 17/12 : mettez la copie à jour (`Mettre-a-jour-les-applications.vbs`). Sinon, vérifiez que `launch.cfg` est bien à la racine |
+| Des fenêtres noires (console) clignotent toutes les quelques secondes | Anciennes versions interrogeaient les températures avec des fenêtres visibles : corrigé — mettez la copie à jour (`Mettre-a-jour-les-applications.vbs`) |
 | `appid manquant ou invalide` (Steam) | Le `appid=` doit contenir uniquement des chiffres ; les commentaires doivent être sur leur propre ligne |
 | Le chemin avec accents n'est pas trouvé (ex. `Pokémon`) | Enregistrez le `.cfg` en **UTF-8 avec BOM** (Notepad : encodage « UTF-8 avec BOM ») |
 | La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez le nom et l'IP dans `~\tuya\lampe_lampes.json` (modifiable aussi dans le volet) |
