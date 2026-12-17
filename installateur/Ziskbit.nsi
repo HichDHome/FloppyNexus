@@ -22,7 +22,7 @@ Unicode true
 !include "Sections.nsh"
 
 !define APPNAME "Ziskbit"
-!define APPVERSION "1.0.0"
+!define APPVERSION "1.1.0"
 !define PUBLISHER "HichDHome"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ziskbit"
 
@@ -45,7 +45,9 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${PUBLISHER}"
 !define MUI_FINISHPAGE_RUN_TEXT "Lancer Ziskbit maintenant"
 
 Function LancerApresInstall
-    Exec '"$WINDIR\System32\wscript.exe" "$INSTDIR\lanceur\lanceur-disquettes.vbs"'
+    ; Ziskbit-Lanceur.exe : meme lanceur, mais visible dans le Gestionnaire
+    ; des taches sous son propre nom et sa propre icone (et non powershell.exe).
+    Exec '"$INSTDIR\lanceur\Ziskbit-Lanceur.exe"'
 FunctionEnd
 
 !insertmacro MUI_PAGE_WELCOME
@@ -133,14 +135,18 @@ fin_python:
 SectionEnd
 
 Section "Demarrage automatique avec Windows" SEC_STARTUP
-    CreateShortCut "$SMSTARTUP\Ziskbit.lnk" "$WINDIR\System32\wscript.exe" \
-        '"$INSTDIR\lanceur\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0 "" "" "Demarre Ziskbit avec Windows"
+    ; Lanceur compile : apparaît comme Ziskbit-Lanceur.exe (et non
+    ; powershell.exe) dans le Gestionnaire des taches.
+    CreateShortCut "$SMSTARTUP\Ziskbit.lnk" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" \
+        "" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" 0 "" "" "Demarre Ziskbit avec Windows"
 SectionEnd
 
 Section "Raccourcis menu Demarrer" SEC_MENU
     CreateDirectory "$SMPROGRAMS\Ziskbit"
-    CreateShortCut "$SMPROGRAMS\Ziskbit\Ziskbit.lnk" "$WINDIR\System32\wscript.exe" \
-        '"$INSTDIR\lanceur\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0
+    CreateShortCut "$SMPROGRAMS\Ziskbit\Ziskbit.lnk" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" \
+        "" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" 0
+    CreateShortCut "$SMPROGRAMS\Ziskbit\Ziskbit - Configuration.lnk" "$INSTDIR\apps\Ziskbit.exe" \
+        "" "$INSTDIR\apps\Ziskbit.exe" 0
     CreateShortCut "$SMPROGRAMS\Ziskbit\Desinstaller Ziskbit.lnk" "$INSTDIR\Desinstaller.exe"
 SectionEnd
 

@@ -98,8 +98,16 @@ try {
     Info "Verification du demarrage automatique..."
     $wsShell = New-Object -ComObject WScript.Shell
     $lnk = $wsShell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Ziskbit.lnk'))
-    $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
-    $lnk.Arguments = '"' + (Join-Path (Join-Path $inst 'lanceur') 'lanceur-disquettes.vbs') + '"'
+    $exeLanceur = Join-Path (Join-Path $inst 'lanceur') 'Ziskbit-Lanceur.exe'
+    if (Test-Path -LiteralPath $exeLanceur) {
+        # Lanceur compile : visible comme Ziskbit-Lanceur.exe dans le
+        # Gestionnaire des taches (au lieu de powershell.exe).
+        $lnk.TargetPath = $exeLanceur
+        $lnk.Arguments = ''
+    } else {
+        $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
+        $lnk.Arguments = '"' + (Join-Path (Join-Path $inst 'lanceur') 'lanceur-disquettes.vbs') + '"'
+    }
     $lnk.Save()
 
     Info "Redemarrage du service Gestion reseau (sinon l'ancien code tourne encore en memoire)..."
