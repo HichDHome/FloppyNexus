@@ -973,6 +973,14 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
 
     badge = str(entry.get("badge") or titre)
     dernier_badge.update(badge=badge, titre=titre, quand=time.strftime("%H:%M:%S"))
+    # Surcouche visuelle : pastille en bas d'ecran (picto + titre + arc/%).
+    try:
+        import surcouche
+        pourcent = None if valeur is None else int(round(max(0, min(127, int(valeur))) * 100 / 127.0))
+        surcouche.SURCOUCHE.afficher(
+            surcouche.PICTOS.get(type_action, "🎛️"), pourcent, titre)
+    except Exception:
+        pass
     # Action continue (gain/volume suivi de fader) : pas de notification
     # Windows ni de ligne de journal à chaque message CC — un balayage de
     # fader générait des dizaines de toasts et de lignes par seconde.
