@@ -7,6 +7,16 @@ Fiches de référence des contrôleurs utilisés par le volet **MIDI** de Ziskbi
 - Manuel complet : [trigger-finger-pro-manuel.pdf](trigger-finger-pro-manuel.pdf)
 - Photo : [trigger-finger-pro.webp](trigger-finger-pro.webp)
 
+### Forme et dimensions
+
+Format « boîte à rythmes » posé à plat : moitié gauche = contrôles (knobs, faders, boutons), moitié droite = grille de pads 4×4, rangée de 16 pas-à-pas sur toute la largeur en bas.
+
+| | |
+|---|---|
+| Dimensions (L × P × H) | 33,7 × 30,8 × 7,0 cm (13,25″ × 12,13″ × 2,75″) |
+| Poids | 1,95 kg |
+| Alimentation | USB (adaptateur 6 V DC optionnel) |
+
 ### Matériel
 
 | Élément | Détail |
@@ -47,6 +57,16 @@ Côté Ziskbit : clic sur un pad dans le volet MIDI → **« Couleur du contrôl
 
 - Manuel complet (FR) : [keylab-essential-49-manuel-FR.pdf](keylab-essential-49-manuel-FR.pdf)
 - Photo : [keylab-essential-49.webp](keylab-essential-49.webp)
+
+### Forme et dimensions
+
+Format clavier maître : panneau de contrôles (pads 2×4, écran + molette, knobs, faders) au-dessus des 49 touches ; roues pitch/mod à gauche.
+
+| | |
+|---|---|
+| Dimensions (L × P × H) | 79,0 × 24,0 × 7,0 cm |
+| Poids | 2,76 kg |
+| Alimentation | USB |
 
 ### Matériel
 
