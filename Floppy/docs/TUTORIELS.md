@@ -13,9 +13,10 @@ Les chemins supposent l'installation par le setup (`C:\Floppy`, Python embarqué
 6. [Surveillance C411 (qBittorrent)](#6-surveillance-c411)
 7. [Panneau Rainmeter](#7-panneau-rainmeter)
 8. [Gestion réseau (disques, WOL, santé)](#8-gestion-réseau)
-9. [Caméra IP](#9-caméra-ip)
-10. [Lanceur, générateur, NFC et QR codes](#10-lanceur-générateur-nfc-et-qr-codes)
-11. [Dépannage général](#11-dépannage-général)
+9. [Volet Configuration (météo, réveil serveur)](#9-volet-configuration)
+10. [Caméra IP](#10-caméra-ip)
+11. [Lanceur, générateur, NFC et QR codes](#11-lanceur-générateur-nfc-et-qr-codes)
+12. [Dépannage général](#12-dépannage-général)
 
 ---
 
@@ -181,21 +182,28 @@ Ouvre l'application : carte **Gestion réseau** du skin (ou `stockage_gui.py`).
 5. **Seuil d'alerte** : 95 % par défaut (`"seuil_alerte": 95` dans `%LOCALAPPDATA%\FloppyNexus\stockage.json`). Au dépassement : jauge rouge, popup, ballon tray.
 6. Service : **Démarrer le service** dans l'app, ou `stockage-demarrer.vbs` dans `shell:startup`.
 
-## 9. Caméra IP
+## 9. Volet Configuration
+
+Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « Outils rapides »), menu de l'icône du Lanceur → **Configuration**, ou `configuration_gui.py`.
+
+1. **Météo du skin** : entre ton **code postal** → **Rechercher** → double-clic sur ta commune → **Enregistrer cette commune**. La température et le picto (soleil, pluie, neige…) apparaissent à côté de la date du panneau sous 10 minutes (service stockage démarré requis). Config dans `%LOCALAPPDATA%\FloppyNexus\meteo.json`.
+2. **Réveil serveur (Wake-on-LAN)** : tape l'**adresse MAC** du PC serveur (sur le serveur : `ipconfig /all` → « Adresse physique ») → **Enregistrer**. Le bouton **⚡ Réveil serveur** du volet Gestion réseau n'en demandera plus. **⚡ Tester le réveil** envoie tout de suite le paquet magique. Le serveur doit avoir WOL activé dans son BIOS + Windows (gestionnaire de périphériques → carte réseau → « Autoriser ce périphérique à réveiller l'ordinateur »).
+
+## 10. Caméra IP
 
 1. La caméra doit avoir un **flux RTSP** local (URL du type `rtsp://192.168.1.XXX:554/11` — voir la doc de la caméra).
 2. **Identifiants** : l'app « Préparer les appareils » (bouton du skin) enregistre l'URL et les identifiants dans le **coffre Windows** (`cmdkey`), jamais en clair dans les fichiers.
 3. La disquette **Cam IP** (ou la carte du panneau) lit le flux dans **VLC**.
 4. Config : `nfc.json` / config caméra locale (`HasApp`, `StreamUrl`).
 
-## 10. Lanceur, générateur, NFC et QR codes
+## 11. Lanceur, générateur, NFC et QR codes
 
 1. **Disquettes** : chaque clé USB porte `launch.cfg` (type `exe`, `steam`, `xbox`, `url`, `ipcamera`) — insérée, elle lance l'action. Format détaillé dans le README.
 2. **Générateur de lancements** (panneau Lanceur) : une définition produit disquette + tag NFC + QR code à la fois. Boutons « Parcourir » qui listent les jeux Steam installés et les applis Xbox/Store.
 3. **Serveur NFC** : menu de l'icône → « Serveur NFC » ; première ouverture → `nfc.json` (token secret) + page des tags avec QR imprimables. Détails : [`Floppy/NFC-SETUP.txt`](../Floppy/NFC-SETUP.txt).
 4. **Icône de lancement** (tray) : menu complet (caméra, éclairage, climat, téléphone, C411, gestion réseau…).
 
-## 11. Dépannage général
+## 12. Dépannage général
 
 | Problème | Où regarder |
 |---|---|

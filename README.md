@@ -226,12 +226,13 @@ FloppyNexus se pilote aussi depuis un **panneau Rainmeter** (`FloppyNexusPanel`,
 | Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
 | Téléphone | Menu de l'icône / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
 | Surveillance C411 | `c411_gui.py` | Surveillances, catégories C411, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
-| Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), 🌤 réglage de la météo, panneau santé |
+| Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
+| Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN) |
 
 Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
 
 - **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`.
-- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p` ou disques locaux `C:`) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`). Il sert aussi la **météo locale** (`/meteo`) : température et picto (☀ 🌧 ❄ ⛈…) affichés à côté de la date du skin, commune choisie par code postal dans l'application **Gestion réseau** (bouton **🌤 Météo**).
+- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p` ou disques locaux `C:`) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`). Il sert aussi la **météo locale** (`/meteo`) : température et picto (☀ 🌧 ❄ ⛈…) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**.
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya, sans configuration supplémentaire.
 
@@ -319,6 +320,7 @@ Floppy/                                        # Le programme installé dans C:\
 │   ├── c411-service.py / c411_gui.py          # Surveillance C411 : service local + fenêtre
 │   ├── c411-control.ps1 / c411-configurer.ps1
 │   ├── stockage-service.py / stockage_gui.py  # Gestion réseau (port 8415)
+│   ├── configuration_gui.py                   # Volet Configuration (météo, réveil serveur)
 │   ├── stockage-demarrer.vbs                  # Démarrage auto du service gestion réseau
 │   ├── telephone-disque.ps1 / telephone_gui.py  # Téléphone en disque réseau (T:)
 │   ├── nfc-serveur.py / nfc-generateur.py     # Tags NFC & QR codes
