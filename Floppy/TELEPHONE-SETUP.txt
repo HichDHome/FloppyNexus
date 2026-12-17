@@ -1,4 +1,4 @@
-============================================================
+﻿============================================================
  TELEPHONE COMME DISQUE RESEAU - installation (10 minutes)
 ============================================================
 
@@ -83,6 +83,22 @@ Plus besoin de la cle USB « Photos » pour lancer l'import :
 - Ou application « Gestion reseau » -> bouton « ⇪ Photos »
 Le script importe les nouvelles photos (Syncthing), les range
 par annee/mois et ouvre l'album HTML, comme la disquette.
+
+------------------------------------------------------------
+SURVEILLANCE AUTOMATIQUE (nouveau)
+------------------------------------------------------------
+
+Des que le Lanceur tourne, une petite surveillance cachee
+s'occupe du telephone en arriere-plan (toutes les 20 s) :
+- il reconnecte tout seul le lecteur T: quand le telephone
+  revient sur le Wi-Fi (ballon de notification) ;
+- si au moins 3 nouvelles photos sont synchronisees, il lance
+  l'import automatiquement (ballon + album HTML).
+
+Pour desactiver la surveillance, mettez dans telephone.json :
+   "surveillance": false
+Pour desactiver seulement l'import auto :
+   "import_auto": false
 
 ------------------------------------------------------------
 DEPANNAGE

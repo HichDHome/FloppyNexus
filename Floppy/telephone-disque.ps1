@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('connecter','deconnecter','statut','partager')]
+    [ValidateSet('connecter','deconnecter','statut','partager','surveiller')]
     [string]$Action = 'connecter'
 )
 $ErrorActionPreference = 'Stop'
@@ -16,7 +16,7 @@ function Write-Log {
 }
 
 function Read-Config {
-    $cfg = @{ ip = ''; lecteur = 'T:'; partage = 'Telephone'; phototheque = '' }
+    $cfg = @{ ip = ''; lecteur = 'T:'; partage = 'Telephone'; phototheque = ''; surveillance = $true; import_auto = $true }
     if (Test-Path -LiteralPath $configPath) {
         try {
             $data = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -24,6 +24,8 @@ function Read-Config {
             if ($data.lecteur)    { $cfg.lecteur    = [string]$data.lecteur }
             if ($data.partage)    { $cfg.partage    = [string]$data.partage }
             if ($data.phototheque){ $cfg.phototheque= [string]$data.phototheque }
+            if ($null -ne $data.surveillance) { $cfg.surveillance = [bool]$data.surveillance }
+            if ($null -ne $data.import_auto)  { $cfg.import_auto  = [bool]$data.import_auto }
         } catch {
             Write-Log "  -> configuration illisible : $($_.Exception.Message)"
         }
@@ -170,6 +172,79 @@ try {
             New-SmbShare -Name $nom -Path $chemin -ReadAccess Everyone | Out-Null
             Write-Log "Partage $nom créé sur $chemin."
             Show-Popup "Photothèque partagée : \\$(hostname)\$nom`n`nVisible depuis « Réseau » sur les autres appareils (lecture seule)."
+        }
+        'surveiller' {
+            $mutexWatch = New-Object System.Threading.Mutex($false, 'Local\FloppyNexusTelWatcher')
+            if (-not $mutexWatch.WaitOne(0)) { exit 0 }
+
+            $notify = New-Object System.Windows.Forms.NotifyIcon
+            try { $notify.Icon = [System.Drawing.SystemIcons]::Information } catch {}
+            $notify.Visible = $true
+            function Show-Ballon {
+                param([string]$Message, [string]$Titre = 'FloppyNexus · Téléphone')
+                try {
+                    $notify.BalloonTipTitle = $Titre
+                    $notify.BalloonTipText = $Message
+                    $notify.ShowBalloonTip(4000)
+                } catch {}
+            }
+
+            $photosCfg = $null
+            try {
+                $photosPath = Join-Path $PSScriptRoot 'photos.json'
+                if (Test-Path -LiteralPath $photosPath) {
+                    $photosCfg = Get-Content -LiteralPath $photosPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                }
+            } catch {}
+
+            $marqueurPath = Join-Path $env:TEMP 'floppynexus-import-auto.txt'
+
+            while ($true) {
+                Start-Sleep -Seconds 20
+                try {
+                    $cfg = Read-Config
+                    if ($cfg.surveillance -eq $false) { exit 0 }
+                    $ip = $cfg.ip
+                    if (-not $ip -or -not (Test-PortSmb -Adresse $ip)) {
+                        $ip = Find-Telephone -Partage $cfg.partage
+                        if ($ip) { $cfg.ip = $ip; Save-Config $cfg }
+                    }
+                    $lecteur = Get-LecteurTelephone -Lecteur $cfg.lecteur
+                    if ($ip -and -not $lecteur) {
+                        $unc = "\\$ip\$($cfg.partage)"
+                        net use "$($cfg.lecteur):" $unc '/persistent:yes' 2>&1 | Out-Null
+                        if ($LASTEXITCODE -eq 0) {
+                            Write-Log "Auto-montage $($cfg.lecteur): -> $unc"
+                            Show-Ballon "Téléphone connecté sur $($cfg.lecteur): ($unc)"
+                        }
+                    }
+                    if (($lecteur -or $ip) -and $cfg.import_auto -ne $false -and $photosCfg) {
+                        $source = $null
+                        foreach ($s in @($photosCfg.sources)) {
+                            if ($s -is [string]) { $source = $s } elseif ($s.path) { $source = $s.path }
+                            break
+                        }
+                        if ($source) {
+                            $source = [Environment]::ExpandEnvironmentVariables($source)
+                            if (-not (Test-Path -LiteralPath $marqueurPath)) {
+                                (Get-Date).ToString('o') | Out-File -FilePath $marqueurPath -Encoding utf8
+                            }
+                            $marque = [datetime]::MinValue
+                            try { $marque = [datetime](Get-Content -LiteralPath $marqueurPath -Raw) } catch {}
+                            $nouveaux = @(Get-ChildItem -LiteralPath $source -File -Recurse -ErrorAction SilentlyContinue |
+                                Where-Object { $_.LastWriteTime -gt $marque })
+                            if ($nouveaux.Count -ge 3) {
+                                Show-Ballon "$($nouveaux.Count) nouvelles photos détectées — import automatique…"
+                                Start-Process -FilePath 'wscript.exe' -ArgumentList ('"{0}"' -f (Join-Path $PSScriptRoot 'photos.vbs'))
+                                Write-Log "Import auto : $($nouveaux.Count) nouveaux fichiers."
+                                (Get-Date).ToString('o') | Out-File -FilePath $marqueurPath -Encoding utf8
+                            }
+                        }
+                    }
+                } catch {
+                    Write-Log "surveiller : $($_.Exception.Message)"
+                }
+            }
         }
     }
 }
