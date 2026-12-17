@@ -56,6 +56,11 @@ CONFIG_DEFAUT = {
     "jours_conservation": 7,
     "taille_max_mo": 2048,
     "confiance_detection": 0.45,
+    # Taille minimale des boîtes détectées (en % de la hauteur de l'image) :
+    # élimine les fausses détections minuscules au loin (rue, artefacts).
+    "taille_personne_min": 8,
+    "taille_animal_min": 5,
+    "taille_vehicule_min": 15,
 }
 
 # Groupes d'objets COCO qui déclenchent l'enregistrement.
@@ -242,7 +247,7 @@ class Surveillant:
         return cv2.dnn.readNetFromONNX(str(CHEMIN_MODELE))
 
     def analyser(self, reseau, image, confiance_min):
-        """Renvoie l'ensemble des identifiants COCO détectés (après NMS)."""
+        """Renvoie [(identifiant COCO, hauteur % de l'image)] après NMS."""
         import cv2
         import numpy as np
         blob = cv2.dnn.blobFromImage(image, 1 / 255.0, (416, 416),
@@ -256,14 +261,16 @@ class Surveillant:
         confiances = scores.max(axis=1)
         retenus = np.flatnonzero(confiances >= confiance_min)
         if retenus.size == 0:
-            return set()
+            return []
         boites = [[float(cx - l / 2), float(cy - h / 2), float(l), float(h)]
                   for cx, cy, l, h in xywh[retenus]]
         indices = cv2.dnn.NMSBoxes(boites, confiances[retenus].tolist(),
                                    confiance_min, 0.45)
         if len(indices) == 0:
-            return set()
-        return {int(identifiants[i]) for i in np.array(indices).flatten()}
+            return []
+        hauteur_image = image.shape[0]
+        return [(int(identifiants[i]), float(xywh[i][3]) / hauteur_image * 100)
+                for i in np.array(indices).flatten()]
 
     def boucle(self):
         import cv2
@@ -357,12 +364,17 @@ class Surveillant:
                 # YOLO : si la scène bouge, ou si un clip est en cours
                 # (une personne immobile ne fait presque pas de différence).
                 if mouvement >= ratio_mouvement or en_cours:
-                    for identifiant in self.analyser(reseau, image, confiance_min):
-                        if identifiant in PERSONNE:
+                    tailles_min = {
+                        "presence": max(1, float(config.get("taille_personne_min", 8))),
+                        "animaux": max(1, float(config.get("taille_animal_min", 5))),
+                        "vehicule": max(1, float(config.get("taille_vehicule_min", 15))),
+                    }
+                    for identifiant, hauteur_pct in self.analyser(reseau, image, confiance_min):
+                        if identifiant in PERSONNE and hauteur_pct >= tailles_min["presence"]:
                             groupes.add("presence")
-                        elif identifiant in ANIMAUX:
+                        elif identifiant in ANIMAUX and hauteur_pct >= tailles_min["animaux"]:
                             groupes.add("animaux")
-                        elif identifiant in VEHICULES:
+                        elif identifiant in VEHICULES and hauteur_pct >= tailles_min["vehicule"]:
                             groupes.add("vehicule")
 
                     if "vehicule" in groupes:

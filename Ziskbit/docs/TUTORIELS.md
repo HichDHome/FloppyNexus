@@ -214,6 +214,8 @@ La détection utilise un petit modèle YOLO (`apps\modeles\yolov8n.onnx`) sur le
 
 **Réglages** : tout se fait dans le volet **Configuration** (section « Surveillance caméra IP ») — activer/désactiver, URL du flux, dossier des clips, sensibilité (1 = très sensible, 20 = que les gros mouvements), durée avant qu'une voiture arrêtée compte, temps de poursuite, durée de conservation (7 jours par défaut) et taille maximale des clips (2 Go par défaut, les plus anciens sont supprimés). La case **« Démarrer automatiquement avec Windows »** dépose le lanceur `camera-demarrer.vbs` dans `shell:startup`.
 
+**Filtre de taille** : pour ignorer ce qui se passe loin (la rue derrière le portail), une détection ne compte que si elle occupe une taille suffisante dans l'image — `taille_personne_min` 8 %, `taille_vehicule_min` 15 %, `taille_animal_min` 5 % de la hauteur (modifiables dans `camera-surveillance.json`). Une voiture qui passe (petite dans l'image) ne déclenche jamais ; une personne au portail est bien plus grande.
+
 **Boutons** : « Tester le flux » vérifie que la caméra répond, « Démarrer maintenant » / « Arrêter » pilotent le service sans redémarrer Windows.
 
 **Fichiers** : config `%LOCALAPPDATA%\Ziskbit\camera-surveillance.json`, clips dans `%LOCALAPPDATA%\Ziskbit\camera` (personnes et véhicules) et `camera\animaux`, journal `%TEMP%\ziskbit-camera-surveillance.log`.
