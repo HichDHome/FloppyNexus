@@ -123,7 +123,7 @@ try {
     $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\ZiskbitPanel'
     if (Test-Path (Join-Path $dossierRain 'ZiskbitPanel.ini')) {
         New-Item -ItemType Directory -Force -Path $skins | Out-Null
-        foreach ($f in @('ZiskbitPanel.ini', 'Launch.vbs', 'Camera.ps1')) {
+        foreach ($f in @('ZiskbitPanel.ini', 'Launch.vbs', 'Camera.ps1', 'MidiAppareil.ps1')) {
             Copy-Item (Join-Path $dossierRain $f) (Join-Path $skins $f) -Force
         }
         if (Test-Path (Join-Path $dossierRain 'Meteo')) {
