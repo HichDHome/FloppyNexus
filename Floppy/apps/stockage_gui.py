@@ -259,8 +259,8 @@ class GestionReseau:
         tk.Label(sante.content, text="SANTÉ DU RÉSEAU", bg=PANEL, fg=MUTED,
                  font=("Segoe UI Semibold", 9)).pack(anchor="w")
         self.sante_lignes = {}
-        for cle, libelle in [("serveur", "Serveur SERVEUR"), ("c411", "Service C411 (8412)"),
-                             ("stockage", "Service stockage (8415)"), ("nfc", "Service NFC (48721)")]:
+        for cle, libelle in [("serveur", "Serveur SERVEUR"),
+                             ("stockage", "Service stockage (8415)")]:
             ligne = tk.Frame(sante.content, bg=PANEL)
             ligne.pack(fill="x", pady=(6, 0))
             point = tk.Canvas(ligne, width=12, height=12, bg=PANEL, bd=0, highlightthickness=0)
@@ -598,9 +598,7 @@ class GestionReseau:
                     break
             etats = {
                 "serveur": tester(host, 445),
-                "c411": tester("127.0.0.1", 8412),
                 "stockage": tester("127.0.0.1", 8415),
-                "nfc": tester("127.0.0.1", 48721),
             }
             def afficher():
                 for cle, (point, etat) in self.sante_lignes.items():
