@@ -274,7 +274,8 @@ Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni 
 | Téléphone | Menu de l'icône (Gestion réseau) / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
 | Surveillance C411 | `c411_gui.py` | Surveillances (titres à télécharger tout seuls), rangement dans tes catégories qBittorrent, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
 | Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
-| Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN), **bulles de notification activables/désactivables par service** (lanceur, gestion réseau, téléphone, photos, MIDI, C411, NFC — avec bulle de test) |
+| Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN), **bulles de notification activables/désactivables par service** (lanceur, gestion réseau, téléphone, photos, MIDI, C411, NFC — avec bulle de test), **surveillance caméra IP** (activation, flux, dossiers, sensibilité, conservation, démarrage auto) |
+| Surveillance caméra | `camera-surveillance.py` (service caché) | Enregistre des clips quand la caméra du portail voit une **personne**, un **animal** (dossier séparé `animaux`) ou un **véhicule arrêté** — une voiture qui passe ne déclenche rien ; réglages dans le volet Configuration |
 | MIDI | `midi_gui.py` | Contrôleurs MIDI en lanceurs physiques, **réplique photo-réaliste au bouton près** (Trigger Finger Pro, KeyLab Essential 49) : pads/faders → programme, disquette .cfg, site web ou raccourci clavier ; pads qui s'illuminent à l'appui, couleurs personnalisables, banques A/B/C/D, profils automatiques par fenêtre active (OBS, DAW...), MIDI Learn, retransmission vers FL Studio (loopMIDI), journal en direct |
 
 Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
@@ -306,6 +307,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Ambilight | `Ziskbit/apps/ambilight.json` | journal de la lampe |
 | Surveillance C411 | `%LOCALAPPDATA%\Ziskbit\c411-service.json` | `%TEMP%\ziskbit-c411-service.log` |
 | Gestion réseau | `%LOCALAPPDATA%\Ziskbit\stockage.json` | `%TEMP%\ziskbit-stockage-service.log` |
+| Surveillance caméra IP | `%LOCALAPPDATA%\Ziskbit\camera-surveillance.json` | `%TEMP%\ziskbit-camera-surveillance.log` (clips : `%LOCALAPPDATA%\Ziskbit\camera`) |
 | Téléphone (disque réseau) | `Ziskbit\telephone.json` | `%TEMP%\ziskbit-telephone.log` |
 | Panneau Rainmeter | `rainmeter\ZiskbitPanel.ini` | journal Rainmeter (Rainmeter.log) |
 
@@ -379,7 +381,10 @@ Ziskbit/                                        # Le programme installé dans C:
 │   ├── stockage-service.py / stockage_gui.py  # Gestion réseau (port 8415) + écran du boîtier
 │   ├── lcd-soeyi.py                           # Écran du boîtier (USB HID, remplace MARS GAMING)
 │   ├── ecran-boitier_gui.py                   # Outil Écran du boîtier (zones, test, état)
-│   ├── configuration_gui.py                   # Volet Configuration (météo, réveil serveur)
+│   ├── configuration_gui.py                   # Volet Configuration (météo, réveil serveur, notifications, surveillance caméra)
+│   ├── camera-surveillance.py                 # Surveillance caméra IP : clips sur détection (personne/animal/véhicule arrêté)
+│   ├── camera-demarrer.vbs                    # Démarrage auto de la surveillance (shell:startup)
+│   ├── modeles/yolov8n.onnx                   # Modèle de détection (YOLO, CPU)
 │   ├── stockage-demarrer.vbs                  # Démarrage auto du service gestion réseau
 │   ├── telephone-disque.ps1 / telephone_gui.py  # Téléphone en disque réseau (T:)
 │   ├── nfc-serveur.py / nfc-generateur.py     # Tags NFC & QR codes
