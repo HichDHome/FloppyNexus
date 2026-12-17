@@ -88,16 +88,19 @@ function Connect-Telephone {
         }
     }
 
-    $arguments = Get-ArgumentsConnexion -Cfg $Cfg
+    # @( ) obligatoire : sans lui, un tableau a un element est deplie en
+    # chaine et @arguments passe chaque caractere a net use ("option / inconnue").
+    $arguments = @(Get-ArgumentsConnexion -Cfg $Cfg)
+    $lecteurNet = $Cfg.lecteur.TrimEnd(':') + ':'
     $detail = ''
     foreach ($cible in $cibles) {
         Write-Log "  -> essai $cible"
-        $sortie = net use "$($Cfg.lecteur):" $cible @arguments 2>&1
+        $sortie = net use $lecteurNet $cible @arguments 2>&1
         if ($LASTEXITCODE -eq 0) { return @{ Ok = $true; Cible = $cible; Detail = '' } }
         $detail = ($sortie -join ' ')
         if ($detail -match 'système 1219') {
-            net use "$($Cfg.lecteur):" /delete /y 2>&1 | Out-Null
-            $sortie = net use "$($Cfg.lecteur):" $cible @arguments 2>&1
+            net use $lecteurNet /delete /y 2>&1 | Out-Null
+            $sortie = net use $lecteurNet $cible @arguments 2>&1
             if ($LASTEXITCODE -eq 0) { return @{ Ok = $true; Cible = $cible; Detail = '' } }
             $detail = ($sortie -join ' ')
         }
@@ -212,9 +215,10 @@ try {
         }
 
         'deconnecter' {
-            net use "$($cfg.lecteur):" /delete /y 2>&1 | Out-Null
-            Write-Log "Lecteur $($cfg.lecteur): déconnecté."
-            Show-Popup "Lecteur $($cfg.lecteur): déconnecté."
+            $lecteurNet = $cfg.lecteur.TrimEnd(':') + ':'
+            net use $lecteurNet /delete /y 2>&1 | Out-Null
+            Write-Log "Lecteur $lecteurNet déconnecté."
+            Show-Popup "Lecteur $lecteurNet déconnecté."
         }
 
         'statut' {
