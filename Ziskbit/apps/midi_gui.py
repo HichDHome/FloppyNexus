@@ -439,6 +439,14 @@ class VoletMidi:
             h = max(5, float(rect.get("h", 0.05)) * h_controles)
             return x, y, w, h
 
+        def texte_valeur(tx, ty, niveau):
+            """Valeur MIDI 0-127 au-dessus du contrôle, lisible sur la photo."""
+            t = str(int(round(niveau * 127)))
+            canvas.create_text(tx + 1, ty + 1, text=t, fill="#0e1116",
+                               font=("Segoe UI", 8, "bold"))
+            canvas.create_text(tx, ty, text=t, fill="#ffffff",
+                               font=("Segoe UI", 8, "bold"))
+
         for ctrl in controls:
             genre = str(ctrl.get("kind", ""))
             groupe = str(ctrl.get("group", ""))
@@ -472,14 +480,23 @@ class VoletMidi:
                                        fill=couleur, width=3)
                     canvas.create_oval(x + w / 2 - 3, y_niveau - 3, x + w / 2 + 3, y_niveau + 3,
                                        fill=couleur, outline="")
+                    if frais:
+                        texte_valeur(x + w / 2, y - 9, niveau)
                 if frais:
                     canvas.create_rectangle(x, y, x + w, y + h, fill="",
                                             outline="#ffffff", width=2)
             elif genre == "knob":
-                niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else 0.5
                 couleur = couleur_perso or TEAL
-                canvas.create_arc(x - 2, y - 2, x + w + 2, y + h + 2, start=125,
-                                  extent=-270 * niveau, style="arc", outline=couleur, width=3)
+                if valeur is None:
+                    # pas encore de valeur reçue : cercle discret, pas d'arc trompeur
+                    canvas.create_arc(x - 2, y - 2, x + w + 2, y + h + 2, start=125,
+                                      extent=270, style="arc", outline="#8a919f", width=1)
+                else:
+                    niveau = max(0.0, min(1.0, float(valeur)))
+                    canvas.create_arc(x - 2, y - 2, x + w + 2, y + h + 2, start=125,
+                                      extent=-270 * niveau, style="arc", outline=couleur, width=3)
+                    if frais:
+                        texte_valeur(x + w / 2, y - 9, niveau)
                 if frais:
                     canvas.create_oval(x - 1, y - 1, x + w + 1, y + h + 1,
                                        fill="", outline="#ffffff", width=3)
@@ -510,6 +527,14 @@ class VoletMidi:
         couleurs_appareil = self.deck["appareils"].get(canvas.identifiant, {}).get("couleurs", {})
         activite = (self.dernier_etat.get("activite") or {}).get(canvas.identifiant, {})
         tfp = canvas.identifiant == "m-audio-trigger-finger-pro"
+
+        def texte_valeur(tx, ty, niveau):
+            """Valeur MIDI 0-127 au-dessus du contrôle pendant le mouvement."""
+            t = str(int(round(niveau * 127)))
+            canvas.create_text(tx + 1, ty + 1, text=t, fill="#0e1116",
+                               font=("Segoe UI", 8, "bold"))
+            canvas.create_text(tx, ty, text=t, fill="#ffffff",
+                               font=("Segoe UI", 8, "bold"))
 
         # --- corps du contrôleur ------------------------------------------------
         x0, y0, x1, y1 = marge, 4, largeur - marge, h_controles + 10
@@ -607,24 +632,43 @@ class VoletMidi:
             elif genre == "fader":
                 canvas.create_rectangle(x + w * 0.32, y, x + w * 0.68, y + h,
                                         fill="#14161c", outline="#0c0e13")
-                niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else 0.75
-                y_curseur = y + h - niveau * h
-                remplir = couleur_perso or (TEAL if mappe else "#5b6270")
-                canvas.create_rectangle(x + w * 0.32, y_curseur, x + w * 0.68, y + h, fill=remplir, outline="")
-                item = canvas.create_rectangle(x, y_curseur - 5, x + w, y_curseur + 5,
-                                               fill="#d7dce6", outline="#9aa1b0")
+                if valeur is None:
+                    if frais:
+                        item = canvas.create_rectangle(x, y, x + w, y + h, fill="",
+                                                       outline="#ffffff", width=2)
+                    else:
+                        item = canvas.create_rectangle(x, y, x + w, y + h, fill="", outline="")
+                else:
+                    niveau = max(0.0, min(1.0, float(valeur)))
+                    y_curseur = y + h - niveau * h
+                    remplir = couleur_perso or (TEAL if mappe else "#5b6270")
+                    canvas.create_rectangle(x + w * 0.32, y_curseur, x + w * 0.68, y + h, fill=remplir, outline="")
+                    item = canvas.create_rectangle(x, y_curseur - 5, x + w, y_curseur + 5,
+                                                   fill="#d7dce6", outline="#9aa1b0")
+                    if frais:
+                        texte_valeur(x + w / 2, y - 9, niveau)
             elif genre == "knob":
                 rayon = min(w, h) / 2
                 cx, cy = x + w / 2, y + h / 2
                 contour = "#ffffff" if frais else (TEAL if mappe else ("#565c68" if tfp else "#b0b3ba"))
                 canvas.create_oval(cx - rayon, cy - rayon, cx + rayon, cy + rayon,
                                    fill="#31353f", outline=contour, width=2)
-                niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else 0.5
-                angle = (135 + 270 * niveau) * math.pi / 180
-                item = canvas.create_line(cx, cy,
-                                          cx + rayon * 0.75 * math.cos(angle),
-                                          cy - rayon * 0.75 * math.sin(angle),
-                                          fill="#e8ecf4", width=2)
+                if valeur is None:
+                    if frais:
+                        item = canvas.create_oval(x - 1, y - 1, x + w + 1, y + h + 1,
+                                                  fill="", outline="#ffffff", width=2)
+                    else:
+                        item = canvas.create_oval(cx - rayon, cy - rayon, cx + rayon, cy + rayon,
+                                                  fill="", outline="")
+                else:
+                    niveau = max(0.0, min(1.0, float(valeur)))
+                    angle = (135 + 270 * niveau) * math.pi / 180
+                    item = canvas.create_line(cx, cy,
+                                              cx + rayon * 0.75 * math.cos(angle),
+                                              cy - rayon * 0.75 * math.sin(angle),
+                                              fill="#e8ecf4", width=2)
+                    if frais:
+                        texte_valeur(x + w / 2, y - 9, niveau)
             else:
                 if groupe == "step_sequencer":
                     remp = "#ffffff" if frais else _melanger("#35b6c8", "#101319", 0.25)
