@@ -151,6 +151,11 @@ def lancer_action(nom: str, actions: dict) -> tuple[bool, str]:
         return False, f"Action inconnue : {nom}"
 
     type_action = str(action.get("type", "script")).lower()
+
+    maintenant = time.monotonic()
+    if maintenant - dernier_lancement.get(nom, 0.0) < DELAI_MIN_ANTI_DOUBLE:
+        return True, f"{nom} : deja lance a l'instant (double tap ignore)"
+
     try:
         if type_action == "steam":
             appid = str(action.get("appid", "")).strip()
@@ -181,11 +186,7 @@ def lancer_action(nom: str, actions: dict) -> tuple[bool, str]:
         log(f"ERREUR lancement '{nom}' : {exc}")
         return False, f"Echec du lancement de '{nom}' (voir %TEMP%\\nfc.log)"
 
-    maintenant = time.monotonic()
-    precedent = dernier_lancement.get(nom, 0.0)
-    if maintenant - precedent < DELAI_MIN_ANTI_DOUBLE:
-        return True, f"{nom} : deja lance a l'instant (double tap ignore)"
-    dernier_lancement[nom] = maintenant
+    dernier_lancement[nom] = time.monotonic()
 
     log(f"Action lancee : {nom} ({type_action})")
     return True, f"'{nom}' lance"

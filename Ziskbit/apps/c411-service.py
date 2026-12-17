@@ -731,7 +731,7 @@ if(!nom){smsg("Indique d'abord un titre à surveiller.",true);return}
 if(EDITE<0&&SURV.length>=15){smsg("15 surveillances maximum (limite du moteur).",true);return}
 if(EDITE>=0){SURV[EDITE]={nom,categorie:cat};EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true}
 else SURV.push({nom,categorie:cat});
-el("surv-nom").value="";el("surv-cat").value="";envoyerSurv();};
+el("surv-nom").value="";envoyerSurv();};
 async function envoyerSurv(){
 smsg("Enregistrement…");
 try{const r=await fetch("/surveillances",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Ziskbit-Token":JETON},body:JSON.stringify({surveillances:SURV})});
