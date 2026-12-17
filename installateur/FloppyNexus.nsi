@@ -87,6 +87,10 @@ Section /o "Serveur NFC et QR codes" SEC_NFC
     StrCpy $PKG_LIST "$PKG_LIST qrcode"
 SectionEnd
 
+Section /o "Controleurs MIDI (pads-lanceurs)" SEC_MIDI
+    StrCpy $PKG_LIST "$PKG_LIST mido python-rtmidi"
+SectionEnd
+
 Section /o "Rainmeter (panneau de bureau)" SEC_RAINMETER
     SetOutPath "$INSTDIR\build"
     File "build/Rainmeter.exe"
