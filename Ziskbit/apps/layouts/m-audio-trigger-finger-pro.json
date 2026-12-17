@@ -692,5 +692,11 @@
       }
     }
   ],
-  "photo": "materiel/trigger-finger-pro.png"
+  "photo": "materiel/trigger-finger-pro.png",
+  "ecran": {
+    "x": 0.0674,
+    "y": 0.0854,
+    "w": 0.6949,
+    "h": 0.1013
+  }
 }
