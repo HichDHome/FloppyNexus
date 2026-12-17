@@ -25,6 +25,11 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.28
+
+- **Carte Surveillance C411 aérée** : bouton remonté, texte d'état (« Au repos… ») descendu et dégagé du bouton, carte 132 → 148 px ; tout ce qui suit descend de 16 px.
+- **Sous-titre Psychodata raccourci** (« Wikipédia — psychologie ») : il passait sous les icônes Fiches / Glossaire de l'en-tête.
+
 ## Nouveautés v1.16.27
 
 - **Icônes Fiches / Glossaire de la carte Psychodata réparées** : déplacées en haut à droite de la carte (alignées sur l'icône Ψ, comme les icônes d'en-tête de la carte MIDI) — elles chevauchaient le bouton « Ouvrir Psychodata », plus large que prévu.
