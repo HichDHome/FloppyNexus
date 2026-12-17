@@ -37,7 +37,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
                               └─────────────────────────────┘
 ```
 
-- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre). Toutes les 2 secondes, il scanne les lecteurs amovibles. Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
+- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre). Toutes les 2 secondes, il scanne les lecteurs amovibles **et les clés USB déclarées comme disques fixes** (fréquent sur les clés USB 3.0 / SSD externes : elles apparaissent alors en « Disque local » dans Gestion des disques). Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
 - À l'insertion d'une clé, il cherche un **`launch.cfg`** à sa racine (ou dans `CAM IP\`). Selon le `type=` déclaré, il lance le programme, l'URL, le jeu Steam/Xbox ou le flux caméra.
 - Au **retrait** de la clé, les effets liés (musique, journal de détection) s'arrêtent proprement.
 - Le **menu clic droit** de l'icône donne accès aux applications permanentes (lampe, climat, caméra) et au journal.
@@ -283,6 +283,7 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Symptôme | Cause probable / solution |
 |---|---|
 | « pas de launch.cfg a la racine » dans le journal | Le fichier s'appelle `launch.cfg.txt` (extensions masquées) ou n'est pas à la racine |
+| La disquette est visible dans Ce PC mais pas dans le lanceur | Clé USB 3.0 / SSD externe déclarée « Disque local » ? C'est géré depuis la mise à jour du 17/12 : mettez la copie à jour (`Mettre-a-jour-les-applications.vbs`). Sinon, vérifiez que `launch.cfg` est bien à la racine |
 | `appid manquant ou invalide` (Steam) | Le `appid=` doit contenir uniquement des chiffres ; les commentaires doivent être sur leur propre ligne |
 | Le chemin avec accents n'est pas trouvé (ex. `Pokémon`) | Enregistrez le `.cfg` en **UTF-8 avec BOM** (Notepad : encodage « UTF-8 avec BOM ») |
 | La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez le nom et l'IP dans `~\tuya\lampe_lampes.json` (modifiable aussi dans le volet) |
