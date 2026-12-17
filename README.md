@@ -14,11 +14,12 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 4. [Les disquettes fournies](#les-disquettes-fournies)
 5. [Lancer depuis le téléphone : NFC et QR codes](#lancer-depuis-le-téléphone--nfc-et-qr-codes)
 6. [Le téléphone comme disque réseau](#le-téléphone-comme-disque-réseau)
-7. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
-8. [Configuration et journaux](#configuration-et-journaux)
-9. [Sécurité et vie privée](#sécurité-et-vie-privée)
-10. [Dépannage](#dépannage)
-11. [Structure du dépôt](#structure-du-dépôt)
+7. [Le volet MIDI : contrôleurs en lanceurs physiques](#le-volet-midi--contrôleurs-en-lanceurs-physiques)
+8. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
+9. [Configuration et journaux](#configuration-et-journaux)
+10. [Sécurité et vie privée](#sécurité-et-vie-privée)
+11. [Dépannage](#dépannage)
+12. [Structure du dépôt](#structure-du-dépôt)
 
 ---
 
@@ -213,6 +214,50 @@ Le PC peut aussi monter **tout le stockage du téléphone** comme un disque rés
 
 ---
 
+## Le volet MIDI : contrôleurs en lanceurs physiques
+
+Les contrôleurs MIDI branchés au PC deviennent des **lanceurs physiques** : chaque pad, fader, knob ou bouton déclenche une action — lancer un programme, monter une disquette, ouvrir un site, envoyer un raccourci clavier — **tout en continuant de jouer normalement dans FL Studio ou un autre DAW**.
+
+| M-Audio Trigger Finger Pro | Arturia KeyLab Essential 49 MK4 |
+|---|---|
+| ![M-Audio Trigger Finger Pro](Ziskbit/apps/materiel/trigger-finger-pro.png) | ![Arturia KeyLab Essential 49 MK4](Ziskbit/apps/materiel/keylab-essential-49.png) |
+
+### Le volet
+
+Le volet **MIDI** (carte « Contrôleurs MIDI » du panneau Rainmeter, ou menu de l'icône du Lanceur) dessine chaque contrôleur en **réplique photo-réaliste** : le rendu est posé sur la **photo officielle du constructeur** (vues de face ci-dessus), avec les zones cliquables — pads, faders, knobs, transport, pas-à-pas, touches — calibrées **au bouton près** par-dessus. Les deux contrôleurs sont présentés **en onglets** (« Contrôleur affiché : »), un seul à la fois pour donner à chaque machine tout l'espace. Sans Pillow, le volet retombe sur un dessin vectoriel stylisé.
+
+- **À l'appui réel sur le matériel, le contrôle s'illumine dans l'interface** (pads, touches, faders et knobs réagissent en direct) — et inversement, un clic dans le volet joue l'action comme si le contrôle était touché.
+- **Bouton gauche = déclencher / configurer**, et la **couleur de chaque contrôle** se personnalise (palette façon matériel, reproduisant les couleurs RVB des pads du Trigger Finger Pro, + couleur libre).
+
+### Les actions
+
+Un clic sur un contrôle (ou un **MIDI Learn** — bouton dédié, puis touche le contrôle sur le matériel : le volet bascule tout seul sur le bon onglet) ouvre l'**éditeur d'action** :
+
+| Type d'action | Effet |
+|---|---|
+| **Programme** (.exe) | Lance le programme, avec arguments optionnels (ex : `WMP --minimized`) |
+| **Disquette** (.cfg) | Monte une disquette : réutilise les formats `launch.cfg` (`exe`, `url`, `steam`) — une disquette devient un pad |
+| **Site web** | Ouvre l'URL dans le navigateur par défaut |
+| **Raccourci clavier** | Envoie la combinaison à la **fenêtre active** (ex : `Ctrl+R` pour OBS) |
+
+### Banques et profils automatiques
+
+- **4 banques (A/B/C/D)** par contrôleur : chaque contrôle porte jusqu'à 4 actions différentes, sélectionnées depuis le volet ou depuis le matériel (touche **Pad Bank**).
+- **Profils automatiques** : quand une application passe au premier plan (OBS, FL Studio…), le profil correspondant s'active tout seul — le même pad lance une scène OBS quand OBS est au premier plan, et autre chose sinon.
+
+### Jouer dans FL Studio en même temps
+
+Avec une **sortie MIDI virtuelle [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html)** installée, **tous les messages du contrôleur sont retransmis vers le DAW** : dès qu'un port loopMIDI existe, Ziskbit le choisit **automatiquement** (choix manuel possible dans le volet) — FL Studio reçoit tout en même temps que Ziskbit exécute ses mappings, sans rien couper ni débrancher.
+
+### Service et configuration
+
+- Le volet démarre tout seul **`midi-nexus.py`** (service résident, port **8416**, `127.0.0.1` uniquement) qui écoute les contrôleurs et sert l'état au volet et au skin (`/etat`, `/rainmeter` : banque active, dernier déclenchement, activité des contrôles).
+- Layouts calibrés : [`Ziskbit/apps/layouts/`](Ziskbit/apps/layouts/) (`m-audio-trigger-finger-pro.json`, `arturia-keylab-essential-49-mk4.json`) ; cartes MIDI par défaut, numéros de notes/CC et réglages matériel documentés.
+- L'ancien `C:\Ziskbit\midi-deck.json` est **importé automatiquement** au premier lancement.
+- Fiches techniques complètes du matériel (dimensions, messages MIDI par défaut, réglage des couleurs sur le matériel, manuels PDF) : [`docs/materiel/MIDI-MATERIEL.md`](docs/materiel/MIDI-MATERIEL.md).
+
+---
+
 ## Panneau Rainmeter et applications de bureau
 
 Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14 ; sur une carte NVIDIA, l'utilisation et la température du GPU viennent aussi de `nvidia-smi`, sans rien installer), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
@@ -235,7 +280,7 @@ Deux **services locaux** alimentent les jauges du panneau (processus Python cach
 - **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI (M-Audio Trigger Finger Pro, Arturia KeyLab Essential 49 MK4) ; sert l'état au volet et au panneau via `/etat` et `/rainmeter`.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`). Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**.
 
-Les **contrôleurs MIDI** deviennent des lanceurs physiques : le volet **MIDI** dessine chaque contrôleur en **réplique photo-réaliste** (rendu constructeur de face, contrôles calibrés au bouton près), et un clic sur un pad (ou un MIDI Learn) ouvre l'éditeur d'action — programme (.exe), disquette (.cfg, formats exe/url/steam), site web ou raccourci clavier envoyé à la fenêtre active. **À l'appui, le contrôle s'illumine dans l'interface** (pads, touches, faders et knobs réagissent en direct). La **couleur de chaque pad** se personnalise (palette façon matériel + couleur libre). Chaque contrôleur gère 4 banques, et des **profils automatiques** s'activent quand une application est au premier plan (ex : pad = scène OBS quand OBS est au premier plan). Avec une **sortie MIDI virtuelle loopMIDI**, **tous les messages sont retransmis au DAW** : dès qu'un port loopMIDI existe, Ziskbit le choisit automatiquement (choix manuel possible dans le volet) et FL Studio reçoit tout en même temps que Ziskbit exécute ses mappings. Le panneau affiche la banque active et le dernier déclenchement. L'ancien `C:\Ziskbit\midi-deck.json` est importé automatiquement au premier lancement. Fiches et manuels du matériel : [`docs/materiel/MIDI-MATERIEL.md`](docs/materiel/MIDI-MATERIEL.md).
+Les **contrôleurs MIDI** ont leur section dédiée : [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) (réplique photo-réaliste, actions, banques, profils, retransmission loopMIDI vers FL Studio). Le panneau affiche la banque active et le dernier déclenchement via la carte **Contrôleurs MIDI**.
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
 
