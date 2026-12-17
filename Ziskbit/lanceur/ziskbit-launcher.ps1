@@ -122,18 +122,26 @@ function Wait-Ms($ms) {
     }
 }
 
+function Get-CheminMigration($p) {
+    # Compatibilite vieilles disquettes (avant la reorganisation des apps et
+    # le renommage C:\Floppy -> C:\Ziskbit) : un ancien chemin dont le fichier
+    # n'existe plus est remplace par son emplacement actuel, s'il existe.
+    if ($p -notmatch '(?i)^[A-Za-z]:\\(Ziskbit|Floppy)\\') { return $null }
+    $relatif = $p -replace '(?i)^[A-Za-z]:\\(Ziskbit|Floppy)\\', ''
+    $fichier = Split-Path -Leaf $relatif
+    foreach ($candidat in @((Join-Path 'C:\Ziskbit\apps' $fichier), (Join-Path 'C:\Ziskbit' $relatif))) {
+        if (Test-Path -LiteralPath $candidat) { return $candidat }
+    }
+    return $null
+}
+
 function Resolve-ZiskbitPath($p, $root) {
     if ([System.IO.Path]::IsPathRooted($p)) {
-        # Compatibilite vieilles disquettes (avant la reorganisation) :
-        # C:\Ziskbit\xxx.vbs -> C:\Ziskbit\apps\xxx.vbs si l'ancien fichier n'existe plus.
         if (-not (Test-Path -LiteralPath $p)) {
-            $ancien = [regex]::Match($p, '(?i)^(C:\\Ziskbit)\\([^\\]+\.(vbs|py|ps1))$')
-            if ($ancien.Success) {
-                $nouveau = Join-Path (Join-Path $ancien.Groups[1].Value 'apps') $ancien.Groups[2].Value
-                if (Test-Path -LiteralPath $nouveau) {
-                    Write-Log "  -> ancien chemin $p remplace par $nouveau"
-                    return $nouveau
-                }
+            $nouveau = Get-CheminMigration $p
+            if ($nouveau) {
+                Write-Log "  -> ancien chemin $p remplace par $nouveau"
+                return $nouveau
             }
         }
         return $p
@@ -142,14 +150,14 @@ function Resolve-ZiskbitPath($p, $root) {
 }
 
 function Repair-Arguments($arguments) {
-    # Compatibilite vieilles disquettes : remplace C:\Ziskbit\xxx.vbs|py|ps1
-    # par C:\Ziskbit\apps\xxx quand l'ancien fichier n'existe plus.
+    # Compatibilite vieilles disquettes : remplace C:\Ziskbit\xxx ou
+    # C:\Floppy\xxx par l'emplacement actuel quand l'ancien fichier n'existe plus.
     if (-not $arguments) { return $arguments }
-    return [regex]::Replace($arguments, '(?i)C:\\Ziskbit\\([^"\\\s]+\.(vbs|py|ps1))', {
+    return [regex]::Replace($arguments, '(?i)[A-Za-z]:\\(?:Ziskbit|Floppy)\\[^"\s]+', {
         param($m)
-        $ancien = "C:\Ziskbit\" + $m.Groups[1].Value
-        $nouveau = "C:\Ziskbit\apps\" + $m.Groups[1].Value
-        if ((Test-Path -LiteralPath $nouveau) -and -not (Test-Path -LiteralPath $ancien)) { return $nouveau }
+        if (Test-Path -LiteralPath $m.Value) { return $m.Value }
+        $nouveau = Get-CheminMigration $m.Value
+        if ($nouveau) { return $nouveau }
         return $m.Value
     })
 }
@@ -616,6 +624,31 @@ function Check-Floppies {
                     $cfg[$matches[1].ToLower()] = ($matches[2] -replace '\s+#.*$', '').Trim()
                 }
             }
+
+            # Vieilles disquettes d'avant le renommage : un launch.cfg qui vise
+            # encore C:\Floppy\... est corrige directement sur la cle, pour ne
+            # plus retomber sur l'erreur « Impossible de trouver le fichier
+            # script » a chaque insertion.
+            try {
+                $brut = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8
+                $corrige = $brut
+                foreach ($racineAncienne in @('C:\Ziskbit', 'C:\Floppy')) {
+                    foreach ($fichier in @('lampe.py', 'ecrans.vbs', 'musique.vbs', 'photos.vbs')) {
+                        $corrige = $corrige -replace [regex]::Escape("$racineAncienne\$fichier"), "C:\Ziskbit\apps\$fichier"
+                    }
+                }
+                $corrige = $corrige -replace [regex]::Escape('C:\Floppy\'), 'C:\Ziskbit\'
+                if ($corrige -ne $brut -and $brut -match '(?i)C:\\Floppy') {
+                    Set-Content -LiteralPath $cfgPath -Value $corrige -Encoding UTF8 -NoNewline
+                    Write-Log '  -> launch.cfg de la disquette corrige : anciens chemins C:\Floppy migres vers C:\Ziskbit'
+                    $cfg = @{}
+                    Get-Content $cfgPath | ForEach-Object {
+                        if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') {
+                            $cfg[$matches[1].ToLower()] = ($matches[2] -replace '\s+#.*$', '').Trim()
+                        }
+                    }
+                }
+            } catch { Write-Log "  -> correction du launch.cfg impossible : $($_.Exception.Message)" }
 
             # Type de disquette : "steam", "xbox", "url", "ipcamera" ou "exe" (par défaut)
             $type = if ($cfg.type) { $cfg.type.ToLower() } else { 'exe' }
