@@ -1090,6 +1090,18 @@ class VoletMidi:
         self.champ_cible.grid(row=0, column=0, sticky="we")
         self.bouton_parcourir = PillButton(ligne_cible, "Parcourir...", self._parcourir, "quiet", height=30)
         self.bouton_parcourir.grid(row=0, column=1, padx=(6, 0))
+        self.bouton_liste_vm = PillButton(ligne_cible, "Liste Voicemeter…", self._choisir_vm, "quiet", height=30)
+        self.bouton_liste_vm.grid(row=0, column=2, padx=(6, 0))
+        self.bouton_obs_commande = PillButton(ligne_cible, "Commande OBS…", self._choisir_obs_commande, "quiet", height=30)
+        self.bouton_obs_commande.grid(row=0, column=3, padx=(6, 0))
+        self.bouton_obs_scene = PillButton(ligne_cible, "Scènes OBS…", self._choisir_obs_scene, "quiet", height=30)
+        self.bouton_obs_scene.grid(row=0, column=4, padx=(6, 0))
+        self.bouton_obs_source = PillButton(ligne_cible, "Sources audio…", self._choisir_obs_source, "quiet", height=30)
+        self.bouton_obs_source.grid(row=0, column=5, padx=(6, 0))
+        self.boutons_cible = [self.bouton_liste_vm, self.bouton_obs_commande,
+                              self.bouton_obs_scene, self.bouton_obs_source]
+        for bouton in self.boutons_cible:
+            bouton.grid_remove()
 
         tk.Label(grille, text="Arguments / touches", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=2)
         self.champ_args = ttk.Entry(grille)
@@ -1511,12 +1523,12 @@ class VoletMidi:
         elif type_action == "commande":
             self.aide_type.config(text="Commande complète exécutée par Windows, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 avec ses arguments.")
         elif type_action == "voicemeeter":
-            self.aide_type.config(text="Paramètre Voicemeter exact en Cible (ex : Strip[0].Gain, Strip[1].Mute). Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Gain avec le fader/knob (0-127 → -60/+12 dB). Nécessite Voicemeter installé.")
+            self.aide_type.config(text="Clique sur « Liste Voicemeter… » : le volet interroge Voicemeter et te propose tous ses paramètres (volumes, mutes...) à choisir dans une liste — plus besoin de taper Strip[0].Gain à la main. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Volume avec le fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
         elif type_action == "obs":
             self.aide_type.config(text=(
-                "Cible = commande OBS : « scene » (Arguments = nom exact de la scène), « record » / « stream » "
-                "(enregistrement / streaming), « mute » (Arguments = nom de la source audio), "
-                "« volume » (Arguments = source ; fader/knob 0-127 → -60/+6 dB) ou « replay » (buffer de replay). "
+                "« Commande OBS… » propose les 6 commandes (scène, record, stream, mute, volume, replay) ; "
+                "« Scènes OBS… » liste les scènes en direct dans OBS et remplit tout ; "
+                "« Sources audio… » liste les sources pour mute/volume. "
                 "Active le serveur dans OBS : Outils → WebSocket Server Settings, puis note le port et le mot de passe."
             ))
         else:
@@ -1533,6 +1545,19 @@ class VoletMidi:
         else:
             for widget in self.widgets_obs:
                 widget.grid_remove()
+        if type_action == "voicemeeter":
+            self.bouton_liste_vm.grid()
+            caches = self.boutons_cible[1:]
+        elif type_action == "obs":
+            self.bouton_liste_vm.grid_remove()
+            for bouton in self.boutons_cible[1:]:
+                bouton.grid()
+            caches = []
+        else:
+            self.bouton_liste_vm.grid_remove()
+            caches = self.boutons_cible[1:]
+        for bouton in caches:
+            bouton.grid_remove()
 
     def _parcourir(self):
         type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
@@ -1546,6 +1571,101 @@ class VoletMidi:
         if chemin:
             self.champ_cible.delete(0, "end")
             self.champ_cible.insert(0, chemin)
+
+    def _fenetre_liste(self, titre, items, extraits, appliquer):
+        """Petite fenêtre de choix : liste double-clicable d'éléments fournis."""
+        fenetre = tk.Toplevel(self.root)
+        fenetre.title(titre)
+        fenetre.transient(self.root)
+        fenetre.grab_set()
+        tk.Label(fenetre, text="Double-clic sur l'élément à assigner :",
+                 bg=PANEL, fg=TEXT, font=("Segoe UI", 9)).pack(anchor="w", padx=12, pady=(10, 4))
+        liste = tk.Listbox(fenetre, width=76, height=min(20, max(6, len(items))),
+                           activestyle="dotbox", font=("Segoe UI", 9))
+        for extrait in extraits:
+            liste.insert("end", extrait)
+        liste.pack(fill="both", expand=True, padx=12, pady=(0, 4))
+        liste.selection_set(0)
+        liste.activate(0)
+        liste.focus_set()
+
+        def valider(_e=None):
+            selection = liste.curselection()
+            if selection:
+                appliquer(items[selection[0]])
+            fenetre.destroy()
+
+        liste.bind("<Double-Button-1>", valider)
+        liste.bind("<Return>", valider)
+
+    def _choisir_vm(self):
+        try:
+            parametres = midi_nexus.voicemeeter_parametres()
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "la lecture des paramètres Voicemeter")
+            return
+        self._fenetre_liste(
+            "Paramètres Voicemeter",
+            [p["param"] for p in parametres],
+            [f"{p['label']}   →   {p['param']}" for p in parametres],
+            self._fixer_cible,
+        )
+
+    def _fixer_cible(self, valeur):
+        self.champ_cible.delete(0, "end")
+        self.champ_cible.insert(0, valeur)
+        self._maj_champs_type()
+
+    def _choisir_obs_commande(self):
+        commandes = [
+            ("scene", "Changer de scène — Arguments : nom de la scène (voir « Scènes OBS… »)"),
+            ("record", "Enregistrer : démarrer / arrêter (bouton toggle)"),
+            ("stream", "Streamer : démarrer / arrêter (bouton toggle)"),
+            ("mute", "Mute d'une source audio — Arguments : nom de la source (voir « Sources audio… »)"),
+            ("volume", "Volume d'une source audio au fader/knob (0-127 → -60/+6 dB) — Arguments : nom de la source"),
+            ("replay", "Sauver le replay buffer"),
+        ]
+        menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
+        for cle, libelle in commandes:
+            menu.add_command(label=libelle, command=lambda c=cle: self._fixer_cible(c))
+        bouton = self.bouton_obs_commande
+        menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
+
+    def _choisir_obs_scene(self):
+        try:
+            scenes = midi_nexus.obs_liste("GetSceneList", "scenes", "sceneName")
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "la liste des scènes OBS")
+            return
+        if not scenes:
+            erreurs.afficher(self.root, "MIDI", RuntimeError("aucune scène trouvée"),
+                             "la liste des scènes OBS — OBS est-il lancé ?")
+            return
+        self._fenetre_liste("Scènes OBS", scenes, scenes, self._choisir_scene_finale)
+
+    def _choisir_scene_finale(self, scene):
+        self._fixer_cible("scene")
+        self.champ_args.delete(0, "end")
+        self.champ_args.insert(0, scene)
+
+    def _choisir_obs_source(self):
+        try:
+            sources = midi_nexus.obs_liste("GetInputList", "inputs", "inputName")
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "la liste des sources OBS")
+            return
+        sources = [s for s in sources]
+        if not sources:
+            erreurs.afficher(self.root, "MIDI", RuntimeError("aucune source trouvée"),
+                             "la liste des sources OBS — OBS est-il lancé ?")
+            return
+        self._fenetre_liste("Sources audio OBS", sources, sources, self._choisir_source_finale)
+
+    def _choisir_source_finale(self, source):
+        if not self.champ_cible.get().strip():
+            self._fixer_cible("mute")
+        self.champ_args.delete(0, "end")
+        self.champ_args.insert(0, source)
 
     def _entry_depuis_formulaire(self) -> dict:
         type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
