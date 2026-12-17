@@ -493,92 +493,104 @@ def obs_tester(cfg: dict = None) -> str:
     return str(infos.get("obsWebSocketVersion") or infos.get("obsVersion") or "OBS")
 
 
-def _obs_requete(commande: str, donnees: dict, cfg: dict) -> dict:
+_obs_sock = None            # connexion WebSocket persistante vers OBS
+_obs_rest = b""             # début de trame déjà lu, en attente du reste
+_obs_verrou = threading.Lock()   # un seul utilisateur à la fois (boucle MIDI + HTTP)
+
+
+def _obs_fermer():
+    global _obs_sock, _obs_rest
+    if _obs_sock is not None:
+        try:
+            _obs_sock.close()
+        except OSError:
+            pass
+    _obs_sock = None
+    _obs_rest = b""
+
+
+def _obs_lire_trame():
+    global _obs_rest
+    while len(_obs_rest) < 2:
+        morceau = _obs_sock.recv(4096)
+        if not morceau:
+            raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
+        _obs_rest += morceau
+    longueur = _obs_rest[1] & 0x7F
+    pos = 2
+    if longueur == 126:
+        while len(_obs_rest) < 4:
+            _obs_rest += _obs_sock.recv(4096)
+        longueur = struct.unpack(">H", _obs_rest[2:4])[0]
+        pos = 4
+    elif longueur == 127:
+        while len(_obs_rest) < 10:
+            _obs_rest += _obs_sock.recv(4096)
+        longueur = struct.unpack(">Q", _obs_rest[2:10])[0]
+        pos = 10
+    while len(_obs_rest) < pos + longueur:
+        morceau = _obs_sock.recv(4096)
+        if not morceau:
+            raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
+        _obs_rest += morceau
+    charge = _obs_rest[pos:pos + longueur]
+    _obs_rest = _obs_rest[pos + longueur:]
+    return json.loads(charge.decode("utf-8"))
+
+
+def _obs_envoyer(objet):
+    charge = json.dumps(objet).encode("utf-8")
+    masque = os.urandom(4)
+    entete = bytearray([0x81])
+    n = len(charge)
+    if n < 126:
+        entete.append(0x80 | n)
+    elif n < 65536:
+        entete.append(0x80 | 126)
+        entete += struct.pack(">H", n)
+    else:
+        entete.append(0x80 | 127)
+        entete += struct.pack(">Q", n)
+    entete += masque
+    entete += bytes(octet ^ masque[i % 4] for i, octet in enumerate(charge))
+    _obs_sock.sendall(bytes(entete))
+
+
+def _obs_connecter(cfg):
+    """Ouvre la connexion WebSocket vers OBS : poignée de main HTTP puis
+    identification obs-websocket v5 (op 1/2, avec authentification si besoin)."""
+    global _obs_sock, _obs_rest
     hote = str(cfg.get("hote") or "127.0.0.1")
     port = int(cfg.get("port") or 4455)
     cle = base64.b64encode(os.urandom(16)).decode("ascii")
     try:
-        sock = socket.create_connection((hote, port), timeout=4)
+        _obs_sock = socket.create_connection((hote, port), timeout=4)
     except OSError as exc:
+        _obs_sock = None
         raise RuntimeError(
             f"Impossible de joindre OBS sur {hote}:{port} ({exc}). "
             "Dans OBS : Outils → WebSocket Server Settings → « Enable WebSocket server », "
             "note le port (4455 par défaut), puis reporte-le dans le volet MIDI."
         )
+    _obs_rest = b""
     try:
-        sock.sendall((
+        _obs_sock.sendall((
             f"GET / HTTP/1.1\r\nHost: {hote}:{port}\r\nUpgrade: websocket\r\n"
             f"Connection: Upgrade\r\nSec-WebSocket-Key: {cle}\r\n"
             f"Sec-WebSocket-Version: 13\r\n\r\n"
         ).encode("ascii"))
-        reste = b""
-        while b"\r\n\r\n" not in reste:
-            morceau = sock.recv(4096)
+        while b"\r\n\r\n" not in _obs_rest:
+            morceau = _obs_sock.recv(4096)
             if not morceau:
                 raise RuntimeError("Connexion fermée par OBS pendant la poignée de main WebSocket.")
-            reste += morceau
-        entetes, reste = reste.split(b"\r\n\r\n", 1)
+            _obs_rest += morceau
+        entetes, _obs_rest = _obs_rest.split(b"\r\n\r\n", 1)
         if b" 101 " not in entetes.split(b"\r\n", 1)[0]:
             raise RuntimeError(
                 "OBS a refusé la connexion WebSocket : vérifie que le serveur obs-websocket "
                 "est activé (Outils → WebSocket Server Settings) et que le port est bon."
             )
-
-        def lire_trame():
-            nonlocal reste
-            while len(reste) < 2:
-                morceau = sock.recv(4096)
-                if not morceau:
-                    raise RuntimeError(
-                        "Connexion fermée par OBS en pleine lecture — le serveur obs-websocket "
-                        "a probablement été arrêté ou le port est occupé par autre chose."
-                    )
-                reste += morceau
-            longueur = reste[1] & 0x7F
-            pos = 2
-            if longueur == 126:
-                while len(reste) < 4:
-                    morceau = sock.recv(4096)
-                    if not morceau:
-                        raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
-                    reste += morceau
-                longueur = struct.unpack(">H", reste[2:4])[0]
-                pos = 4
-            elif longueur == 127:
-                while len(reste) < 10:
-                    morceau = sock.recv(4096)
-                    if not morceau:
-                        raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
-                    reste += morceau
-                longueur = struct.unpack(">Q", reste[2:10])[0]
-                pos = 10
-            while len(reste) < pos + longueur:
-                morceau = sock.recv(4096)
-                if not morceau:
-                    raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
-                reste += morceau
-            charge = reste[pos:pos + longueur]
-            reste = reste[pos + longueur:]
-            return json.loads(charge.decode("utf-8"))
-
-        def envoyer_trame(objet):
-            charge = json.dumps(objet).encode("utf-8")
-            masque = os.urandom(4)
-            entete = bytearray([0x81])
-            n = len(charge)
-            if n < 126:
-                entete.append(0x80 | n)
-            elif n < 65536:
-                entete.append(0x80 | 126)
-                entete += struct.pack(">H", n)
-            else:
-                entete.append(0x80 | 127)
-                entete += struct.pack(">Q", n)
-            entete += masque
-            entete += bytes(octet ^ masque[i % 4] for i, octet in enumerate(charge))
-            sock.sendall(bytes(entete))
-
-        bonjour = lire_trame()
+        bonjour = _obs_lire_trame()
         identite = {"rpcVersion": 11}
         auth = (bonjour.get("d") or {}).get("authentication")
         if auth:
@@ -592,36 +604,54 @@ def _obs_requete(commande: str, donnees: dict, cfg: dict) -> dict:
                 (mot_de_passe + auth["salt"]).encode("utf-8")).digest()).decode("ascii")
             identite["authentication"] = base64.b64encode(hashlib.sha256(
                 (clef + auth["challenge"]).encode("utf-8")).digest()).decode("ascii")
-        envoyer_trame({"op": 1, "d": identite})
+        _obs_envoyer({"op": 1, "d": identite})
         while True:
-            message = lire_trame()
+            message = _obs_lire_trame()
             if message.get("op") == 2:
-                break
+                return
             if message.get("op") in (3, 9):
                 raise RuntimeError(
                     "OBS a refusé l'identification : le mot de passe obs-websocket "
                     "ne correspond pas (Outils → WebSocket Server Settings)."
                 )
-        identifiant = f"ziskbit-{int(time.time() * 1000)}"
-        envoyer_trame({"op": 6, "d": {
-            "requestType": commande, "requestId": identifiant, "requestData": donnees or {}}})
-        while True:
-            message = lire_trame()
-            if message.get("op") == 7 and (message.get("d") or {}).get("requestId") == identifiant:
-                statut = message["d"].get("requestStatus") or {}
-                if not statut.get("result"):
-                    raise RuntimeError(
-                        f"OBS a refusé « {commande} » : {statut.get('comment') or ('code ' + str(statut.get('code')))}. "
-                        "Vérifie le nom exact de la scène ou de la source dans OBS."
-                    )
-                return message["d"].get("responseData") or {}
-    finally:
-        try:
-            sock.close()
-        except OSError:
-            pass
+    except Exception:
+        _obs_fermer()
+        raise
 
 
+def _obs_requete(commande: str, donnees: dict, cfg: dict) -> dict:
+    """Requête obs-websocket v5 sur une connexion PERSISTANTE.
+
+    Avant, chaque appel refaisait TCP + poignée de main + identification
+    (30 à 200 ms) : un fader mappé sur un volume OBS engorgeait la boucle
+    MIDI (une connexion complète par message CC !). La connexion reste
+    ouverte ; on ne la réouvre qu'en cas d'échec (une seule reprise), et
+    les événements OBS (op 5) sont ignorés.
+    """
+    with _obs_verrou:
+        for tentative in range(2):
+            try:
+                if _obs_sock is None:
+                    _obs_connecter(cfg)
+                identifiant = f"ziskbit-{time.time() * 1000}"
+                _obs_envoyer({"op": 6, "d": {
+                    "requestType": commande, "requestId": identifiant,
+                    "requestData": donnees or {}}})
+                while True:
+                    message = _obs_lire_trame()
+                    if message.get("op") == 7 and (message.get("d") or {}).get("requestId") == identifiant:
+                        statut = message["d"].get("requestStatus") or {}
+                        if not statut.get("result"):
+                            raise RuntimeError(
+                                f"OBS a refusé « {commande} » : {statut.get('comment') or ('code ' + str(statut.get('code')))}. "
+                                "Vérifie le nom exact de la scène ou de la source dans OBS."
+                            )
+                        return message["d"].get("responseData") or {}
+                    # op 5 = événements OBS : on les ignore et on continue de lire.
+            except Exception:
+                _obs_fermer()
+                if tentative == 1:
+                    raise
 def action_continue(entry) -> bool:
     """Vrai si l'action pilote un paramètre en continu (gain/volume avec un
     fader ou un knob) : chaque mouvement CC doit alors être appliqué, montée
@@ -647,7 +677,12 @@ def action_continue(entry) -> bool:
     return False
 
 
-def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict, valeur=None):
+# Dernier passage journal pour chaque action continue (anti-spam, 2 s).
+_DERNIER_JOURNAL_CONTINU = {}
+
+
+def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict,
+                    valeur=None, continu=False):
     if not entry_valide(entry):
         return False
     type_action = str(entry.get("type", "none")).strip().lower()
@@ -684,6 +719,17 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
 
     badge = str(entry.get("badge") or titre)
     dernier_badge.update(badge=badge, titre=titre, quand=time.strftime("%H:%M:%S"))
+    # Action continue (gain/volume suivi de fader) : pas de notification
+    # Windows ni de ligne de journal à chaque message CC — un balayage de
+    # fader générait des dizaines de toasts et de lignes par seconde.
+    if continu:
+        maintenant = time.time()
+        cle = (identifiant_appareil, control_id)
+        if maintenant - _DERNIER_JOURNAL_CONTINU.get(cle, 0.0) < 2.0:
+            return True
+        _DERNIER_JOURNAL_CONTINU[cle] = maintenant
+        journaliser(f"{_APPAREILS.get(identifiant_appareil, identifiant_appareil)} · {control_id} → {titre}")
+        return True
     journaliser(f"{_APPAREILS.get(identifiant_appareil, identifiant_appareil)} · {control_id} → {titre}")
     try:
         sys.path.insert(0, str(DOSSIER_APPS))
@@ -764,6 +810,10 @@ class MoteurMidi:
         self.dernier_badge = {"badge": "", "titre": "", "quand": ""}
         self.dernier_message = {"signature": "", "port": "", "quand": 0.0}
         self.activite = {}
+        # Actions continues (gain/volume) en attente : (identifiant, control_id)
+        # -> (entry, dernière valeur CC). La boucle les applique au plus une
+        # fois par itération, en écrasant les valeurs intermédiaires.
+        self.continu_en_attente = {}
         self.sortie = None
         self.nom_sortie = ""
         self.profil = "global"
@@ -865,10 +915,12 @@ class MoteurMidi:
             self.activite[(identifiant, control_id)] = {"valeur": msg.value / 127.0, "quand": time.time()}
             entry = resoudre(self.deck, identifiant, control_id, self.profil)
             if action_continue(entry):
-                # Fader/knob vers un gain ou un volume : suivi continu, chaque
-                # mouvement compte (montée comme descente).
-                executer_action(entry, identifiant, control_id, self.dernier_badge,
-                                valeur=msg.value)
+                # Fader/knob vers un gain ou un volume : on N'exécute PAS ici.
+                # Une exécution par message CC engorgeait la boucle dès que
+                # l'action coûte cher (volume OBS : une connexion complète par
+                # message !). On retient la dernière valeur ; la boucle
+                # l'applique au plus toutes les 20 ms, montée comme descente.
+                self.continu_en_attente[(identifiant, control_id)] = (entry, msg.value)
                 return
             if not (avant < SEUIL_CC <= msg.value):
                 return
@@ -916,18 +968,32 @@ class MoteurMidi:
     def boucle(self):
         journaliser("MIDI Nexus démarré" + ("" if mido else " — mido absent, mode veille"))
         derniere_lecture = 0.0
+        derniere_synchro = 0.0
         while not self.arreter.is_set():
             if time.monotonic() - derniere_lecture > 1.0:
                 self.deck = charger_deck()
                 self.profil = profil_actif(self.deck, self.layouts)
                 derniere_lecture = time.monotonic()
-            self.synchro_ports()
+            # L'énumération des ports MIDI coûte cher : toutes les 500 ms
+            # suffit largement pour capter un branchement à chaud.
+            if time.monotonic() - derniere_synchro > 0.5:
+                self.synchro_ports()
+                derniere_synchro = time.monotonic()
             for port in list(self.ports):
                 try:
                     for msg in self.ports[port].iter_pending():
                         self.traiter(port, msg)
                 except Exception:
                     pass
+            # Actions continues : au plus UNE exécution par contrôle et par
+            # itération, avec la dernière valeur reçue (les intermédiaires
+            # sont écrasées — c'est ce qui déboute un balayage de fader).
+            en_attente = self.continu_en_attente
+            if en_attente:
+                self.continu_en_attente = {}
+                for (identifiant, control_id), (entry, valeur) in en_attente.items():
+                    executer_action(entry, identifiant, control_id, self.dernier_badge,
+                                    valeur=valeur, continu=True)
             time.sleep(0.02)
 
 
@@ -1071,8 +1137,35 @@ class ServiceHandler(BaseHTTPRequestHandler):
         self._envoyer(json.dumps({"ok": True, "actif": entree["actif"]}, ensure_ascii=False).encode("utf-8"))
 
 
+def prioriser_processus():
+    """Sous Windows, un processus dont les fenêtres sont en arrière-plan peut
+    être écrasé par l'étranglement EcoQoS (économie d'énergie) : la boucle
+    MIDI et les actions devenaient alors très lentes dès que l'utilisateur
+    quittait la fenêtre. On monte la priorité et on désactive explicitement
+    cet étranglement pour CE processus."""
+    if sys.platform != "win32":
+        return
+    try:
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), 0x00000080)  # HIGH_PRIORITY_CLASS
+
+        class EtatEtranglement(ctypes.Structure):
+            _fields_ = [("Version", ctypes.c_ulong),
+                        ("ControlMask", ctypes.c_ulong),
+                        ("StateMask", ctypes.c_ulong)]
+        etat = EtatEtranglement()
+        etat.Version = 1
+        etat.ControlMask = 1  # PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+        etat.StateMask = 0    # 0 = étranglement désactivé
+        kernel32.SetProcessInformation(
+            kernel32.GetCurrentProcess(), 3, ctypes.byref(etat), ctypes.sizeof(etat))
+    except Exception:
+        pass
+
+
 def main():
     global moteur_global
+    prioriser_processus()
     journaliser("--- MIDI Nexus ---")
     moteur = MoteurMidi()
     moteur_global = moteur
