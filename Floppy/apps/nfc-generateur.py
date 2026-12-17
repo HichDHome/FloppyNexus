@@ -308,10 +308,25 @@ def sauver_medias(medias: dict) -> None:
 # ---------------------------------------------------------------------
 #  Interface
 # ---------------------------------------------------------------------
+def _iconer(fenetre, fichier, identifiant):
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
+    except Exception:
+        pass
+    ico = Path(__file__).with_name(fichier)
+    if ico.is_file():
+        try:
+            fenetre.iconbitmap(default=str(ico))
+        except tk.TclError:
+            pass
+
+
 class Generateur:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title("Générateur de lancements - FloppyNexus")
+        _iconer(self.root, "floppynexus-nfc.ico", "FloppyNexus.Generateur")
         self.root.geometry("760x640")
         self.root.minsize(680, 560)
 

@@ -74,6 +74,20 @@ def _round_points(x1, y1, x2, y2, radius):
             x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
 
 
+def _iconer(fenetre, fichier, identifiant):
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
+    except Exception:
+        pass
+    ico = Path(__file__).with_name(fichier)
+    if ico.is_file():
+        try:
+            fenetre.iconbitmap(default=str(ico))
+        except tk.TclError:
+            pass
+
+
 class RoundedPanel(tk.Frame):
     """Panneau clair aux coins doux, dessiné sur Canvas (même style que lampe_gui)."""
 
@@ -245,6 +259,7 @@ class SurveillanceC411:
     def __init__(self, root: tk.Tk):
         self.root = root
         root.title("FloppyNexus · Surveillance C411")
+        _iconer(root, "floppynexus-c411.ico", "FloppyNexus.C411")
         root.configure(bg=BG)
         root.geometry("760x820")
         root.minsize(680, 640)
