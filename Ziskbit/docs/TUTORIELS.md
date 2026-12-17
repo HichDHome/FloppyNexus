@@ -279,3 +279,5 @@ Disable-ScheduledTask -TaskName 'SoeyiAutomaticStartTask'
 ```
 
 L'application MARS GAMING peut rester installée (Ziskbit ne l'utilise plus du tout) ; tu peux aussi la désinstaller. Journal du module : `%TEMP%\ziskbit-lcd-soeyi.log`. Test manuel possible : `python apps\lcd-soeyi.py` depuis `C:\Ziskbit` (Ctrl+C pour arrêter).
+
+**Pour régler l'écran**, ouvre l'outil **Écran du boîtier** (`apps\ecran-boitier_gui.py`) : il montre l'état de la connexion en direct et permet de choisir ce qu'affiche chaque zone (températures CPU/GPU, utilisation CPU/GPU/RAM, fréquence CPU/GPU, puissances, RAM utilisée), d'activer ou couper l'écran et de lancer un **test « 88 »** de toutes les zones. Les changements s'appliquent tout seuls en une seconde (réglages dans `%LOCALAPPDATA%\Ziskbit\lcd-soeyi.json`, aucun redémarrage nécessaire).
