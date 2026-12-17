@@ -1,25 +1,25 @@
-# FloppyNexus Panel — Rainmeter
+# Ziskbit Panel — Rainmeter
 
-Tableau de bord clair aux accents translucides, avec raccourcis vers les fonctions FloppyNexus.
+Tableau de bord clair aux accents translucides, avec raccourcis vers les fonctions Ziskbit.
 
 ## Installation / mise à jour (recommandé : paquet .rmskin)
 
-1. Télécharge **`FloppyNexus-Panel.rmskin`** (dans ce dossier du dépôt).
+1. Télécharge **`Ziskbit-Panel.rmskin`** (dans ce dossier du dépôt).
 2. Double-clique dessus : l'installateur de skins Rainmeter s'ouvre, clique **Installer**.
-3. C'est tout : le skin est copié dans `Documents\Rainmeter\Skins\FloppyNexusPanel` et chargé.
+3. C'est tout : le skin est copié dans `Documents\Rainmeter\Skins\ZiskbitPanel` et chargé.
 
 Pour mettre à jour après une évolution du dépôt : retélécharge le `.rmskin` (ou relance `python construire-rmskin.py` pour le reconstruire) puis réinstalle — Rainmeter demande alors de remplacer l'ancien.
 
 ## Installation alternative (script)
 
 1. Télécharge **`Mettre-a-jour-les-applications.vbs`** et **`mettre-a-jour-apps.ps1`** (à la racine du dépôt, à garder ensemble).
-2. Double-clique sur le `.vbs` : le skin **et** les applications de `C:\Floppy` sont mis à jour, et Rainmeter est actualisé automatiquement.
+2. Double-clique sur le `.vbs` : le skin **et** les applications de `C:\Ziskbit` sont mis à jour, et Rainmeter est actualisé automatiquement.
 
 ## Ce que fait le panneau
 
 Le panneau ouvre les interfaces complètes déjà présentes : éclairage (pièces, lampes, couleurs, scènes et ambilight), climat (splits et horaires ONECTA), caméra IP (identifiants du coffre Windows) et **Lanceur**. La carte **Lanceur** ouvre un panneau dédié : **Générateur de lancements**, **Serveur NFC et page des tags**, **Icône de lancement** et **Journal du lanceur**. Le bouton **Préparer les appareils** ouvre l'assistant local ; **Ouvrir le journal** affiche le journal du lanceur.
 
-La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du moteur, ratio, dernier passage, et gestion des surveillances) ; si le service ne tourne pas, un bouton **Démarrer le service** le relance. Sous le bouton, la **vitesse qBittorrent en direct** (↓ téléchargement / ↑ envoi) s'affiche en continu. La carte **Gestion réseau** affiche l'espace libre des disques surveillés — partages réseau du PC serveur (`\\SERVEUR\j`, `\\SERVEUR\p`) ou disques locaux (`C:`). Elle est servie par le **service de stockage autonome** (`Floppy/apps/stockage-service.py`, port 8415, sans aucun lien avec C411), à lancer au démarrage avec `apps\stockage-demarrer.vbs`. Un **clic sur la carte** ouvre l'application **Gestion réseau** (`stockage_gui.py`) : ajouter, renommer, réordonner ou supprimer des disques, avec l'usage en direct ; les **4 premiers** disques de la liste apparaissent sur le skin. Si un disque n'est pas encore connecté, la jauge affiche « Non connecté » au lieu de 0.
+La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du moteur, ratio, dernier passage, et gestion des surveillances) ; si le service ne tourne pas, un bouton **Démarrer le service** le relance. Sous le bouton, la **vitesse qBittorrent en direct** (↓ téléchargement / ↑ envoi) s'affiche en continu. La carte **Gestion réseau** affiche l'espace libre des disques surveillés — partages réseau du PC serveur (`\\SERVEUR\j`, `\\SERVEUR\p`) ou disques locaux (`C:`). Elle est servie par le **service de stockage autonome** (`Ziskbit/apps/stockage-service.py`, port 8415, sans aucun lien avec C411), à lancer au démarrage avec `apps\stockage-demarrer.vbs`. Un **clic sur la carte** ouvre l'application **Gestion réseau** (`stockage_gui.py`) : ajouter, renommer, réordonner ou supprimer des disques, avec l'usage en direct ; les **4 premiers** disques de la liste apparaissent sur le skin. Si un disque n'est pas encore connecté, la jauge affiche « Non connecté » au lieu de 0.
 
 ## Météo locale (v1.8.0)
 
@@ -28,7 +28,7 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 ## Nouveautés v1.8.5
 
 - **« Préparer les appareils » réparé** : le bouton appelait un module qui n'existait pas (`setup_gui.py`) ; il lance maintenant `enregistrer-identifiants-camera.ps1` (identifiants caméra IP, chiffrés pour ce compte Windows).
-- **`Mettre-a-jour-les-applications.vbs` met aussi à jour le skin** dans `Documents\Rainmeter\Skins\FloppyNexusPanel` et rafraîchit Rainmeter : un seul outil pour tout remettre à niveau, plus besoin du rmskin ; l'ancien `Mettre-a-jour-le-skin.vbs`, qui recopiait de vieilles versions, a été supprimé.
+- **`Mettre-a-jour-les-applications.vbs` met aussi à jour le skin** dans `Documents\Rainmeter\Skins\ZiskbitPanel` et rafraîchit Rainmeter : un seul outil pour tout remettre à niveau, plus besoin du rmskin ; l'ancien `Mettre-a-jour-le-skin.vbs`, qui recopiait de vieilles versions, a été supprimé.
 
 ## Nouveautés v1.8.4
 
@@ -39,12 +39,12 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 ## Nouveautés v1.8.3
 
 - **Jauges Gestion réseau réparées** : la réparation v1.8.2 avait laissé des réglages `Y=...W=...` collés (clés d'une seule lettre) — les barres de jauge et leurs libellés ne s'affichaient plus. Toutes les lignes sont maintenant propres.
-- **Mise à jour des applications sans réinstallation** : `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt) télécharge la branche choisie du dépôt GitHub et recopie `apps`, `lanceur` et `docs` dans l'installation (`HKLM\Software\FloppyNexus`, sinon `C:\Floppy`). Idéal quand le skin est à jour mais que `C:\Floppy\apps` est ancien (bouton Configuration ou Préparer les appareils « module non présent », erreur photos.vbs, erreur 67 du téléphone…).
+- **Mise à jour des applications sans réinstallation** : `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt) télécharge la branche choisie du dépôt GitHub et recopie `apps`, `lanceur` et `docs` dans l'installation (`HKLM\Software\Ziskbit`, sinon `C:\Ziskbit`). Idéal quand le skin est à jour mais que `C:\Ziskbit\apps` est ancien (bouton Configuration ou Préparer les appareils « module non présent », erreur photos.vbs, erreur 67 du téléphone…).
 
 ## Nouveautés v1.8.2
 
 - **Bouton ⚙ Configuration** dans la rangée « Outils rapides » : ouvre le nouveau volet Configuration (météo, réveil serveur).
-- **Badge de version** « Floppy N - [version] - [date de mise à jour] » en bas à droite du panneau.
+- **Badge de version** « Ziskbit - [version] - [date de mise à jour] » en bas à droite du panneau.
 - **Panneau réparé** : des fins de ligne avaient fusionné des réglages `X=`/`Y=`/`W=` — c'est ce qui faisait « se balader » des pictos et disparaître des jauges Gestion réseau. Tout est recollé.
 - **Libellé « CONTRÔLE DE LA MAISON »** supprimé.
 - **Bouton Photos** : picto appareil photo dessiné (Shape) au lieu de l'emoji 📷, rendu identique sur tous les PC.
@@ -69,6 +69,6 @@ Dans la fenêtre C411 comme dans le tableau de bord web, la catégorie se choisi
 
 ## Divers
 
-Le skin ne contient aucun secret. Il retrouve le dossier d'installation à partir du raccourci FloppyNexus du menu Démarrer, y compris si un autre emplacement a été choisi. La caméra lit la configuration locale et les identifiants protégés de l'utilisateur Windows.
+Le skin ne contient aucun secret. Il retrouve le dossier d'installation à partir du raccourci Ziskbit du menu Démarrer, y compris si un autre emplacement a été choisi. La caméra lit la configuration locale et les identifiants protégés de l'utilisateur Windows.
 
 `construire-rmskin.py` reconstruit le paquet `.rmskin` (Python 3) à partir des fichiers du dossier.

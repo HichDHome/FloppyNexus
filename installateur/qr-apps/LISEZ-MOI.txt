@@ -1,4 +1,4 @@
-QR codes des applications Android utiles a FloppyNexus.
+QR codes des applications Android utiles a Ziskbit.
 Scanne-les avec l'appareil photo du telephone pour ouvrir le Play Store / la page de telechargement.
 
   webdav-server.png -> recherche « WebDAV Server » (Play Store) : sert le stockage du telephone

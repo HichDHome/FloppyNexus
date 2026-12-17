@@ -1,7 +1,7 @@
-﻿param([Parameter(Mandatory=$true)][string]$InstallRoot)
+﻿﻿param([Parameter(Mandatory=$true)][string]$InstallRoot)
 $ErrorActionPreference = 'Stop'
 try {
-    $profileConfig = Join-Path $env:LOCALAPPDATA 'FloppyNexus\launch.cfg'
+    $profileConfig = Join-Path $env:LOCALAPPDATA 'Ziskbit\launch.cfg'
     $rootConfig = Join-Path $InstallRoot 'launch.cfg'
     $configPath = if (Test-Path -LiteralPath $profileConfig) { $profileConfig } else { $rootConfig }
     if (-not (Test-Path -LiteralPath $configPath)) { throw 'Configuration de caméra introuvable. Utilise « Préparer les appareils ».' }
@@ -23,7 +23,7 @@ try {
 
     $args = New-Object 'System.Collections.Generic.List[string]'
     $args.Add('--one-instance')
-    $credentialPath = Join-Path $env:APPDATA 'FloppyLauncher\camera-credentials.xml'
+    $credentialPath = Join-Path $env:APPDATA 'ZiskbitLauncher\camera-credentials.xml'
     if (Test-Path -LiteralPath $credentialPath) {
         $credential = Import-Clixml -LiteralPath $credentialPath -ErrorAction Stop
         if ($credential -isnot [System.Management.Automation.PSCredential]) { throw 'Identifiants caméra invalides. Réenregistre-les depuis Préparer les appareils.' }
@@ -61,5 +61,5 @@ try {
     [System.Diagnostics.Process]::Start($start) | Out-Null
 } catch {
     Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Caméra IP — FloppyNexus', 'OK', 'Error') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Caméra IP — Ziskbit', 'OK', 'Error') | Out-Null
 }

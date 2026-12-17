@@ -1,4 +1,4 @@
-# FloppyNexus
+# Ziskbit
 
 Un PC Windows qui se pilote avec des **disquettes** : on insère une clé USB (le « lecteur de disquettes »), et selon ce qu'elle contient, le PC lance un mode — étude, musique, éclairage, caméra, écrans, import de photos, jeu…
 
@@ -26,7 +26,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 
 ```
 ┌─────────────┐   USB insérée    ┌──────────────────────┐   lit    ┌────────────────┐
-│  Disquette   ├─────────────────►│  floppy-launcher.ps1 ├─────────►│  launch.cfg    │
+│  Disquette   ├─────────────────►│  ziskbit-launcher.ps1 ├─────────►│  launch.cfg    │
 │  (clé USB)   │   détectée 2 s   │  (icône systray)     │          └───────┬────────┘
 └─────────────┘                  └──────────┬───────────┘                  │ type=...
                                             │                    ┌─────────▼─────────┐
@@ -37,7 +37,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
                               └─────────────────────────────┘
 ```
 
-- **`floppy-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre). Toutes les 2 secondes, il scanne les lecteurs amovibles. Un **mutex** (`Local\FloppyLauncher`) garantit qu'une seule instance tourne.
+- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre). Toutes les 2 secondes, il scanne les lecteurs amovibles. Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
 - À l'insertion d'une clé, il cherche un **`launch.cfg`** à sa racine (ou dans `CAM IP\`). Selon le `type=` déclaré, il lance le programme, l'URL, le jeu Steam/Xbox ou le flux caméra.
 - Au **retrait** de la clé, les effets liés (musique, journal de détection) s'arrêtent proprement.
 - Le **menu clic droit** de l'icône donne accès aux applications permanentes (lampe, climat, caméra) et au journal.
@@ -52,14 +52,14 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 
 **Méthode 1 — l'installeur `.exe`** (construit en local, distribué via la page **Releases**) :
 
-1. Sur GitHub : page **Releases** → téléchargez **`FloppyNexus-Setup.exe`**.
-2. Double-cliquez sur **`FloppyNexus-Setup.exe`** : assistant classique Windows avec **cases à cocher** (éclairage Tuya, photos, climat Daikin, NFC/QR, démarrage automatique, pare-feu, **Rainmeter**), dossier d'installation au choix (défaut `C:\Floppy`), et **désinstalleur** intégré (menu Démarrer + Paramètres Windows).
+1. Sur GitHub : page **Releases** → téléchargez **`Ziskbit-Setup.exe`**.
+2. Double-cliquez sur **`Ziskbit-Setup.exe`** : assistant classique Windows avec **cases à cocher** (éclairage Tuya, photos, climat Daikin, NFC/QR, démarrage automatique, pare-feu, **Rainmeter**), dossier d'installation au choix (défaut `C:\Ziskbit`), et **désinstalleur** intégré (menu Démarrer + Paramètres Windows).
 3. **Tout est embarqué dans l'exe** : Python 3.12 officiel « embarqué » (inversible, sans PATH, sans entrée « Programmes »), toutes les bibliothèques et Rainmeter → **aucune connexion internet requise pendant l'installation**, aucun terminal, aucun Python à installer.
 
 
-> La version `.exe` est construite **en local** depuis le script NSIS [`installateur/FloppyNexus.nsi`](installateur/FloppyNexus.nsi) (la compilation par GitHub Actions a été retirée, trop peu fiable sur les runners) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Floppy`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
+> La version `.exe` est construite **en local** depuis le script NSIS [`installateur/Ziskbit.nsi`](installateur/Ziskbit.nsi) (la compilation par GitHub Actions a été retirée, trop peu fiable sur les runners) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Ziskbit`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
 
-Pour tout retirer proprement : **`Desinstaller FloppyNexus.vbs`** (méthode 2) ou l'entrée **FloppyNexus** dans Paramètres → Applications (méthode 1).
+Pour tout retirer proprement : **`Desinstaller Ziskbit.vbs`** (méthode 2) ou l'entrée **Ziskbit** dans Paramètres → Applications (méthode 1).
 
 ### Installation manuelle
 
@@ -79,14 +79,14 @@ Pour tout retirer proprement : **`Desinstaller FloppyNexus.vbs`** (méthode 2) o
 
 ### Mise en place
 
-1. Copiez le dossier `Floppy/` du dépôt vers **`C:\Floppy`**.
+1. Copiez le dossier `Ziskbit/` du dépôt vers **`C:\Ziskbit`**.
 2. Démarrez le lanceur : double-clic sur `lanceur\lanceur-disquettes.vbs`. L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
 3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur\lanceur-disquettes.vbs`.
 4. Copiez le `launch.cfg` de votre choix sur une clé USB, insérez-la : c'est tout.
 
 > Avec l'installation par assistant, `photos.vbs` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
 
-Chaque module a sa fiche d'installation détaillée : [`photos-SETUP.txt`](Floppy/docs/photos-SETUP.txt) (Syncthing sans fil), [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md) (Daikin Onecta).
+Chaque module a sa fiche d'installation détaillée : [`photos-SETUP.txt`](Ziskbit/docs/photos-SETUP.txt) (Syncthing sans fil), [`scripts/dashboard/INSTALLATION.md`](Ziskbit/scripts/dashboard/INSTALLATION.md) (Daikin Onecta).
 
 ---
 
@@ -149,7 +149,7 @@ height=600                               # optionnel (min 192)
 
 Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-les une fois avec
 `enregistrer-identifiants-camera.ps1` (chiffrés via DPAPI pour votre compte Windows, dans
-`%APPDATA%\FloppyLauncher\camera-credentials.xml`).
+`%APPDATA%\ZiskbitLauncher\camera-credentials.xml`).
 
 ---
 
@@ -170,10 +170,10 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 ### Ce que font les modules derrière
 
 - **`cours.py` — Mode cours.** Ouvre les sites ENT/Moodle/Zimbra (retrouvés **automatiquement dans les favoris** Brave/Chrome/Edge par nom de favori), le dossier de cours, Zotero et Joplin, puis affiche un **minuteur Pomodoro** (25/5, longue pause, cycles réglables) qui colore la lampe selon la phase. Configuration : `cours.json`.
-- **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Floppy/docs/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`). **Sans configurer Syncthing** : les captures sont aussi lues directement sur le téléphone via le lecteur `T:` (`T:\Pictures\Screenshots` est préconfiguré), et l'**assistant téléphone** (panneau « Dossiers à importer ») permet d'ajouter ou retirer des dossiers en un clic. L'import se lance sans la clé USB : bouton **« Photos »** de la carte **Gestion réseau** du panneau (ou de l'application Gestion réseau). Un **ballon Windows** confirme chaque import : « Import terminé : N nouveau(x) fichier(s) ».
-- **`telephone-disque.ps1` — Le téléphone comme disque réseau.** Via une application serveur **WebDAV** sur le téléphone (stockage complet, lecture/écriture — SMB est impossible : Windows n'y accède qu'au port 445, qu'Android ne peut pas ouvrir sans root), le script détecte le téléphone sur le Wi-Fi (table ARP puis balayage), mémorise son IP et monte un lecteur persistant (`T:` par défaut) visible dans Ce PC. La **Photothèque du PC** peut aussi être partagée en lecture seule sur le réseau. Guide : [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt).
+- **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Ziskbit/docs/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`). **Sans configurer Syncthing** : les captures sont aussi lues directement sur le téléphone via le lecteur `T:` (`T:\Pictures\Screenshots` est préconfiguré), et l'**assistant téléphone** (panneau « Dossiers à importer ») permet d'ajouter ou retirer des dossiers en un clic. L'import se lance sans la clé USB : bouton **« Photos »** de la carte **Gestion réseau** du panneau (ou de l'application Gestion réseau). Un **ballon Windows** confirme chaque import : « Import terminé : N nouveau(x) fichier(s) ».
+- **`telephone-disque.ps1` — Le téléphone comme disque réseau.** Via une application serveur **WebDAV** sur le téléphone (stockage complet, lecture/écriture — SMB est impossible : Windows n'y accède qu'au port 445, qu'Android ne peut pas ouvrir sans root), le script détecte le téléphone sur le Wi-Fi (table ARP puis balayage), mémorise son IP et monte un lecteur persistant (`T:` par défaut) visible dans Ce PC. La **Photothèque du PC** peut aussi être partagée en lecture seule sur le réseau. Guide : [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt).
 - **`lampe.py` / `lampe_gui.py` — Éclairage Tuya.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu). Identifiants dans `~\tuya\devices.json` (hors dépôt).
-- **`scripts/dashboard/` — Panneau Climat Daikin Onecta.** Client OAuth maison (`lib/integration.py`) : jetons chiffrés **DPAPI**, renouvellement automatique, gestion du quota (200 appels/jour). Commandes cloud et **programmation hebdomadaire** avec validation stricte des plannings (`lib/automation.py`). Voir [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md).
+- **`scripts/dashboard/` — Panneau Climat Daikin Onecta.** Client OAuth maison (`lib/integration.py`) : jetons chiffrés **DPAPI**, renouvellement automatique, gestion du quota (200 appels/jour). Commandes cloud et **programmation hebdomadaire** avec validation stricte des plannings (`lib/automation.py`). Voir [`scripts/dashboard/INSTALLATION.md`](Ziskbit/scripts/dashboard/INSTALLATION.md).
 - **`ecrans.ps1` — Écrans.** Bascule les profils d'affichage (3 écrans ↔ WQHD seul) via le module `DisplayConfig`, profils dans `ecrans/*.xml`.
 - **`musique.ps1` — Jukebox.** Toute la bibliothèque Windows Media Player en aléatoire, montée progressive du volume, **fondu et arrêt au retrait de la disquette**.
 - **`PsychoData.ps1` — Terminal Wikipedia.** Menu console de recherche/favoris/historique sur l'API Wikipedia francophone (données dans `favoris.json` / `historique.json`).
@@ -196,7 +196,7 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 - **Types de lancements** : comme les disquettes — **jeu Steam** (`steam://run/`), **jeu Xbox/Store** (`shell:AppsFolder`), **programme** quelconque, **URL/protocole** (`zaap://`, `https://`…). Scanner le QR ou coller le NFC lance le jeu sur le PC, sans aucun câble. Un **ballon Windows** confirme chaque déclenchement : « Action « … » lancée sur le PC ».
 - **Générateur de lancements** (menu → « Générateur de lancements ») : une seule définition (nom + type + champs) produit ce que vous cochez — **Launcher disquette** (`disquettes/<nom>/launch.cfg`), **Launcher NFC** (URL à écrire) et/ou **Launcher QR code** (PNG imprimable) — les trois à la fois si vous voulez ; vos choix sont mémorisés d'une session à l'autre. **Boutons « Parcourir »** : fichier pour les programmes, liste des **jeux Steam installés** et des **applis Xbox/Store du PC** pour les autres. L'action est ajoutée à `nfc.json` et fonctionne immédiatement (le serveur relit sa config à chaque requête). **Enregistrement automatique** : une clé USB insérée avec un `launch.cfg` encore inconnu est conservée dans `disquettes\<nom>\` et son tag NFC + QR code sont générés d'office — une **boîte de dialogue propose le nom** (proposé d'après le `launch.cfg` ou l'étiquette de la clé, modifiable, Annuler garde la proposition). **Renommage** : dans le volet Tags NFC (et sur la page web), chaque action a un bouton **« Renommer »** (utile pour sortir d'un nom du genre `disquette-c81df38e`) : `nfc.json`, le sous-dossier disquette et le QR code sont mis à jour ; réécrivez ensuite la puce ou réimprimez le QR, l'ancienne URL ne répond plus.
 - **Garde-fous** : token obligatoire, seules les actions déclarées sont lançaibles, anti double-tap (2 s), journal `%TEMP%\nfc.log`, écoute **réseau local uniquement**.
-- Prérequis : IP fixe du PC (réservation DHCP dans la box) et PC allumé. Détails dans [`NFC-SETUP.txt`](Floppy/docs/NFC-SETUP.txt).
+- Prérequis : IP fixe du PC (réservation DHCP dans la box) et PC allumé. Détails dans [`NFC-SETUP.txt`](Ziskbit/docs/NFC-SETUP.txt).
 
 ---
 
@@ -204,18 +204,18 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 
 Le PC peut aussi monter **tout le stockage du téléphone** comme un disque réseau (`T:` par défaut), en lecture **et** écriture, sans fil :
 
-- **Le plus simple** : l'**Assistant téléphone** (menu de l'icône → Téléphone → Assistant, ou bouton 📱 de Gestion réseau) affiche les **QR codes des applications Android** à scanner, enregistre la connexion et connecte le lecteur. Les QR sont aussi dans `installateur/qr-apps/` (copiés vers `C:\Floppy\qr-apps` par le setup).
+- **Le plus simple** : l'**Assistant téléphone** (menu de l'icône → Téléphone → Assistant, ou bouton 📱 de Gestion réseau) affiche les **QR codes des applications Android** à scanner, enregistre la connexion et connecte le lecteur. Les QR sont aussi dans `installateur/qr-apps/` (copiés vers `C:\Ziskbit\qr-apps` par le setup).
 - **Côté téléphone** : une application serveur **WebDAV** (QR code dans l'assistant) partage le stockage interne (penser à accorder l'autorisation **« Tous les fichiers »**). Note le port affiché par l'app (souvent **8080**).
 - **Côté PC** : icône du Lanceur → menu **Téléphone** → **Connecter**, ou carte **Gestion réseau** → bouton **📱 Téléphone**. Le PC balaie le réseau, trouve le serveur WebDAV et monte `T:` (lecteur persistant).
 - **Surveillance automatique** : dès que le Lanceur tourne, un petit process caché reconnecte tout seul `T:` quand le téléphone revient sur le Wi-Fi (ballon de notification) et lance l'**import des photos** dès que Syncthing a synchronisé quelques nouveaux fichiers — ou dès que les dossiers du téléphone (`T:`) contiennent de nouvelles photos. Désactivable dans `telephone.json` (`"surveillance": false` ou `"import_auto": false`).
 - **Port** : le port se règle dans `telephone.json` (`"port": 8080` par défaut) ; le script essaie tout seul les formes WebDAV possibles.
-- Détails et dépannage : [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt).
+- Détails et dépannage : [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt).
 
 ---
 
 ## Panneau Rainmeter et applications de bureau
 
-FloppyNexus se pilote aussi depuis un **panneau Rainmeter** (`FloppyNexusPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
+Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
 
 | Carte du panneau | Application ouverte | Rôle |
 |---|---|---|
@@ -235,7 +235,7 @@ Deux **services locaux** alimentent les jauges du panneau (processus Python cach
 - **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI (M-Audio Trigger Finger Pro, Arturia KeyLab Essential 49 MK4) ; sert l'état au volet et au panneau via `/etat` et `/rainmeter`.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p` ou disques locaux `C:`) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`). Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**.
 
-Les **contrôleurs MIDI** deviennent des lanceurs physiques : le volet **MIDI** dessine chaque contrôleur d'après son layout, et un clic sur un pad (ou un MIDI Learn) ouvre l'éditeur d'action — programme (.exe), disquette (.cfg, formats exe/url/steam), site web ou raccourci clavier envoyé à la fenêtre active. Chaque contrôleur gère 4 banques, et des **profils automatiques** s'activent quand une application est au premier plan (ex : pad = scène OBS quand OBS est au premier plan). Le panneau affiche la banque active et le dernier déclenchement. L'ancien `C:\Floppy\midi-deck.json` est importé automatiquement au premier lancement.
+Les **contrôleurs MIDI** deviennent des lanceurs physiques : le volet **MIDI** dessine chaque contrôleur d'après son layout, et un clic sur un pad (ou un MIDI Learn) ouvre l'éditeur d'action — programme (.exe), disquette (.cfg, formats exe/url/steam), site web ou raccourci clavier envoyé à la fenêtre active. Chaque contrôleur gère 4 banques, et des **profils automatiques** s'activent quand une application est au premier plan (ex : pad = scène OBS quand OBS est au premier plan). Le panneau affiche la banque active et le dernier déclenchement. L'ancien `C:\Ziskbit\midi-deck.json` est importé automatiquement au premier lancement.
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya, sans configuration supplémentaire.
 
@@ -247,7 +247,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 
 | Application | Configuration | Journal |
 |---|---|---|
-| Lanceur | `launch.cfg` (par disquette) | `%TEMP%\floppy-launcher.log` |
+| Lanceur | `launch.cfg` (par disquette) | `%TEMP%\ziskbit-launcher.log` |
 | Mode cours | `cours.json` (créé au 1er lancement) | `%TEMP%\cours.log` |
 | Photos | `photos.json` | `%TEMP%\photos.log` |
 | Lampe | `~\tuya\devices.json` + `lampe_proto.json` | `%TEMP%\lampe.log` |
@@ -255,11 +255,11 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Musique | arguments du `launch.cfg` | `%TEMP%\musique.log` |
 | Serveur NFC | `nfc.json` | `%TEMP%\nfc.log` |
 | Générateur de lancements | écrit dans `nfc.json` + `disquettes/` | `%TEMP%\nfc-generateur.log` |
-| Ambilight | `Floppy/apps/ambilight.json` | journal de la lampe |
-| Surveillance C411 | `%LOCALAPPDATA%\FloppyNexus\c411-service.json` | `%TEMP%\floppynexus-c411-service.log` |
-| Gestion réseau | `%LOCALAPPDATA%\FloppyNexus\stockage.json` | `%TEMP%\floppynexus-stockage-service.log` |
-| Téléphone (disque réseau) | `Floppy\telephone.json` | `%TEMP%\floppynexus-telephone.log` |
-| Panneau Rainmeter | `rainmeter\FloppyNexusPanel.ini` | journal Rainmeter (Rainmeter.log) |
+| Ambilight | `Ziskbit/apps/ambilight.json` | journal de la lampe |
+| Surveillance C411 | `%LOCALAPPDATA%\Ziskbit\c411-service.json` | `%TEMP%\ziskbit-c411-service.log` |
+| Gestion réseau | `%LOCALAPPDATA%\Ziskbit\stockage.json` | `%TEMP%\ziskbit-stockage-service.log` |
+| Téléphone (disque réseau) | `Ziskbit\telephone.json` | `%TEMP%\ziskbit-telephone.log` |
+| Panneau Rainmeter | `rainmeter\ZiskbitPanel.ini` | journal Rainmeter (Rainmeter.log) |
 
 Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCALAPPDATA%`) : le projet fonctionne quel que soit le nom du compte Windows. Le menu **« Ouvrir le journal »** de l'icône affiche le journal du lanceur ; les autres sont dans `%TEMP%`.
 
@@ -268,8 +268,8 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 ## Sécurité et vie privée
 
 - **Aucun secret dans ce dépôt** (vérifié par scan). Ce qui est stocké ailleurs, chiffré :
-  - identifiants caméra RTSP → `%APPDATA%\FloppyLauncher\camera-credentials.xml` (**DPAPI**, via `enregistrer-identifiants-camera.ps1`) ;
-  - jetons OAuth Daikin → `%LOCALAPPDATA%\FloppyNexus\Daikin\tokens.dpapi` (**DPAPI**) ;
+  - identifiants caméra RTSP → `%APPDATA%\ZiskbitLauncher\camera-credentials.xml` (**DPAPI**, via `enregistrer-identifiants-camera.ps1`) ;
+  - jetons OAuth Daikin → `%LOCALAPPDATA%\Ziskbit\Daikin\tokens.dpapi` (**DPAPI**) ;
   - identifiants Daikin Onecta → `Documents\Secret DAIKIN.txt` (hors dépôt, à ne jamais committer) ;
   - clés des lampes Tuya → `~\tuya\devices.json` (hors dépôt).
 - **Syncthing 100 % local** : la procédure recommandée désactive la découverte globale et les relais ; les dossiers du PC sont en *Receive Only* pour empêcher toute suppression par le téléphone.
@@ -287,7 +287,7 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Le chemin avec accents n'est pas trouvé (ex. `Pokémon`) | Enregistrez le `.cfg` en **UTF-8 avec BOM** (Notepad : encodage « UTF-8 avec BOM ») |
 | La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez l'IP dans `LAMPS` de `lampe.py` |
 | « Pillow n'est pas installe » | `python -m pip install pillow pillow-heif` |
-| « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `Floppy/docs/photos-SETUP.txt`) |
+| « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `Ziskbit/docs/photos-SETUP.txt`) |
 | Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
 | L'icône a disparu de la zone de notification | Relancez `lanceur\lanceur-disquettes.vbs`, ou **Redémarrer** depuis le menu d'une autre instance |
 | HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
@@ -298,10 +298,10 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Les jauges de disques du skin affichent « Non connecté » | Partage inaccessible (serveur éteint, session non ouverte) ou service arrêté : cliquez la carte **Gestion réseau** → « Démarrer le service », ou relancez `apps\stockage-demarrer.vbs` |
 | La carte Surveillance C411 affiche « service non lancé » | Démarrez le service depuis la fenêtre C411 (bouton dédié) ou via `apps\c411-control.ps1 -Action start` |
 | L'ambilight ne suit pas le bon écran | Choisissez l'écran dans le panneau lumière (section AMBILIGHT) ; testez avec `python apps\ambilight.py --test` |
-| Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur WebDAV du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt) |
+| Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur WebDAV du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt) |
 | « Erreur système 67 » en connectant le téléphone | Si l'application du téléphone est un serveur **SMB**, c'est normal : Windows ne peut pas s'y connecter hors port 445. Installe une application **WebDAV Server** (QR code de l'assistant) et note son port |
-| Le skin annonce « module non présent » (Configuration, Préparer les appareils…) | Le skin est à jour mais `C:\Floppy\apps` est ancien : lance `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt ou dans `C:\Floppy`) (ou réinstalle le setup) |
-| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\FloppyNexusPanel` : relance `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt ou dans `C:\Floppy`) (ou réinstalle le dernier `FloppyNexus-Panel.rmskin`) ; tout ancien script de mise à jour du skin resté sur le PC est obsolète et doit être supprimé |
+| Le skin annonce « module non présent » (Configuration, Préparer les appareils…) | Le skin est à jour mais `C:\Ziskbit\apps` est ancien : lance `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt ou dans `C:\Ziskbit`) (ou réinstalle le setup) |
+| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\ZiskbitPanel` : relance `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt ou dans `C:\Ziskbit`) (ou réinstalle le dernier `Ziskbit-Panel.rmskin`) ; tout ancien script de mise à jour du skin resté sur le PC est obsolète et doit être supprimé |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
@@ -310,11 +310,11 @@ Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 ## Structure du dépôt
 
 ```
-FloppyNexus-Setup.exe                          # Releases : l'installeur (NSIS, tout embarqué)
+Ziskbit-Setup.exe                          # Releases : l'installeur (NSIS, tout embarqué)
 installateur/                                  # Sources NSIS + preparer-build.ps1 + qr-apps/
-Floppy/                                        # Le programme installé dans C:\Floppy
+Ziskbit/                                        # Le programme installé dans C:\Ziskbit
 ├── lanceur/                                   # Le lanceur résident
-│   ├── floppy-launcher.ps1                    #   icône systray, scan USB, modes
+│   ├── ziskbit-launcher.ps1                    #   icône systray, scan USB, modes
 │   ├── lanceur-disquettes.vbs                 #   démarrage sans fenêtre (raccourci Start-up)
 │   └── mettre-a-jour-cles-usb.ps1             #   migration des launch.cfg des clés USB
 ├── apps/                                      # Tous les modules (config JSON à côté de chaque script)
@@ -333,7 +333,7 @@ Floppy/                                        # Le programme installé dans C:\
 │   ├── musique.ps1 / musique.vbs              # Jukebox WMP
 │   ├── GameRoulette.ps1 / PsychoData.ps1
 │   ├── ipcamera_funcs*.ps1 / enregistrer-identifiants-camera.ps1
-│   └── floppynexus-lightbulb.ico
+│   └── ziskbit-lightbulb.ico
 ├── docs/                                      # Guides embarqués avec l'application
 │   ├── TUTORIELS.md                           # Tutoriels (Android, OpenRGB, Rainmeter…)
 │   └── NFC-SETUP.txt / photos-SETUP.txt / TELEPHONE-SETUP.txt
