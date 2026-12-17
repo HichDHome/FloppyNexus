@@ -162,8 +162,79 @@ def ecrire_log(message: str) -> None:
         pass
 
 
+def nom_universel_lecteur(lettre: str) -> str:
+    """Destination réelle d'un lecteur mappé (ex : \\IP@8080\dav), via WNetGetConnection."""
+    import ctypes
+    taille = ctypes.c_uint(1024)
+    buf = ctypes.create_unicode_buffer(taille.value)
+    try:
+        if ctypes.windll.mpr.WNetGetConnectionW(lettre, buf, ctypes.byref(taille)) != 0:
+            return ""
+    except OSError:
+        return ""
+    return buf.value or ""
+
+
+def webdav_vers_url(remote: str) -> str:
+    """\\IP@8080\dav (ou http://IP:8080/dav) -> http://IP:8080/dav/"""
+    if remote.lower().startswith("http"):
+        return remote if remote.endswith("/") else remote + "/"
+    m = re.match(r"^\\\\([^\\@]+)@(\d+)(?:\\(.*))?$", remote)
+    if not m:
+        return ""
+    hote, port, chemin = m.group(1), m.group(2), (m.group(3) or "").strip("\\")
+    return f"http://{hote}:{port}/{chemin}/"
+
+
+def quota_webdav(url: str):
+    """(libre, total) en octets via PROPFIND (RFC 4331), ou None si le serveur ne dit pas son espace."""
+    corps = (b'<?xml version="1.0"?>'
+             b'<D:propfind xmlns:D="DAV:"><D:prop>'
+             b'<D:quota-available-bytes/><D:quota-used-bytes/>'
+             b'</D:prop></D:propfind>')
+    try:
+        requete = urllib.request.Request(url, data=corps, method="PROPFIND",
+                                         headers={"Depth": "0", "Content-Type": "application/xml"})
+        with urllib.request.urlopen(requete, timeout=6) as reponse:
+            xml = reponse.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    dispo = re.search(r"quota-available-bytes[^0-9-]*(-?\d+)", xml)
+    utilise = re.search(r"quota-used-bytes[^0-9-]*(-?\d+)", xml)
+    if not dispo:
+        return None
+    libre = int(dispo.group(1))
+    if libre < 0:
+        return None
+    total = libre + (int(utilise.group(1)) if utilise else 0)
+    if total <= 0:
+        return None
+    return libre, total
+
+
 def infos_disque(chemin: str) -> tuple[str, int]:
-    """(texte, pourcentage utilisé) pour un chemin réseau ou local, via shutil."""
+    """(texte, pourcentage utilisé) pour un chemin réseau ou local, via shutil.
+
+    Cas WebDAV (téléphone) : Windows renvoie les chiffres du disque LOCAL,
+    sans aucun rapport avec le téléphone. On interroge alors le serveur WebDAV
+    directement (PROPFIND quota) ; s'il ne communique pas son espace, on
+    affiche « connecté » sans jauge plutôt que des valeurs fausses.
+    """
+    remote = ""
+    if "@" in chemin and chemin.startswith("\\\\"):
+        remote = chemin
+    else:
+        m_lettre = re.match(r"^([A-Za-z]):", chemin)
+        if m_lettre:
+            remote = nom_universel_lecteur(m_lettre.group(1) + ":")
+    if remote and ("@" in remote or remote.lower().startswith("http")):
+        url = webdav_vers_url(remote)
+        quota = quota_webdav(url) if url else None
+        if quota:
+            libre, total = quota
+            texte = f"{libre / 1024 ** 3:.1f} Go libres / {total / 1024 ** 3:.0f} Go".replace(".", ",")
+            return texte, int(round(100 - 100 * libre / total))
+        return "Connecté — espace non communiqué par le téléphone", 0
     try:
         usage = shutil.disk_usage(chemin)
     except OSError:

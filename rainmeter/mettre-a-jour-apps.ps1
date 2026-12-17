@@ -64,6 +64,29 @@ try {
         Copy-Item (Join-Path $racine.FullName 'Floppy\disquettes\*') (Join-Path $inst 'disquettes') -Recurse -Force
     }
 
+    Info "Reparation de l'installation (anciens fichiers a la racine)..."
+    $dossierApps = Join-Path $inst 'apps'
+    foreach ($nom in @(
+        'photos.vbs', 'musique.vbs', 'musique.ps1', 'ecrans.vbs', 'ecrans.ps1',
+        'lampe.py', 'lampe_gui.py', 'GameRoulette.ps1', 'PsychoData.ps1',
+        'ipcamera_funcs.ps1', 'ipcamera.exe', 'nfc-generateur.py', 'nfc-serveur.py',
+        'floppy-launcher.ps1', 'lanceur-disquettes.vbs', 'floppy-launcher-daikin-snippet.ps1',
+        'enregistrer-identifiants-camera.ps1'
+    )) {
+        $ancien = Join-Path $inst $nom
+        $nouveau = Join-Path $dossierApps $nom
+        if ((Test-Path -LiteralPath $ancien) -and (Test-Path -LiteralPath $nouveau)) {
+            Remove-Item -LiteralPath $ancien -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Info "Verification du demarrage automatique..."
+    $wsShell = New-Object -ComObject WScript.Shell
+    $lnk = $wsShell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'FloppyNexus.lnk'))
+    $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    $lnk.Arguments = '"' + (Join-Path (Join-Path $inst 'lanceur') 'lanceur-disquettes.vbs') + '"'
+    $lnk.Save()
+
     Info "Mise a jour du skin Rainmeter..."
     $dossierRain = Join-Path $racine.FullName 'rainmeter'
     $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\FloppyNexusPanel'
