@@ -203,9 +203,10 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 ## 11. Lanceur, générateur, NFC et QR codes
 
 1. **Disquettes** : chaque clé USB porte `launch.cfg` (type `exe`, `steam`, `xbox`, `url`, `ipcamera`) — insérée, elle lance l'action. Format détaillé dans le README.
-2. **Générateur de lancements** (panneau Lanceur) : une définition produit disquette + tag NFC + QR code à la fois. Boutons « Parcourir » qui listent les jeux Steam installés et les applis Xbox/Store.
-3. **Serveur NFC** : menu de l'icône → « Serveur NFC » ; première ouverture → `nfc.json` (token secret) + page des tags avec QR imprimables. Détails : [`Floppy/NFC-SETUP.txt`](../Floppy/NFC-SETUP.txt).
-4. **Icône de lancement** (tray) : menu complet (caméra, éclairage, climat, téléphone, C411, gestion réseau…).
+2. **Enregistrement automatique** : dès qu'une clé USB présente un `launch.cfg` encore inconnu, le Lanceur le **conserve** dans `disquettes\<nom>\launch.cfg` (nom déduit du cfg ou de l'étiquette de la clé) et **génère son action NFC + QR code** — elle apparaît aussitôt dans la page des tags du serveur NFC. Ballon de notification pour prévenir ; une disquette déjà connue n'est jamais dupliquée.
+3. **Générateur de lancements** (panneau Lanceur) : une définition produit disquette + tag NFC + QR code à la fois. Boutons « Parcourir » qui listent les jeux Steam installés et les applis Xbox/Store.
+4. **Serveur NFC** : menu de l'icône → « Serveur NFC » ; première ouverture → `nfc.json` (token secret) + page des tags avec QR imprimables. Détails : [`Floppy/NFC-SETUP.txt`](../Floppy/NFC-SETUP.txt).
+5. **Icône de lancement** (tray) : menu complet (caméra, éclairage, climat, téléphone, C411, gestion réseau…).
 
 ## 12. Dépannage général
 
