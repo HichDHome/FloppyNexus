@@ -49,15 +49,15 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 
 ### Installation facile (recommandée)
 
-**Méthode 1 — l'installeur `.exe`** (compilé automatiquement par GitHub Actions) :
+**Méthode 1 — l'installeur `.exe`** (construit en local, distribué via la page **Releases**) :
 
-1. Sur GitHub : onglet **Actions** → **Build installer** → dernier run → téléchargez l'artefact **FloppyNexus-Setup** (ou la page **Releases** si un tag `v*` existe).
+1. Sur GitHub : page **Releases** → téléchargez **`FloppyNexus-Setup.exe`**.
 2. Double-cliquez sur **`FloppyNexus-Setup.exe`** : assistant classique Windows avec **cases à cocher** (éclairage Tuya, photos, climat Daikin, NFC/QR, démarrage automatique, pare-feu, **Rainmeter**), dossier d'installation au choix (défaut `C:\Floppy`), et **désinstalleur** intégré (menu Démarrer + Paramètres Windows).
 3. **Tout est embarqué dans l'exe** : Python 3.12 officiel « embarqué » (inversible, sans PATH, sans entrée « Programmes »), toutes les bibliothèques et Rainmeter → **aucune connexion internet requise pendant l'installation**, aucun terminal, aucun Python à installer.
 
 **Méthode 2 — l'assistant `.vbs`** (sans compilation, depuis le ZIP du dépôt) : double-cliquez sur **`Installer FloppyNexus.vbs`** — même assistant graphique, mais il télécharge Python et les bibliothèques pendant l'installation (connexion internet requise).
 
-> La version `.exe` est produite par le workflow **Build installer** (NSIS, script [`installateur/FloppyNexus.nsi`](installateur/FloppyNexus.nsi)) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Floppy`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
+> La version `.exe` est construite **en local** depuis le script NSIS [`installateur/FloppyNexus.nsi`](installateur/FloppyNexus.nsi) (la compilation par GitHub Actions a été retirée, trop peu fiable sur les runners) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Floppy`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
 
 Pour tout retirer proprement : **`Desinstaller FloppyNexus.vbs`** (méthode 2) ou l'entrée **FloppyNexus** dans Paramètres → Applications (méthode 1).
 
