@@ -20,6 +20,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 10. [Sécurité et vie privée](#sécurité-et-vie-privée)
 11. [Dépannage](#dépannage)
 12. [Structure du dépôt](#structure-du-dépôt)
+13. [Pistes d'évolutions](#pistes-dévolutions)
 
 ---
 
@@ -451,4 +452,20 @@ powershell -File installateur\construire-exe.ps1
 ```
 
 Le script produit `Ziskbit\lanceur\Ziskbit-Lanceur.exe` (+ son `.config`) et `Ziskbit\apps\Ziskbit.exe`, repris tels quels par `preparer-build.ps1` et le NSIS. Les infos de version affichées par le Gestionnaire des tâches (nom « Ziskbit — Configuration », éditeur) se règlent dans `installateur\exe\ziskbit-version.txt` et les paramètres `Invoke-ps2exe` du script.
+
+
+---
+
+## Pistes d'évolutions
+
+> Le récapitulatif complet, thème par thème (16 sections + top 3), se trouve dans [`docs/IDEES-EVOLUTIONS.md`](docs/IDEES-EVOLUTIONS.md).
+> Document prospectif : **toutes les pistes listées sont non démarrées** — aucune n'est engagée, planifiée ou en cours ; chacune attend d'être arbitrée.
+
+Thèmes couverts : disquettes et `launch.cfg` (`type=script`, `type=chaine`, disquettes virtuelles), téléphone et NFC (notifications push, webhook générique), MIDI et FL Studio (pont FL, profils par projet, modèles de mapping), caméra et surveillance (plages horaires, export GIF), climat et domotique Tuya (assistant départ/retour, historique des consignes), jeux (disquette « sauvegarde », chronomètre de session), usage familial (kiosque invités, mode focus), santé du PC (check-up, nettoyage), photos (« ce jour il y a un an », doublons visuels), lanceur (statistiques d'usage, ne pas déranger), skin Rainmeter — cartes, outils rapides, esthétique — sécurité (vérificateur de `launch.cfg`, chiffrement DPAPI) et nouveaux volets graphiques (Disquettes, Surveillance, Sauvegardes, Statistiques, Minuteurs, Journal unifié, Réseau, Apparence).
+
+**Top 3 recommandé** :
+
+1. **« Je quitte »** — une action unique (bouton skin + disquette + NFC) : lampes off, splits Daikin off, qBittorrent en pause, PC verrouillé. Zéro matériel nouveau, valeur quotidienne maximale.
+2. **Barre d'état + carte « Disquettes récentes »** — l'état des services d'un coup d'œil (lanceur, NFC, MIDI, téléphone) et la relance d'une disquette en un clic : le panneau devient un vrai tableau de bord.
+3. **Carte « Musique en cours »** (WebNowPlaying) — titre, artiste, pochette et contrôles de lecture sur le skin, avec la lampe Tuya synchronisée sur la dominante de la pochette.
 
