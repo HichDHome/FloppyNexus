@@ -1145,7 +1145,8 @@ def slots_panneau(deck: dict, profil: str, moteur=None) -> tuple:
         for ctrl in layout.get("controls", []):
             genre = str(ctrl.get("kind", ""))
             groupe = str(ctrl.get("group", ""))
-            if genre == "knob" or (genre == "fader" and groupe.startswith("wheels")):
+            est_knob = genre == "knob" or (genre == "fader" and groupe.startswith("wheels"))
+            if est_knob:
                 cible = knobs
             elif genre == "fader":
                 cible = faders
@@ -1165,8 +1166,10 @@ def slots_panneau(deck: dict, profil: str, moteur=None) -> tuple:
             titre = re.sub(r"[;|=]", " ", str(entry.get("titre") or "")).strip()
             if not titre:
                 titre = str(entry.get("type") or "mappé")
-            if len(titre) > 10:
-                titre = titre[:9] + "…"
+            # faders : nom complet sous la barre ; knobs : place limitée
+            limite = 10 if est_knob else 60
+            if len(titre) > limite:
+                titre = titre[:limite - 1] + "…"
             cible.append((titre, valeur))
     return faders[:MAX_PANNEAU], knobs[:MAX_PANNEAU]
 
