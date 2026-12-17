@@ -451,6 +451,19 @@ class Generateur:
             tk.Radiobutton(rang_types, text=LIBELLES[t], value=t, variable=self.var_type,
                            command=self._changer_type).pack(side="left", padx=(0, 14))
 
+        rang_choix = tk.Frame(self.root)
+        rang_choix.pack(anchor="w", padx=16)
+        tk.Button(rang_choix, text="Choisir un jeu dans les bibliotheques…",
+                  font=("Segoe UI", 10, "bold"),
+                  command=self._choisir_bibliotheques).pack(side="left")
+        tk.Button(rang_choix, text="Actualiser la bibliotheque",
+                  command=self._actualiser_biblio).pack(side="left", padx=(8, 0))
+        tk.Label(rang_choix, fg="#666",
+                 text="(Steam possedes + famille, Xbox, Epic, GOG, Amazon… via Playnite)"
+                 ).pack(side="left", padx=(8, 0))
+        self.label_choix = tk.Label(self.root, fg="#317a72", justify="left", anchor="w")
+        self.label_choix.pack(fill="x", padx=16)
+
         cadre = tk.Frame(self.root)
         cadre.pack(fill="x", padx=16)
         self._construire_champs(cadre)
@@ -592,19 +605,229 @@ class Generateur:
         if not self.champs["nom"].get().strip():
             self.champs["nom"].set(nom_valide(nom))
 
+    # --- bibliotheques de jeux (Steam, famille, Playnite) --------------
+    def _module_biblio(self):
+        spec = importlib.util.spec_from_file_location("nfc_biblio", DOSSIER / "nfc-biblio.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def _actualiser_biblio(self, parent=None):
+        """Relance tous les scans et affiche un resume clair."""
+        biblio = self._module_biblio()
+        self.root.config(cursor="watch")
+        self.root.update()
+        try:
+            resume, problemes = biblio.actualiser()
+        except Exception as exc:
+            import erreurs
+            erreurs.afficher(parent or self.root, "Actualisation de la bibliotheque",
+                             exc, "Le scan des bibliotheques a echoue.")
+            return None
+        finally:
+            self.root.config(cursor="")
+        message = resume or "Aucune bibliotheque trouvee."
+        if problemes:
+            message += "\n\nA noter :\n" + "\n".join("- " + p for p in problemes)
+        messagebox.showinfo("Bibliotheques actualisees", message, parent=self.root)
+        return resume
+
+    def _configurer_steam(self):
+        biblio = self._module_biblio()
+        config = biblio.lire_config_steam()
+        fenetre = tk.Toplevel(self.root)
+        fenetre.title("Ziskbit · Configuration Steam")
+        _iconer(fenetre, "ziskbit-nfc.ico", "Ziskbit.ConfigSteam")
+        fenetre.transient(self.root)
+        fenetre.grab_set()
+        cad = tk.Frame(fenetre, padx=14, pady=10)
+        cad.pack(fill="both", expand=True)
+
+        tk.Label(cad, justify="left", text=(
+            "1) Cree une cle API gratuite sur steamcommunity.com/dev/apikey\n"
+            "(connecte-toi a Steam, remplis le petit formulaire, copie la cle).\n"
+            "2) Le SteamID est detecte automatiquement, sinon colle-le.\n"
+            "Les deux sont enregistres dans nfc.json, sur ce PC uniquement."
+        )).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+
+        tk.Label(cad, text="Cle API Steam").grid(row=1, column=0, sticky="w")
+        var_cle = tk.StringVar(value=config.get("steam_api_key", ""))
+        tk.Entry(cad, textvariable=var_cle, width=44, show="*").grid(row=1, column=1, sticky="w")
+
+        tk.Label(cad, text="SteamID (17 chiffres)").grid(row=2, column=0, sticky="w")
+        rang_id = tk.Frame(cad)
+        rang_id.grid(row=2, column=1, sticky="w")
+        var_id = tk.StringVar(value=config.get("steam_id", ""))
+        tk.Entry(rang_id, textvariable=var_id, width=24).pack(side="left")
+
+        def detecter():
+            id_trouve = biblio.steamid_detecte()
+            if id_trouve:
+                var_id.set(id_trouve)
+            else:
+                messagebox.showinfo("SteamID",
+                                    "SteamID introuvable sur ce PC : ouvre Steam une fois,\n"
+                                    "ou colle ton identifiant depuis ta page Steam.", parent=fenetre)
+        tk.Button(rang_id, text="Detecter", command=detecter).pack(side="left", padx=(6, 0))
+
+        tk.Label(cad, fg="#666", justify="left", text=(
+            "\nOptionnel — famille Steam et nombre de licences :\n"
+            "colle la valeur du cookie steamLoginSecure de ton navigateur\n"
+            "(F12 -> Application -> Cookies -> steamcommunity.com).\n"
+            "Attention : ce jeton vaut connexion a ton compte ; il est garde\n"
+            "en local et a recoller quand Steam l'invalide."
+        )).grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        tk.Label(cad, text="Jeton de session").grid(row=4, column=0, sticky="w")
+        var_jeton = tk.StringVar(value=config.get("steam_session_token", ""))
+        tk.Entry(cad, textvariable=var_jeton, width=44, show="*").grid(row=4, column=1, sticky="w")
+
+        def enregistrer():
+            biblio.sauver_config_steam({
+                "steam_api_key": var_cle.get().strip(),
+                "steam_id": var_id.get().strip(),
+                "steam_session_token": var_jeton.get().strip(),
+            })
+            fenetre.destroy()
+        tk.Button(cad, text="Enregistrer", command=enregistrer).grid(row=5, column=1, sticky="e", pady=(10, 0))
+        fenetre.wait_window()
+
+    def _choisir_bibliotheques(self):
+        """Dialogue de choix fusionne : Steam possedes, famille, Playnite."""
+        biblio = self._module_biblio()
+        cache = biblio.lire_cache()
+        if not cache or not biblio.cache_frais(cache):
+            horodatage = cache.get("horodatage", "jamais")
+            if messagebox.askyesno(
+                    "Bibliotheques",
+                    "La bibliotheque n'a pas ete actualisee recemment (derniere : "
+                    f"{horodatage}).\nLa scanner maintenant ? (compte Steam + Playnite)",
+                    parent=self.root):
+                if self._actualiser_biblio() is None:
+                    return
+                cache = biblio.lire_cache()
+        entrees = biblio.jeux_pour_choix()
+        if not entrees:
+            messagebox.showinfo(
+                "Bibliotheques",
+                "Aucune bibliotheque a parcourir pour l'instant :\n"
+                "- configure Steam (bouton « Configurer Steam »), et/ou\n"
+                "- lance Playnite une fois pour qu'il connaisse tes jeux,\n"
+                "puis clique « Actualiser la bibliotheque ».", parent=self.root)
+            return
+
+        fenetre = tk.Toplevel(self.root)
+        fenetre.title("Ziskbit · Choisir un jeu")
+        _iconer(fenetre, "ziskbit-nfc.ico", "Ziskbit.ChoixJeu")
+        fenetre.geometry("620x500")
+        fenetre.transient(self.root)
+
+        licences = cache.get("licences")
+        entete = (f"{len(entrees)} jeux de tes bibliotheques"
+                  + (f" — {licences} licences Steam sur le compte" if licences else ""))
+        tk.Label(fenetre, text=entete, fg="#317a72").pack(anchor="w", padx=10, pady=(10, 0))
+
+        ligne = tk.Frame(fenetre)
+        ligne.pack(fill="x", padx=10, pady=(6, 4))
+        tk.Label(ligne, text="Recherche :").pack(side="left")
+        recherche = tk.StringVar()
+        entree = tk.Entry(ligne, textvariable=recherche)
+        entree.pack(side="left", fill="x", expand=True, padx=6)
+
+        cadre = tk.Frame(fenetre)
+        cadre.pack(fill="both", expand=True, padx=10)
+        ascenseur = tk.Scrollbar(cadre)
+        ascenseur.pack(side="right", fill="y")
+        liste = tk.Listbox(cadre, yscrollcommand=ascenseur.set, font=("Segoe UI", 10))
+        liste.pack(side="left", fill="both", expand=True)
+        ascenseur.config(command=liste.yview)
+        tk.Label(fenetre, fg="#666",
+                 text="Double-clic (ou Entrée) : remplit le nom, le type et l'identifiant de l'action."
+                 ).pack(anchor="w", padx=10)
+
+        def libelle(e: dict) -> str:
+            extraits = [e["source"]]
+            if e.get("installe"):
+                extraits.append("installe")
+            if e.get("pegi"):
+                extraits.append(e["pegi"])
+            return f"{e['nom']}   —   " + " · ".join(extraits)
+
+        def rafraichir(*_args):
+            filtre = recherche.get().casefold()
+            liste.delete(0, "end")
+            for e in entrees:
+                if filtre in e["nom"].casefold():
+                    liste.insert("end", libelle(e))
+
+        choix: list[dict | None] = [None]
+
+        def valider(_event=None):
+            selection = liste.curselection()
+            if selection:
+                affiche = liste.get(selection[0])
+                for e in entrees:
+                    if libelle(e) == affiche:
+                        choix[0] = e
+                        break
+            fenetre.destroy()
+
+        recherche.trace_add("write", rafraichir)
+        rafraichir()
+        liste.bind("<Double-Button-1>", valider)
+        liste.bind("<Return>", valider)
+        tk.Button(fenetre, text="Choisir", command=valider).pack(pady=8)
+        entree.focus_set()
+        fenetre.grab_set()
+        fenetre.wait_window()
+
+        if choix[0]:
+            self._appliquer_choix(choix[0])
+
+    def _appliquer_choix(self, e: dict):
+        """Remplit le formulaire selon la source du jeu choisi."""
+        self.var_type.set(e["type_action"])
+        self._changer_type()
+        classe: dict = {}
+        if e["type_action"] == "steam":
+            self.champs["appid"].set(e.get("appid", ""))
+            try:
+                biblio = self._module_biblio()
+                cache = biblio.lire_cache()
+                classe = biblio.classification_steam(e.get("appid", ""), cache)
+                if classe:
+                    biblio.sauver_cache(cache)
+            except Exception:
+                classe = {}
+        elif e["type_action"] == "xbox":
+            self.champs["aumid"].set(e.get("aumid", ""))
+            self.champs["name"].set(e["nom"])
+        else:
+            self.champs["url"].set(e.get("url", ""))
+        self._remplir_nom_si_vide(e["nom"])
+
+        details = [e["nom"], e["source"]]
+        if e.get("pegi"):
+            details.append(e["pegi"])
+        if classe.get("descripteurs"):
+            details.append("contenu : " + classe["descripteurs"])
+        self.label_choix.config(text="  ·  ".join(details))
+
     def _construire_champs(self, parent):
         for t in TYPES:
             cadre = tk.Frame(parent)
             self.cadre_type[t] = cadre
             if t == "steam":
-                tk.Button(cadre, text="Choisir un jeu Steam installe…",
-                          font=("Segoe UI", 10, "bold"),
-                          command=self._choisir_jeu_steam).pack(anchor="w", pady=(0, 4))
                 self._champ(cadre, "AppID Steam", "appid", 16).pack(anchor="w", pady=2)
+                rang_steam = tk.Frame(cadre)
+                rang_steam.pack(anchor="w")
+                tk.Button(rang_steam, text="Jeux Steam installes…",
+                          command=self._choisir_jeu_steam).pack(side="left")
+                tk.Button(rang_steam, text="Configurer Steam…",
+                          command=self._configurer_steam).pack(side="left", padx=(8, 0))
                 tk.Label(cadre, fg="#666", justify="left",
-                         text="Rempli par le bouton ci-dessus, ou colle le numero\n"
+                         text="Rempli par le choix de jeu ci-dessus, ou colle le numero\n"
                               "de l'URL de la page Steam du jeu (ex. 39150)."
-                         ).pack(anchor="w")
+                         ).pack(anchor="w", pady=(2, 0))
                 self.var_page = tk.BooleanVar()
                 tk.Checkbutton(cadre, text="Ouvrir la boutique si le jeu n'est pas installe",
                                variable=self.var_page).pack(anchor="w", pady=(2, 0))

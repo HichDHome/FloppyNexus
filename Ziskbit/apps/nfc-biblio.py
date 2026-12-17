@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+# =====================================================================
+#  nfc-biblio.py : bibliotheques de jeux pour le generateur NFC
+#
+#  Trois sources, fusionnees dans le choix de jeu du generateur :
+#    - Steam API (jeux possedes, meme non installes) : necessite une cle
+#      API gratuite (steamcommunity.com/dev/apikey) et le SteamID,
+#      enregistres dans nfc.json (steam_api_key, steam_id).
+#    - Famille Steam + nombre de licences : necessite le jeton de
+#      session du navigateur (cookie steamLoginSecure), colle dans
+#      nfc.json (steam_session_token). Fragile : a recoller quand il
+#      expire (mot de passe change, deconnexion...).
+#    - Playnite (s'il est installe) : toutes les bibliotheques qu'il
+#      connait (Xbox, Epic, GOG, Amazon, Ubisoft, EA...) avec la
+#      classification PEGI qu'il a telechargee.
+#
+#  Les resultats sont mis en cache dans nfc-biblio-cache.json, a cote
+#  du module ; le bouton « Actualiser la bibliotheque » du generateur
+#  relance le scan (les nouveaux achats apparaissent alors).
+#
+#  Journal : %TEMP%\nfc.log
+# =====================================================================
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
+
+DOSSIER = Path(__file__).resolve().parent
+NFC_CONFIG = DOSSIER / "nfc.json"
+CACHE = DOSSIER / "nfc-biblio-cache.json"
+LOG_PATH = Path(os.environ.get("TEMP", ".")) / "nfc.log"
+
+DUREE_CACHE = timedelta(hours=24)
+MAX_NOMS_FAMILLE = 150          # noms resolves par actualisation (API boutique)
+DELAI_ENTRE_REQUETES = 0.3      # secondes, politesse envers la boutique Steam
+
+# Plugins officiels Playnite (quand le jeu n'a pas de bibliotheque/source nommee)
+PLUGINS_PLAYNITE = {
+    "7e4fbb5e-2ae3-48d4-8ba0-6b30e7a4e287": "Xbox",
+    "00000002-dbd1-46c6-b5d0-b1ba559d10e4": "Epic",
+    "cb91dfc9-b977-43bf-8e70-55f46e410fab": "Steam",
+    "aebe8b7c-6dc3-4a66-af31-e7375c6b5e9e": "GOG",
+    "402674cd-4af6-4886-b6ec-0e695bfa0688": "Battle.net",
+    "c2f038e5-8b92-4877-91f1-da9094155fc5": "PlayStation",
+    "85dd7072-2f20-4e76-a007-41035e390724": "Ubisoft Connect",
+}
+
+
+def log(message: str) -> None:
+    try:
+        with LOG_PATH.open("a", encoding="utf-8") as fh:
+            fh.write(f"{datetime.now():%H:%M:%S}  [biblio] {message}\n")
+    except Exception:
+        pass
+
+
+def _requete(url: str, timeout: int = 20, cookie: str = "") -> bytes:
+    """Requete GET simple ; erreur claire en cas de probleme."""
+    entetes = {"User-Agent": "Mozilla/5.0 (Ziskbit)"}
+    if cookie:
+        entetes["Cookie"] = cookie
+    demande = urllib.request.Request(url, headers=entetes)
+    with urllib.request.urlopen(demande, timeout=timeout) as reponse:
+        return reponse.read()
+
+
+# ---------------------------------------------------------------------
+#  Configuration Steam (dans nfc.json)
+# ---------------------------------------------------------------------
+def lire_config_steam() -> dict:
+    try:
+        with NFC_CONFIG.open("r", encoding="utf-8-sig") as fh:
+            config = json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {cle: str(config.get(cle, "") or "") for cle in
+            ("steam_api_key", "steam_id", "steam_session_token")}
+
+
+def sauver_config_steam(valeurs: dict) -> None:
+    """Fusionne les cles Steam dans nfc.json (le cree minimal s'il manque)."""
+    config: dict = {}
+    if NFC_CONFIG.exists():
+        try:
+            with NFC_CONFIG.open("r", encoding="utf-8-sig") as fh:
+                config = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            config = {}
+    config.update(valeurs)
+    with NFC_CONFIG.open("w", encoding="utf-8") as fh:
+        json.dump(config, fh, indent=2, ensure_ascii=False)
+
+
+def steamid_detecte() -> str:
+    """SteamID64 du dernier compte connecte sur ce PC (loginusers.vdf)."""
+    if winreg is None:
+        return ""
+    for cle in (r"Software\Valve\Steam", r"SOFTWARE\WOW6432Node\Valve\Steam"):
+        try:
+            racine = winreg.HKEY_CURRENT_USER if cle.startswith("Software\\Valve") else winreg.HKEY_LOCAL_MACHINE
+            with winreg.OpenKey(racine, cle) as k:
+                valeur, _t = winreg.QueryValueEx(k, "SteamPath")
+            base = Path(valeur)
+        except OSError:
+            continue
+        fichier = base / "config" / "loginusers.vdf"
+        if not fichier.is_file():
+            continue
+        try:
+            texte = fichier.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        meilleur, date_max = "", -1
+        for bloc in re.findall(r'"(\d{17})"\s*\{(.*?)\n\t\}', texte, re.S):
+            m = re.search(r'"Timestamp"\s+"(\d+)"', bloc[1])
+            date = int(m.group(1)) if m else 0
+            if date >= date_max:
+                meilleur, date_max = bloc[0], date
+        if meilleur:
+            return meilleur
+        m = re.search(r'"(\d{17})"', texte)
+        if m:
+            return m.group(1)
+    return ""
+
+
+# ---------------------------------------------------------------------
+#  Steam : jeux possedes (API Web, cle gratuite)
+# ---------------------------------------------------------------------
+def jeux_possedes_steam(cle_api: str, steam_id: str) -> list[dict]:
+    """Jeux possedes via IPlayerService/GetOwnedGames, tri par nom."""
+    if not cle_api or not steam_id:
+        raise RuntimeError("Il manque la cle API Steam ou le SteamID "
+                           "(bouton « Configurer Steam » du generateur).")
+    url = ("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/"
+           f"?key={urllib.parse.quote(cle_api)}&steamid={steam_id}"
+           "&include_played_free_games=1&include_free_games=1&format=json")
+    try:
+        donnees = json.loads(_requete(url).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise RuntimeError("La cle API Steam est refusee (403) : "
+                               "verifie-la dans « Configurer Steam ».") from exc
+        raise RuntimeError(f"L'API Steam a repondu HTTP {exc.code}.") from exc
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Steam est injoignable ou a repondu n'importe quoi ; "
+                           "reessaie plus tard.") from exc
+    jeux = (donnees.get("response") or {}).get("games") or []
+    return [{"nom": j.get("name", f"AppID {j.get('appid')}"),
+             "appid": str(j.get("appid", "")),
+             "minutes": int(j.get("playtime_forever", 0))}
+            for j in jeux if j.get("appid")]
+
+
+# ---------------------------------------------------------------------
+#  Steam : famille et licences (jeton de session du navigateur)
+# ---------------------------------------------------------------------
+def _jeton_api(jeton_session: str) -> str:
+    """Extrait le jeton d'acces du cookie steamLoginSecure (id%7C%7Cjeton)."""
+    brut = urllib.parse.unquote(jeton_session.strip().strip('"'))
+    morceaux = brut.split("||", 1)
+    if len(morceaux) == 2 and len(morceaux[1]) > 40:
+        return morceaux[1]
+    if brut.count(".") == 2 and len(brut) > 60:   # deja un JWT
+        return brut
+    raise RuntimeError("Le jeton de session colle n'a pas l'allure attendue : "
+                       "copie la valeur complete du cookie steamLoginSecure.")
+
+
+def famille_steam(jeton_session: str) -> tuple[list[str], int | None]:
+    """AppIDs partagés par le groupe famille + nombre de licences du compte.
+
+    Renvoie ([appids], licences) ; licences vaut None si inconnu.
+    """
+    jeton = _jeton_api(jeton_session)
+    enc = urllib.parse.quote(jeton)
+
+    url = ("https://api.steampowered.com/IFamilyGroupsService/GetFamilyGroupForUser/v1/"
+           f"?access_token={enc}")
+    try:
+        donnees = json.loads(_requete(url).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError("Steam a refuse le jeton de session (famille) : "
+                           "recolle un cookie steamLoginSecure frais dans "
+                           "« Configurer Steam ».") from exc
+    reponse = donnees.get("response") or {}
+    groupes = reponse.get("family_groupids") or []
+    if not groupes:
+        return [], None
+
+    url = ("https://api.steampowered.com/IFamilyGroupsService/GetSharedLibraryApps/v1/"
+           f"?access_token={enc}&family_groupid={groupes[0]}"
+           "&include_own=false&include_excluded=false&include_free=true")
+    try:
+        donnees = json.loads(_requete(url).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError("Steam a refuse la liste des jeux partages : "
+                           "recolle un cookie steamLoginSecure frais.") from exc
+    apps = (donnees.get("response") or {}).get("apps") or []
+    appids = [str(a.get("appid")) for a in apps if a.get("appid")]
+    return appids, _nombre_licences(jeton_session)
+
+
+def _nombre_licences(jeton_session: str) -> int | None:
+    """Nombre de licences du compte, page steamcommunity (cookie requis)."""
+    cookie = f"steamLoginSecure={jeton_session.strip().strip(chr(34))}"
+    try:
+        page = _requete("https://steamcommunity.com/my/licenses", timeout=25,
+                        cookie=cookie).decode("utf-8", "replace")
+    except Exception as exc:
+        log(f"page licences inaccessible : {exc}")
+        return None
+    n = len(re.findall(r'class="license_name"|class="license_delete_line"', page))
+    return n or None
+
+
+def noms_steam(appids: list[str], deja_connu: dict[str, str] | None = None) -> dict[str, str]:
+    """Resout des noms de jeux via l'endpoint public de la boutique.
+
+    Une requete par jeu inconnu (l'API n'accepte qu'un appid a la fois) ;
+    limite a MAX_NOMS_FAMILLE par appel pour ne pas saturer.
+    """
+    noms: dict[str, str] = dict(deja_connu or {})
+    faites = 0
+    for appid in appids:
+        if appid in noms:
+            continue
+        if faites >= MAX_NOMS_FAMILLE:
+            break
+        faites += 1
+        try:
+            donnees = json.loads(_requete(
+                f"https://store.steampowered.com/api/appdetails?appids={appid}&l=french",
+                timeout=15).decode("utf-8"))
+            bloc = donnees.get(appid) or {}
+            if bloc.get("success") and bloc.get("data"):
+                noms[appid] = bloc["data"].get("name", f"AppID {appid}")
+        except Exception as exc:
+            log(f"nom de {appid} introuvable : {exc}")
+        time.sleep(DELAI_ENTRE_REQUETES)
+    return noms
+
+
+def classification_steam(appid: str, cache: dict | None = None) -> dict:
+    """Classification de la boutique Steam (PEGI, age, descripteurs), FR."""
+    if cache is not None and appid in (cache.get("classifications") or {}):
+        return cache["classifications"][appid]
+    resultat: dict = {}
+    try:
+        donnees = json.loads(_requete(
+            f"https://store.steampowered.com/api/appdetails?appids={appid}&l=french",
+            timeout=15).decode("utf-8"))
+        bloc = (donnees.get(appid) or {})
+        if bloc.get("success") and bloc.get("data"):
+            data = bloc["data"]
+            pegi = (data.get("ratings") or {}).get("pegi") or {}
+            resultat = {
+                "pegi": str(pegi.get("rating", "")) or None,
+                "age": data.get("required_age") or 0,
+                "descripteurs": (data.get("content_descriptors") or {}).get("notes") or None,
+            }
+            if cache is not None:
+                cache.setdefault("classifications", {})[appid] = resultat
+    except Exception as exc:
+        log(f"classification de {appid} introuvable : {exc}")
+    return resultat
+
+
+# ---------------------------------------------------------------------
+#  Playnite : toutes les bibliotheques qu'il connait
+# ---------------------------------------------------------------------
+def playnite_disponible() -> bool:
+    return (Path(os.environ.get("APPDATA", "")) / "Playnite" / "library" / "games.db").is_file()
+
+
+def jeux_playnite() -> list[dict]:
+    """Jeux connus de Playnite via son export (script PowerShell frere).
+
+    Renvoie [{nom, source, game_id, installe, pegi}] tri par nom ;
+    [] si Playnite n'est pas installe.
+    """
+    if not playnite_disponible():
+        return []
+    script = DOSSIER / "nfc-playnite-export.ps1"
+    if not script.is_file():
+        raise RuntimeError(f"Script d'export Playnite introuvable : {script}")
+    powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "SysWOW64" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    if not powershell.is_file():
+        powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    try:
+        resultat = subprocess.run(
+            [str(powershell), "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-File", str(script)],
+            capture_output=True, timeout=120,
+            creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("L'export Playnite a mis trop de temps (plus de 2 min) : "
+                           "lance Playnite une fois, puis reessaie.") from exc
+    if resultat.returncode != 0:
+        detail = resultat.stderr.decode("utf-8", "replace").strip()
+        log(f"export Playnite en echec : {detail[:500]}")
+        raise RuntimeError("L'export Playnite a echoue : ferme Playnite "
+                           "(il garde sa base ouverte pendant qu'il tourne) "
+                           "et reessaie.")
+    try:
+        jeux = json.loads(resultat.stdout.decode("utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        log(f"export Playnite illisible : {resultat.stdout[:300]!r}")
+        raise RuntimeError("L'export Playnite a repondu quelque chose "
+                           "d'inattendu.") from exc
+    return sorted(jeux, key=lambda j: str(j.get("nom", "")).casefold())
+
+
+# ---------------------------------------------------------------------
+#  Cache + actualisation
+# ---------------------------------------------------------------------
+def lire_cache() -> dict:
+    try:
+        with CACHE.open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def sauver_cache(cache: dict) -> None:
+    try:
+        with CACHE.open("w", encoding="utf-8") as fh:
+            json.dump(cache, fh, indent=1, ensure_ascii=False)
+    except OSError as exc:
+        log(f"Cache non sauvegarde : {exc}")
+
+
+def cache_frais(cache: dict) -> bool:
+    horodatage = cache.get("horodatage")
+    if not horodatage:
+        return False
+    try:
+        return datetime.fromisoformat(horodatage) > datetime.now() - DUREE_CACHE
+    except ValueError:
+        return False
+
+
+def actualiser(avancement=None) -> tuple[str, list[str]]:
+    """Relance tous les scans possibles et reecrit le cache.
+
+    Renvoie (resume pour l'utilisateur, liste des problemes).
+    """
+    config = lire_config_steam()
+    cache = lire_cache()
+    erreurs: list[str] = []
+    resume: list[str] = []
+
+    possedes: list[dict] = []
+    try:
+        possedes = jeux_possedes_steam(config.get("steam_api_key", ""),
+                                       config.get("steam_id", ""))
+        resume.append(f"Steam : {len(possedes)} jeux possedes")
+    except RuntimeError as exc:
+        erreurs.append(str(exc))
+
+    famille_appids: list[str] = []
+    licences = cache.get("licences")
+    jeton = config.get("steam_session_token", "")
+    if jeton:
+        try:
+            famille_appids, licences = famille_steam(jeton)
+            resume.append(f"Famille Steam : {len(famille_appids)} jeux partages")
+            if licences:
+                resume.append(f"{licences} licences sur le compte Steam")
+        except RuntimeError as exc:
+            erreurs.append(str(exc))
+
+    try:
+        playnite = jeux_playnite()
+        if playnite or playnite_disponible():
+            resume.append(f"Playnite : {len(playnite)} jeux (toutes bibliotheques)")
+    except RuntimeError as exc:
+        erreurs.append(str(exc))
+        playnite = cache.get("playnite") or []
+
+    # Noms des jeux famille absents des jeux possedes (API boutique, lent)
+    connus = {p["appid"]: p["nom"] for p in possedes}
+    connus.update({k: v for k, v in (cache.get("noms_famille") or {}).items()})
+    inconnus = [a for a in famille_appids if a not in connus]
+    noms = noms_steam(inconnus, connus)
+    if famille_appids and len(noms) < len(famille_appids):
+        reste = len(famille_appids) - len(noms)
+        resume.append(f"{reste} noms de jeux famille restent a chercher : "
+                      "relance « Actualiser » plus tard.")
+
+    cache.update({
+        "horodatage": datetime.now().isoformat(timespec="seconds"),
+        "steam_possedes": possedes,
+        "steam_famille": [{"appid": a, "nom": noms.get(a, f"AppID {a}")}
+                          for a in famille_appids],
+        "noms_famille": {a: noms[a] for a in famille_appids if a in noms},
+        "licences": licences,
+        "playnite": playnite,
+    })
+    sauver_cache(cache)
+    log("Actualisation biblio : " + " | ".join(resume) +
+        (" | ERREURS : " + " ; ".join(erreurs) if erreurs else ""))
+    return " ; ".join(resume) if resume else "Rien a scanner : configure Steam ou installe Playnite.", erreurs
+
+
+def jeux_pour_choix() -> list[dict]:
+    """Liste fusionnee pour le dialogue de choix du generateur.
+
+    Chaque entree : {nom, source, type_action, appid|aumid|game_id,
+    installe, pegi}.
+    """
+    cache = lire_cache()
+    entrees: list[dict] = []
+    vus: set[str] = set()
+
+    for p in cache.get("steam_possedes") or []:
+        entrees.append({"nom": p.get("nom", ""), "source": "Steam",
+                        "type_action": "steam", "appid": p.get("appid", ""),
+                        "installe": None, "pegi": ""})
+        vus.add(p.get("appid", ""))
+    for p in cache.get("steam_famille") or []:
+        if p.get("appid") in vus:
+            continue
+        entrees.append({"nom": p.get("nom", ""), "source": "Famille Steam",
+                        "type_action": "steam", "appid": p.get("appid", ""),
+                        "installe": None, "pegi": ""})
+        vus.add(p.get("appid", ""))
+
+    for j in cache.get("playnite") or []:
+        source = j.get("source") or "Playnite"
+        game_id = str(j.get("game_id", ""))
+        pegi = str(j.get("pegi") or "")
+        famille = "Family" in source
+        libelle_source = "Famille Steam" if famille else source
+
+        if re.fullmatch(r"\d+", game_id) and source.startswith("Steam"):
+            if game_id in vus:
+                # deja vu via l'API Steam : on recupere juste installé/PEGI
+                for e in entrees:
+                    if e.get("appid") == game_id:
+                        if j.get("installe"):
+                            e["installe"] = True
+                        if pegi:
+                            e["pegi"] = pegi
+                        break
+                continue
+            entrees.append({"nom": j.get("nom", ""), "source": libelle_source,
+                            "type_action": "steam", "appid": game_id,
+                            "installe": bool(j.get("installe")), "pegi": pegi})
+            vus.add(game_id)
+        elif source == "Xbox" or ("_" in game_id and "." in game_id):
+            # GameId Playnite Xbox = PFN (Editeur.Jeu_xxxx) -> AUMID = PFN!App
+            aumid = f"{game_id}!App" if "!" not in game_id else game_id
+            entrees.append({"nom": j.get("nom", ""), "source": source,
+                            "type_action": "xbox", "aumid": aumid,
+                            "installe": bool(j.get("installe")), "pegi": pegi})
+        else:
+            entrees.append({"nom": j.get("nom", ""), "source": source,
+                            "type_action": "url",
+                            "game_id": game_id,
+                            "url": f"playnite://playnite/startgame/{game_id}",
+                            "installe": bool(j.get("installe")), "pegi": pegi})
+    return entrees
+
+
+if __name__ == "__main__":
+    resume, problemes = actualiser()
+    print(resume)
+    for probleme in problemes:
+        print("PROBLEME :", probleme)
