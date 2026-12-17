@@ -25,6 +25,13 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.15.0
+
+- **Températures CPU/GPU enfin visibles** : la condition d'affichage était posée sur la mesure CPU, dont la valeur ne change jamais quand le CPU est absent — Rainmeter ne réévaluait donc jamais, même quand le service donnait la température GPU. La bascule « / » passe par une mesure dédiée qui change réellement.
+- **Rond du bouton photo réparé** : `Ellipse 0,0,40,40` dessinait un cercle de **80 px** (centre + rayons, pas coin + taille) qui débordait sur la carte Surveillance C411 ; il fait 40 px, centré dans son rond.
+- **Carte MIDI** : le sous-titre (« Banque A · prêt » / « Contrôleurs physiques ») ne passe plus sous le bouton.
+- **Météo agrandie** : picto animé porté de 26 à 38 px et température en 12 pt (gras), à côté de l'horloge.
+
 ## Nouveautés v1.14.0
 
 - **Utilisation GPU réparée** : `nvidia-smi` renvoie des décimales sur certains pilotes (« 42.20 ») et le service rejetait la valeur — le skin restait à 0 %. Conversion corrigée côté service, et le skin retombe sur le compteur Windows natif quand le service ne donne rien.
