@@ -1,1 +1,1 @@
-"""FloppyNexus script entry points."""
+"""Ziskbit script entry points."""

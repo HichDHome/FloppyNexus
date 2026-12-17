@@ -1,1 +1,1 @@
-"""FloppyNexus Daikin dashboard package."""
+"""Ziskbit Daikin dashboard package."""

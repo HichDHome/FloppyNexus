@@ -10,7 +10,7 @@ le navigateur (NFC) ou l'appareil photo (QR) suffisent.
 
 1. DEMARRER LE SERVEUR SUR LE PC
 --------------------------------
-- Menu de l'icone Floppy -> "Serveur NFC" (il se lance en arriere-plan).
+- Menu de l'icone Ziskbit -> "Serveur NFC" (il se lance en arriere-plan).
   Au premier lancement, nfc.json est cree a cote de nfc-serveur.py avec
   un token secret genere automatiquement, la page des tags s'ouvre
   dans ton navigateur, et une fenetre confirme l'adresse.
@@ -55,7 +55,7 @@ L'URL des tags contient l'IP du PC : donnez-lui une adresse fixe.
 
 5. PERSONNALISER LES ACTIONS : LE GENERATEUR
 --------------------------------------------
-Menu de l'icone Floppy -> "Generateur de lancements" : une seule
+Menu de l'icone Ziskbit -> "Generateur de lancements" : une seule
 definition produit ce que tu coches :
     [x] Launcher disquette : ecrit disquettes/<nom>/launch.cfg,
         a copier sur une cle USB comme n'importe quelle disquette ;
@@ -116,7 +116,7 @@ A LA MAIN DANS nfc.json
     "actions": {
         "netflix": { "run": ["C:\\Path\\netflix.exe"] },
         "ffvii":   { "type": "steam", "appid": "3837340" },
-        "travail": { "run": ["pythonw", "C:\\Floppy\\lampe.py", "travail"] }
+        "travail": { "run": ["pythonw", "C:\\Ziskbit\\lampe.py", "travail"] }
     }
 Le nom devient l'URL : http://<IP>:48721/launch/ffvii?t=<token>
 Les defauts (cours, photos, lumiere, ecrans, musique) sont remplaces

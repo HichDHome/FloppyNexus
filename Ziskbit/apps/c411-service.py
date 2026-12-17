@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Service local FloppyNexus pour piloter le moteur c411-autodl 2.7.x.
+"""Service local Ziskbit pour piloter le moteur c411-autodl 2.7.x.
 
 Le dépôt c411-autodl reste installé séparément. Ce module importe son moteur
 et expose uniquement une API HTTP sur 127.0.0.1, protégée par un jeton local.
-Aucun identifiant c411/qBittorrent n'est copié dans FloppyNexus.
+Aucun identifiant c411/qBittorrent n'est copié dans Ziskbit.
 """
 from __future__ import annotations
 
@@ -24,10 +24,12 @@ import urllib.error
 import urllib.parse
 
 
+import migration_appdata
+
 APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
-CONFIG_PATH = APPDATA / "FloppyNexus" / "c411-service.json"
-STATUS_PATH = APPDATA / "FloppyNexus" / "c411-status.json"
-SERVICE_LOG = Path(os.environ.get("TEMP", str(Path.home()))) / "floppynexus-c411-service.log"
+CONFIG_PATH = APPDATA / "Ziskbit" / "c411-service.json"
+STATUS_PATH = APPDATA / "Ziskbit" / "c411-status.json"
+SERVICE_LOG = Path(os.environ.get("TEMP", str(Path.home()))) / "ziskbit-c411-service.log"
 
 ENGINE = None
 CFG_ERRORS: list[str] = []
@@ -38,7 +40,7 @@ HTTP_SERVER = None
 TOKEN = ""
 PORT = 8412
 C411_ROOT: Path | None = None
-LOG = logging.getLogger("floppynexus.c411")
+LOG = logging.getLogger("ziskbit.c411")
 
 
 def write_service_log(message: str) -> None:
@@ -54,7 +56,7 @@ def write_service_log(message: str) -> None:
 def read_config() -> dict:
     if not CONFIG_PATH.is_file():
         raise RuntimeError(
-            "Configuration FloppyNexus C411 absente. Utilise le menu "
+            "Configuration Ziskbit C411 absente. Utilise le menu "
             "« Configurer C411 » pour sélectionner le dossier c411-autodl."
         )
     data = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
@@ -105,7 +107,7 @@ def write_status() -> None:
 
 GROUPES_FILTRES = ("filtres", "qualite", "upload")
 REGLAGES_AUTO = ("REGEX_EXCLUSION", "C411_CATEGORIES")
-CLE_SURVEILLANCES = "FLOPPY_SURVEILLANCES"
+CLE_SURVEILLANCES = "ZISKBIT_SURVEILLANCES"
 MAX_SURVEILLANCES = 15
 
 ARBRE_C411 = {
@@ -347,7 +349,7 @@ def valider_enregistrer_surveillances(liste) -> list:
         valeurs["C411_CATEGORIES"] = cats
     store.save({**{k: v for k, v in valeurs.items() if k in BY_ENV},
                 CLE_SURVEILLANCES: valeurs[CLE_SURVEILLANCES]},
-               origine="Surveillances FloppyNexus")
+               origine="Surveillances Ziskbit")
     write_service_log(f"Surveillances enregistrées ({len(nettoiees)}) : catégories c411 = {cats or 'inchangées'} ; rien d'autre ne sera téléchargé.")
     return []
 
@@ -467,7 +469,7 @@ def torrents_payload() -> dict:
 def dashboard_html(token: str = "") -> bytes:
     page = r"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FloppyNexus · C411</title>
+<title>Ziskbit · C411</title>
 <style>
 :root{color-scheme:light;--ink:#182742;--muted:#697791;--blue:#4960ee;--teal:#219991;--paper:#f8faff;--line:#dde4f0}
 *{box-sizing:border-box}body{margin:0;padding:28px;background:#edf1fa;color:var(--ink);font:15px "Segoe UI",sans-serif}
@@ -498,7 +500,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 .champ input[type=text],.champ input[type=number],.champ select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font:inherit;background:white}
 .champ small{margin:4px 0 0}
 .case{display:flex;align-items:center;gap:8px;font-weight:400}
-</style></head><body><main><h1>FloppyNexus / C411</h1>
+</style></head><body><main><h1>Ziskbit / C411</h1>
 <nav><button class="onglet actif" id="ong-etat" type="button">État</button>
 <button class="onglet" id="ong-surv" type="button">Surveillances</button>
 <button class="onglet" id="ong-avance" type="button">Réglages avancés</button></nav>
@@ -581,7 +583,7 @@ else SURV.push({nom,categorie:cat});
 el("surv-nom").value="";el("surv-cat").value="";envoyerSurv();};
 async function envoyerSurv(){
 smsg("Enregistrement…");
-try{const r=await fetch("/surveillances",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Floppy-Token":JETON},body:JSON.stringify({surveillances:SURV})});
+try{const r=await fetch("/surveillances",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Ziskbit-Token":JETON},body:JSON.stringify({surveillances:SURV})});
 const d=await r.json().catch(()=>({}));
 if(!r.ok){smsg((d.erreurs||["Erreur inconnue"]).join("\n"),true);return}
 smsg("Enregistré — le moteur redémarre et ne cherchera que tes surveillances…");setTimeout(refresh,2000)}catch(e){smsg("Échec : "+e.message,true)}}
@@ -606,7 +608,7 @@ const valeurs={};
 for(const r of REG){const c=document.getElementById("env-"+r.env);
 valeurs[r.env]=r.type==="bool"?(c.checked?"true":"false"):c.value.trim();}
 rmsg("Enregistrement…");
-try{const r=await fetch("/reglages",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Floppy-Token":JETON},body:JSON.stringify({valeurs})});
+try{const r=await fetch("/reglages",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Ziskbit-Token":JETON},body:JSON.stringify({valeurs})});
 const d=await r.json().catch(()=>({}));
 if(!r.ok){rmsg((d.erreurs||["Erreur inconnue"]).join("\n"),true);return}
 rmsg("Enregistré — le moteur redémarre pour les appliquer…");setTimeout(refresh,2000)}catch(e){rmsg("Échec : "+e.message,true)}}
@@ -619,7 +621,7 @@ refresh();setInterval(refresh,3000);
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "FloppyNexusC411/1.0"
+    server_version = "ZiskbitC411/1.0"
 
     def log_message(self, fmt, *args):
         write_service_log("HTTP " + (fmt % args))
@@ -679,7 +681,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         valeurs = {k: v for k, v in valeurs.items() if k in BY_ENV}
         valeurs.update({k: v for k, v in store.values().items() if k not in BY_ENV})
-        store.save(valeurs, origine="Tableau de bord FloppyNexus")
+        store.save(valeurs, origine="Tableau de bord Ziskbit")
         write_service_log(f"Réglages mis à jour depuis le tableau de bord ({len(envoyes)} champ(s)).")
         self._json(202, {"ok": True, "redemarrage": True})
         threading.Thread(target=redemarrer_moteur, name="redemarrage-c411", daemon=True).start()
@@ -752,7 +754,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():
             self._json(403, {"ok": False, "error": "Accès local uniquement."})
             return
-        supplied = self.headers.get("X-Floppy-Token", "")
+        supplied = self.headers.get("X-Ziskbit-Token", "")
         if not supplied or not __import__("hmac").compare_digest(supplied, TOKEN):
             self._json(403, {"ok": False, "error": "Jeton invalide."})
             return

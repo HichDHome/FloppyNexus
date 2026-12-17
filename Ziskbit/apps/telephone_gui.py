@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Assistant « Téléphone » de FloppyNexus.
+"""Assistant « Téléphone » de Ziskbit.
 
 Une seule fenêtre pour installer et configurer le téléphone en disque réseau :
 1) les QR codes des applications Android à scanner (WebDAV Server, Syncthing, NFC Tools) ;
@@ -145,8 +145,8 @@ class PillButton(tk.Canvas):
 class AssistantTelephone:
     def __init__(self, root: tk.Tk):
         self.root = root
-        root.title("FloppyNexus · Assistant téléphone")
-        _iconer(root, "floppynexus-telephone.ico", "FloppyNexus.Telephone")
+        root.title("Ziskbit · Assistant téléphone")
+        _iconer(root, "ziskbit-telephone.ico", "Ziskbit.Telephone")
         root.configure(bg=BG)
         root.geometry("720x760")
         root.minsize(430, 360)
@@ -286,7 +286,7 @@ class AssistantTelephone:
         candidats = [
             Path(__file__).resolve().parent / "qr-apps" / nom,
             Path(__file__).resolve().parents[2] / "installateur" / "qr-apps" / nom,
-            Path(r"C:\Floppy\qr-apps") / nom,
+            Path(r"C:\Ziskbit\qr-apps") / nom,
         ]
         for chemin in candidats:
             if chemin.is_file():

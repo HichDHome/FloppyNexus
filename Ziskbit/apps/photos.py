@@ -631,7 +631,7 @@ def run_import(config: dict, gui: bool = True) -> int:
         try:
             import notifications
             notifications.notifier(
-                "FloppyNexus - Photos",
+                "Ziskbit - Photos",
                 f"Import terminé : {len(imported)} nouveau(x) fichier(s) "
                 f"dans {destination.name}.")
         except Exception:

@@ -325,7 +325,7 @@ def page(message: str, ok: bool = True) -> bytes:
     return f"""<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FloppyNexus NFC</title></head>
+<title>Ziskbit NFC</title></head>
 <body style="background:#1f1f1f;color:#eee;font-family:sans-serif;
              display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
 <div style="text-align:center">
@@ -387,7 +387,7 @@ def page_ecriture(config: dict, ip: str) -> bytes:
     gabarit = """<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FloppyNexus - Ecrire une puce NFC</title>
+<title>Ziskbit - Ecrire une puce NFC</title>
 <style>
  body{background:#1f1f1f;color:#eee;font-family:sans-serif;margin:24px}
  h1{font-size:24px}
@@ -482,9 +482,9 @@ def page_reglages(config: dict, host: str) -> bytes:
     gabarit = """<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FloppyNexus NFC & QR - tags</title></head>
+<title>Ziskbit NFC & QR - tags</title></head>
 <body style="background:#1f1f1f;color:#eee;font-family:sans-serif;margin:32px">
-<h1>Tags NFC &amp; QR codes FloppyNexus</h1>
+<h1>Tags NFC &amp; QR codes Ziskbit</h1>
 <p><a href="__LIEN_ECRITURE__" style="color:#8cf;font-size:18px">Ecrire une puce NFC avec le telephone &#8594;</a></p>
 <p><b>NFC</b> : copiez chaque URL dans un tag NFC (bouton « Copier l'URL » de la
 page d'ecriture, ou l'application <b>NFC Tools</b>, categorie « Autre » &gt;
@@ -572,7 +572,7 @@ class RequeteHandler(BaseHTTPRequestHandler):
             try:
                 import notifications
                 notifications.notifier(
-                    "FloppyNexus - Tag NFC/QR",
+                    "Ziskbit - Tag NFC/QR",
                     f"Action « {nom} » lancée sur le PC." if ok
                     else f"Action « {nom} » : échec ({message})",
                     erreur=not ok)
@@ -625,7 +625,7 @@ class RequeteHandler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    log("=== Serveur NFC FloppyNexus ===")
+    log("=== Serveur NFC Ziskbit ===")
     try:
         config, cree = charger_config()
 
@@ -656,7 +656,7 @@ def main() -> int:
                         "La page des tags (URL + QR codes) vient de s'ouvrir "
                         "dans ton navigateur. Elle est aussi dans le journal :\n\n"
                         f"{url_reglages}",
-                        "FloppyNexus NFC", 0x40)
+                        "Ziskbit NFC", 0x40)
                 except Exception:
                     pass
 

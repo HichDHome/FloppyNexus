@@ -1,5 +1,5 @@
 # ============================================================
-# ipcamera_test.exe (simulated) - C:\Floppy\ipcamera_funcs.ipcamera_test.ps1
+# ipcamera_test.exe (simulated) - C:\Ziskbit\ipcamera_funcs.ipcamera_test.ps1
 #
 #   Programme de test pour la camera IP. Simule une vue vidéo
 #   avec une fenêtre redimensionnable et des bordures personnalisées.

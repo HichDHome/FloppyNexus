@@ -1,4 +1,4 @@
-"""Compatibility entry point: launches the FloppyNexus Daikin dashboard."""
+"""Compatibility entry point: launches the Ziskbit Daikin dashboard."""
 from __future__ import annotations
 
 import sys

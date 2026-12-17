@@ -2,13 +2,13 @@
 #  mettre-a-jour-cles-usb.ps1
 #
 #  A executer UNE FOIS apres avoir installe la nouvelle version rangee
-#  de FloppyNexus (programmes dans C:\Floppy\apps, lanceur dans
-#  C:\Floppy\lanceur).
+#  de Ziskbit (programmes dans C:\Ziskbit\apps, lanceur dans
+#  C:\Ziskbit\lanceur).
 #
 #  Met a jour les launch.cfg de TOUTES les cles USB branchees :
-#  les anciens chemins (C:\Floppy\lampe.py, C:\Floppy\ecrans.vbs,
-#  C:\Floppy\musique.vbs, C:\Floppy\photos.vbs) deviennent
-#  C:\Floppy\apps\<fichier>.
+#  les anciens chemins (C:\Ziskbit\lampe.py, C:\Ziskbit\ecrans.vbs,
+#  C:\Ziskbit\musique.vbs, C:\Ziskbit\photos.vbs) deviennent
+#  C:\Ziskbit\apps\<fichier>.
 #
 #  Utilisation :
 #    powershell -ExecutionPolicy Bypass -File mettre-a-jour-cles-usb.ps1
@@ -16,7 +16,7 @@
 
 $ErrorActionPreference = 'Stop'
 
-# ancien nom de fichier -> nouvel emplacement relatif dans C:\Floppy
+# ancien nom de fichier -> nouvel emplacement relatif dans C:\Ziskbit
 $Mapping = @{
     'lampe.py'    = 'apps\lampe.py'
     'ecrans.vbs'  = 'apps\ecrans.vbs'
@@ -43,7 +43,7 @@ foreach ($lecteur in $lecteurs) {
         $avant = $contenu
         foreach ($ancien in $Mapping.Keys) {
             $nouveau = $Mapping[$ancien]
-            $contenu = $contenu -replace [regex]::Escape("C:\Floppy\$ancien"), "C:\Floppy\$nouveau"
+            $contenu = $contenu -replace [regex]::Escape("C:\Ziskbit\$ancien"), "C:\Ziskbit\$nouveau"
         }
         if ($contenu -ne $avant) {
             Set-Content -LiteralPath $cfg.FullName -Value $contenu -Encoding UTF8 -NoNewline

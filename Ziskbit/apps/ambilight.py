@@ -406,7 +406,7 @@ def diagnostic():
 #  Ligne de commande
 # ---------------------------------------------------------------------
 def main():
-    parseur = argparse.ArgumentParser(description="Ambilight FloppyNexus")
+    parseur = argparse.ArgumentParser(description="Ambilight Ziskbit")
     parseur.add_argument("--fps", type=float, help="mesures par seconde (defaut : ambilight.json)")
     parseur.add_argument("--lissage", type=float, help="0 fige, 1 brut (defaut : ambilight.json)")
     parseur.add_argument("--luminosite", type=float, help="0..1 (defaut : ambilight.json)")

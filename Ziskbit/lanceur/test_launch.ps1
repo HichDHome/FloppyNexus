@@ -1,5 +1,5 @@
-# C:\Floppy\test_launch.ps1 - Test de la fonctionnalité IP camera
-param([string]$path = "C:/Floppy")
+# C:\Ziskbit\test_launch.ps1 - Test de la fonctionnalité IP camera
+param([string]$path = "C:/Ziskbit")
 
 Write-Host "=== Test du lanceur de disquettes ===" -ForegroundColor Green
 
@@ -8,7 +8,7 @@ $files = @()
 $files += "ipcamera_funcs.ipcamera_test.ps1"
 $files += "ipcamera_funcs.ps1"
 $files += "launch.cfg"
-$files += "floppy-launcher.ps1"
+$files += "ziskbit-launcher.ps1"
 
 Write-Host ""
 Write-Host "--- Fichiers requis ---" -ForegroundColor Cyan
@@ -62,7 +62,7 @@ Write-Host ""
 Write-Host "=== Instructions pour tester ===" -ForegroundColor Cyan
 Write-Host "1. Placez une disquette dans un lecteur (ou utilisez une partition USB)" -ForegroundColor Gray
 Write-Host "2. Copiez le fichier launch.cfg ci-dessus dans la racine de la disquette" -ForegroundColor Gray
-Write-Host "3. Lancez le lanceur : powershell.exe $path/floppy-launcher.ps1" -ForegroundColor Gray
+Write-Host "3. Lancez le lanceur : powershell.exe $path/ziskbit-launcher.ps1" -ForegroundColor Gray
 Write-Host ""
 Write-Host "4. Quand une disquette est détectée, faites un clic droit sur l'icone dans la barre des tâches" -ForegroundColor Gray
 Write-Host "5. Choisissez 'Ouvrir la vue IP camera...'" -ForegroundColor Gray

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Notifications Windows (ballon de la zone de notification) de FloppyNexus.
+"""Notifications Windows (ballon de la zone de notification) de Ziskbit.
 
 Le meme visuel que le Lanceur : un ballon en bas a droite, quelques
 secondes. Utilisable depuis n'importe quel script Python du projet.
