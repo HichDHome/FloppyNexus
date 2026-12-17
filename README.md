@@ -56,7 +56,6 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 2. Double-cliquez sur **`FloppyNexus-Setup.exe`** : assistant classique Windows avec **cases à cocher** (éclairage Tuya, photos, climat Daikin, NFC/QR, démarrage automatique, pare-feu, **Rainmeter**), dossier d'installation au choix (défaut `C:\Floppy`), et **désinstalleur** intégré (menu Démarrer + Paramètres Windows).
 3. **Tout est embarqué dans l'exe** : Python 3.12 officiel « embarqué » (inversible, sans PATH, sans entrée « Programmes »), toutes les bibliothèques et Rainmeter → **aucune connexion internet requise pendant l'installation**, aucun terminal, aucun Python à installer.
 
-L'ancien assistant `.vbs` (qui téléchargeait Python et les bibliothèques en ligne) est conservé pour référence dans [`installateur/ancien/`](installateur/ancien/) — le **Setup** ci-dessus le remplace.
 
 > La version `.exe` est construite **en local** depuis le script NSIS [`installateur/FloppyNexus.nsi`](installateur/FloppyNexus.nsi) (la compilation par GitHub Actions a été retirée, trop peu fiable sur les runners) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Floppy`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
 
@@ -298,7 +297,7 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur WebDAV du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt) |
 | « Erreur système 67 » en connectant le téléphone | Si l'application du téléphone est un serveur **SMB**, c'est normal : Windows ne peut pas s'y connecter hors port 445. Installe une application **WebDAV Server** (QR code de l'assistant) et note son port |
 | Le skin annonce « module non présent » (Configuration, Préparer les appareils…) | Le skin est à jour mais `C:\Floppy\apps` est ancien : lance `rainmeter\Mettre-a-jour-les-applications.vbs` (ou réinstalle le setup) |
-| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\FloppyNexusPanel` : réinstalle le dernier `FloppyNexus-Panel.rmskin` (double-clic → Installer), ne relance pas l'ancien `Mettre-a-jour-le-skin.vbs` d'une vieille installation |
+| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\FloppyNexusPanel` : relance `rainmeter\Mettre-a-jour-les-applications.vbs` (ou réinstalle le dernier `FloppyNexus-Panel.rmskin`) ; tout ancien script de mise à jour du skin resté sur le PC est obsolète et doit être supprimé |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
@@ -309,7 +308,6 @@ Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 ```
 FloppyNexus-Setup.exe                          # Releases : l'installeur (NSIS, tout embarqué)
 installateur/                                  # Sources NSIS + preparer-build.ps1 + qr-apps/
-installateur/ancien/                           # Ancien assistant .vbs (remplacé par le Setup)
 Floppy/                                        # Le programme installé dans C:\Floppy
 ├── lanceur/                                   # Le lanceur résident
 │   ├── floppy-launcher.ps1                    #   icône systray, scan USB, modes

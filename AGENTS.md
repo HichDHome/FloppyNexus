@@ -20,7 +20,7 @@ Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la mêm
 - `Floppy/lanceur/` : `floppy-launcher.ps1`, `lanceur-disquettes.vbs`, `mettre-a-jour-cles-usb.ps1`.
 - `Floppy/docs/` : guides embarqués dans l'installation (`TUTORIELS.md`, `NFC-SETUP.txt`, `photos-SETUP.txt`, `TELEPHONE-SETUP.txt`).
 - `docs/` (racine) : devlogs et documents du dépôt.
-- `installateur/` : NSIS + `preparer-build.ps1` + `qr-apps/` ; ancien assistant dans `installateur/ancien/`.
+- `installateur/` : NSIS + `preparer-build.ps1` + `qr-apps/`.
 
 ## Règles de chemins (vérifier à chaque déplacement de fichier)
 
@@ -28,6 +28,10 @@ Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la mêm
 - `rainmeter/Launch.vbs` : essayer d'abord le chemin `apps\` / `lanceur\`, puis l'ancien chemin racine (compatibilité installations existantes).
 - `.vbs` wrappers (`photos.vbs`, `stockage-demarrer.vbs`…) : tout est relatif à leur propre dossier — ne jamais casser cette règle en les déplaçant seuls.
 - `launch.cfg` des disquettes : chemins absolus `C:\Floppy\apps\...` ; après réinstallation, faire tourner `mettre-a-jour-cles-usb.ps1` sur les clés USB.
+
+## Fichiers obsolètes
+
+- **Tout fichier devenu obsolète est supprimé du dépôt** dès son remplacement (jamais gardé « au cas où » : l'historique git suffit). Mettre à jour dans la même PR toutes les références (README, TUTORIELS, scripts) qui pointaient vers lui. Côté utilisateur, un ancien fichier resté sur le PC doit être signalé comme à supprimer.
 
 ## Divers
 

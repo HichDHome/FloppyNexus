@@ -12,8 +12,8 @@ Pour mettre à jour après une évolution du dépôt : retélécharge le `.rmski
 
 ## Installation alternative (script)
 
-1. Double-clique sur **`Mettre-a-jour-le-skin.vbs`** (dans ce dossier).
-2. Les fichiers du skin sont recopiés dans `Documents\Rainmeter\Skins\FloppyNexusPanel` et Rainmeter est actualisé automatiquement.
+1. Télécharge **`Mettre-a-jour-les-applications.vbs`** et **`mettre-a-jour-apps.ps1`** (dans ce dossier, à garder ensemble).
+2. Double-clique sur le `.vbs` : le skin **et** les applications de `C:\Floppy` sont mis à jour, et Rainmeter est actualisé automatiquement.
 
 ## Ce que fait le panneau
 
@@ -28,7 +28,7 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 ## Nouveautés v1.8.5
 
 - **« Préparer les appareils » réparé** : le bouton appelait un module qui n'existait pas (`setup_gui.py`) ; il lance maintenant `enregistrer-identifiants-camera.ps1` (identifiants caméra IP, chiffrés pour ce compte Windows).
-- **`Mettre-a-jour-les-applications.vbs` met aussi à jour le skin** dans `Documents\Rainmeter\Skins\FloppyNexusPanel` et rafraîchit Rainmeter : un seul outil pour tout remettre à niveau, plus besoin du rmskin ni de l'ancien `Mettre-a-jour-le-skin.vbs` (qui recopiait de vieilles versions).
+- **`Mettre-a-jour-les-applications.vbs` met aussi à jour le skin** dans `Documents\Rainmeter\Skins\FloppyNexusPanel` et rafraîchit Rainmeter : un seul outil pour tout remettre à niveau, plus besoin du rmskin ; l'ancien `Mettre-a-jour-le-skin.vbs`, qui recopiait de vieilles versions, a été supprimé.
 
 ## Nouveautés v1.8.4
 
