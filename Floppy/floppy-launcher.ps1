@@ -599,6 +599,7 @@ $itemC411Pause = $menuC411.DropDownItems.Add("Suspendre la surveillance")
 $itemC411Resume = $menuC411.DropDownItems.Add("Reprendre la surveillance")
 $itemC411Restart = $menuC411.DropDownItems.Add("Redémarrer le service")
 [void]$menuC411.DropDownItems.Add("-")
+$itemC411Gui = $menuC411.DropDownItems.Add("Fenêtre de bureau")
 $itemC411Config = $menuC411.DropDownItems.Add("Configurer C411")
 $itemC411Dashboard = $menuC411.DropDownItems.Add("Tableau de bord")
 $itemC411Logs = $menuC411.DropDownItems.Add("Journaux")
@@ -608,6 +609,8 @@ $itemCamera.Enabled = $false  # visible toujours, sera désactivé si pas de dis
 $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
+$itemStockage = [System.Windows.Forms.ToolStripMenuItem]::new("Gestion réseau (disques)")
+[void]$menu.Items.Add($itemStockage)
 # Toute la partie NFC / QR code est regroupee dans un sous-menu
 $menuNfc = [System.Windows.Forms.ToolStripMenuItem]::new("NFC et QR code")
 [void]$menu.Items.Add($menuNfc)
@@ -627,6 +630,10 @@ $notify.Text = "Lanceur de disquettes"
 $notify.ContextMenuStrip = $menu
 
 # --- Menu C411 ---
+$itemC411Gui.Add_Click({
+ try { $guiPath = Join-Path $script:Dossier 'c411_gui.py'; if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }; Start-FloppyGui -Fichier $guiPath -Titre 'C411' }
+ catch { Show-C411Error -Action 'fenêtre de bureau' -Message $_.Exception.Message }
+})
 $itemC411Start.Add_Click({ try { Start-C411Service } catch { Show-C411Error -Action 'démarrage' -Message $_.Exception.Message } })
 $itemC411Stop.Add_Click({ try { Stop-C411Service } catch { Show-C411Error -Action 'arrêt' -Message $_.Exception.Message } })
 $itemC411Pause.Add_Click({ try { [void](Invoke-C411Action -Action 'pause'); Write-Log 'Surveillance C411 suspendue.' } catch { Show-C411Error -Action 'pause' -Message $_.Exception.Message } })
@@ -654,6 +661,16 @@ $itemLights.Add_Click({
     } catch {
         Write-Log "  -> ERREUR interface lumiere : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Eclairage', 'OK', 'Error') | Out-Null
+    }
+})
+$itemStockage.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Dossier 'stockage_gui.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
+        Start-FloppyGui -Fichier $guiPath -Titre 'Gestion réseau'
+    } catch {
+        Write-Log "  -> ERREUR interface gestion reseau : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Gestion réseau', 'OK', 'Error') | Out-Null
     }
 })
 $itemDaikin.Add_Click({
