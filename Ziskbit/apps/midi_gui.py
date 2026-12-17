@@ -104,6 +104,12 @@ PALETTE_MATERIEL = ["#d84343", "#e0912f", "#d8d040", "#3fae4a", "#42c8c0", "#3b6
 CORPS_FOND = "#23262e"
 CORPS_BORD = "#0f1116"
 
+# Libellés courts affichés en overlay sous les contrôles mappés.
+LIBELLES_COURTS = {
+    "launch_exe": "EXE", "disquette": "CFG", "url": "Web", "hotkey": "Touches",
+    "commande": "Cmd", "voicemeeter": "VM", "obs": "OBS",
+}
+
 
 def _iconer(fenetre, fichier, identifiant):
     try:
@@ -213,34 +219,122 @@ class PillButton(tk.Canvas):
         self._paint(False)
 
 
-class VoletMidi:
-    def __init__(self, root: tk.Tk):
-        self.root = root
-        self.deck = midi_nexus.charger_deck()
-        self.layouts = charger_layouts()
-        self.appareil_actif = next(iter(self.layouts))
-        self.controle_actif = None
-        self.apprentissage = False
-        self.service_proc = None
-        self.dernier_etat = {}
-        self._cache_photos = {}
-        self._flash_clic = {}
-        self.panneaux_appareils = {}
-        self.boutons_onglets = {}
-        self.appareil_affiche = self.appareil_actif
-        self.panneau_editeur = None
+class EtatPartage:
+    """État commun aux deux fenêtres (une par contrôleur physique).
 
-        root.title("Ziskbit · MIDI")
+    Le deck, l'état du service, le mode apprentissage et les flashes de clic
+    sont partagés ; chaque fenêtre garde son éditeur et son journal.
+    """
+
+    def __init__(self):
+        self.deck = midi_nexus.charger_deck()
+        self.dernier_etat = {}
+        self.service_proc = None
+        self.apprentissage = False
+        self._flash_clic = {}
+        self.fenetres = []
+
+    def redessiner(self):
+        for fen in self.fenetres:
+            fen.redessiner()
+
+    def statut(self, texte, couleur):
+        for fen in self.fenetres:
+            fen.statut.config(text=texte, fg=couleur)
+
+    def maj_boutons_learn(self):
+        for fen in self.fenetres:
+            if fen.apprentissage:
+                fen.bouton_learn.set_text("Apprentissage... (touche un pad)")
+                fen.bouton_learn.variant = "valider"
+            else:
+                fen.bouton_learn.set_text("Apprendre un contrôle (MIDI Learn)")
+                fen.bouton_learn.variant = "accent"
+            fen.bouton_learn._paint(False)
+
+    def deck_layouts(self) -> list:
+        """Identifiants des contrôleurs, dans l'ordre des layouts chargés."""
+        return list(charger_layouts().keys())
+
+    def fermer_tout(self):
+        for fen in self.fenetres:
+            try:
+                fen.deck = midi_nexus.charger_deck()
+            except Exception:
+                pass
+        if self.fenetres:
+            self.fenetres[0].root.destroy()
+
+
+class VoletMidi:
+    """Fenêtre d'un contrôleur : photo réelle, éditeur d'action et journal.
+
+    Deux fenêtres existent côte à côte (une M-Audio, une Arturia) ; elles
+    partagent deck et service via `partage` (EtatPartage).
+    """
+
+    def __init__(self, root: tk.Tk, identifiant_appareil: str, partage: EtatPartage):
+        self.root = root
+        self.identifiant = identifiant_appareil
+        self.partage = partage
+        self.layouts = charger_layouts()
+        self.layout = self.layouts.get(identifiant_appareil, {"controls": []})
+        self.controle_actif = None
+        self.panels_appareils = []
+        self.panneau_editeur = None
+        self._cache_photos = {}
+
+        nom = self.layout.get("name") or identifiant_appareil
+        root.title(f"Ziskbit · MIDI — {nom}")
         root.configure(bg=BG)
-        root.geometry("960x860")
         root.minsize(760, 620)
         _iconer(root, "ziskbit-reseau.ico", "midi")
-        root.protocol("WM_DELETE_WINDOW", self._fermer)
 
         parent = interface.volet_defilant(root)
         self._construire(parent)
-        self.demarrer_service(silencieux=True)
-        self._poll()
+
+    # Délégation de l'état partagé ------------------------------------------
+
+    @property
+    def deck(self):
+        return self.partage.deck
+
+    @deck.setter
+    def deck(self, valeur):
+        self.partage.deck = valeur
+
+    @property
+    def dernier_etat(self):
+        return self.partage.dernier_etat
+
+    @dernier_etat.setter
+    def dernier_etat(self, valeur):
+        self.partage.dernier_etat = valeur
+
+    @property
+    def service_proc(self):
+        return self.partage.service_proc
+
+    @service_proc.setter
+    def service_proc(self, valeur):
+        self.partage.service_proc = valeur
+
+    @property
+    def apprentissage(self):
+        return self.partage.apprentissage
+
+    @apprentissage.setter
+    def apprentissage(self, valeur):
+        self.partage.apprentissage = valeur
+
+    @property
+    def _flash_clic(self):
+        return self.partage._flash_clic
+
+    def redessiner(self):
+        """Redessine LES CANVAS DE CETTE fenêtre (appelé par EtatPartage.redessiner)."""
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
 
     # ------------------------------------------------------------------
     # Construction de l'interface
@@ -249,10 +343,7 @@ class VoletMidi:
     def _construire(self, parent):
         self._entete(parent)
         self._bande_controles(parent)
-        self._barre_onglets(parent)
-        self.panels_appareils = []
-        for identifiant, layout in self.layouts.items():
-            self._volet_appareil(parent, identifiant, layout)
+        self._volet_appareil(parent, self.identifiant, self.layout)
         self._editeur(parent)
         self._journal_panel(parent)
 
@@ -260,7 +351,8 @@ class VoletMidi:
         entete = RoundedPanel(parent)
         entete.pack(fill="x", padx=18, pady=(18, 8))
         c = entete.content
-        tk.Label(c, text="MIDI — contrôleurs & lanceurs physiques", bg=PANEL, fg=TEXT,
+        nom = self.layout.get("name") or self.identifiant
+        tk.Label(c, text=f"MIDI — {nom}", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 15)).pack(anchor="w")
         self.statut = tk.Label(c, text="Vérification du service...", bg=PANEL, fg=MUTED,
                                font=("Segoe UI", 9), anchor="w", justify="left")
@@ -300,60 +392,13 @@ class VoletMidi:
         tk.Label(c, text="Choisis un port virtuel loopMIDI : tous les messages du contrôleur y sont retransmis, "
                          "et FL Studio continue de tout recevoir en parallèle des mappings Ziskbit.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
-    def _barre_onglets(self, parent):
-        """Barre d'onglets : un seul contrôleur affiché à la fois."""
-        bande = RoundedPanel(parent)
-        bande.pack(fill="x", padx=18, pady=8)
-        c = bande.content
-        tk.Label(c, text="Contrôleur affiché :", bg=PANEL, fg=TEXT,
-                 font=("Segoe UI Semibold", 10)).pack(side="left", padx=(0, 10))
-        self.boutons_onglets = {}
-        for identifiant, layout in self.layouts.items():
-            nom = layout.get("name") or identifiant
-            bouton = PillButton(c, nom, lambda iid=identifiant: self._choisir_appareil(iid), "quiet")
-            bouton.pack(side="left", padx=3)
-            self.boutons_onglets[identifiant] = bouton
-        self._maj_onglets()
-
-    def _maj_onglets(self):
-        for identifiant, bouton in self.boutons_onglets.items():
-            bouton.set_variant("accent" if identifiant == self.appareil_actif else "quiet")
-
-    def _choisir_appareil(self, identifiant):
-        if identifiant == self.appareil_actif:
-            return
-        self.appareil_actif = identifiant
-        self.controle_actif = None
-        self._basculer_appareil(identifiant)
-        self._charger_editeur()
-        self._maj_statut()
-
-    def _basculer_appareil(self, identifiant):
-        """Affiche le volet du contrôleur demandé, masque les autres."""
-        self.appareil_affiche = identifiant
-        for iid, panneau in self.panneaux_appareils.items():
-            if iid == identifiant:
-                if self.panneau_editeur is not None:
-                    panneau.pack(fill="x", padx=18, pady=8, before=self.panneau_editeur)
-                else:
-                    panneau.pack(fill="x", padx=18, pady=8)
-            else:
-                panneau.pack_forget()
-        self._maj_onglets()
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
-
-    def _assurer_appareil_affiche(self):
-        if self.appareil_actif != self.appareil_affiche:
-            self._basculer_appareil(self.appareil_actif)
-
     def _volet_appareil(self, parent, identifiant, layout):
         nom = layout.get("name") or identifiant
         panneau = RoundedPanel(parent)
         panneau.pack(fill="x", padx=18, pady=8)
         c = panneau.content
         tk.Label(c, text=nom, bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(anchor="w")
-        tk.Label(c, text="Clique sur un contrôle pour lui donner une action.",
+        tk.Label(c, text="Clic gauche : éditer un contrôle · Clic droit : menu (mapper, couleur, effacer).",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
 
         hauteur_legende = 46
@@ -366,10 +411,8 @@ class VoletMidi:
         canvas.items = {}
         canvas.bind("<Configure>", lambda event, cv=canvas: self._dessiner_appareil(cv))
         canvas.bind("<Button-1>", lambda event, cv=canvas: self._clic_appareil(event, cv))
+        canvas.bind("<Button-3>", lambda event, cv=canvas: self._clic_droit_appareil(event, cv))
         self.panels_appareils.append(canvas)
-        self.panneaux_appareils[identifiant] = panneau
-        if identifiant != self.appareil_affiche:
-            panneau.pack_forget()
 
     def _polygone_arrondi(self, canvas, x1, y1, x2, y2, rayon):
         return canvas.create_polygon(_round_points(x1, y1, x2, y2, max(2, rayon)),
@@ -447,6 +490,13 @@ class VoletMidi:
             canvas.create_text(tx, ty, text=t, fill="#ffffff",
                                font=("Segoe UI", 8, "bold"))
 
+        def etiquette_action(tx, ty, texte):
+            """Libellé de l'action mappée, sous le contrôle, lisible sur la photo."""
+            canvas.create_text(tx + 1, ty + 1, text=texte, fill="#0e1116",
+                               font=("Segoe UI", 7, "bold"))
+            canvas.create_text(tx, ty, text=texte, fill="#6ef0dd",
+                               font=("Segoe UI", 7, "bold"))
+
         for ctrl in controls:
             genre = str(ctrl.get("kind", ""))
             groupe = str(ctrl.get("group", ""))
@@ -458,7 +508,8 @@ class VoletMidi:
             info = activite.get(identifiant_ctrl) or {}
             valeur = info.get("valeur")
             frais = self._controle_frais(canvas.identifiant, identifiant_ctrl, info)
-            mappe = bool(midi_nexus.entry_valide(self._entry_vue(identifiant_ctrl, canvas.identifiant)))
+            entry_vue = self._entry_vue(identifiant_ctrl, canvas.identifiant)
+            mappe = bool(midi_nexus.entry_valide(entry_vue))
             couleur_perso = couleurs_appareil.get(identifiant_ctrl)
 
             if genre == "pad":
@@ -506,6 +557,16 @@ class VoletMidi:
                                             outline="#ffffff", stipple="gray50")
                 if mappe and not frais:
                     canvas.create_rectangle(x, y, x + w, y + h, fill="", outline=TEAL, width=2)
+
+            # Overlay : libellé de l'action mappée, sous le contrôle.
+            if mappe:
+                libelle = (str(entry_vue.get("titre") or "").strip()
+                           or LIBELLES_COURTS.get(str(entry_vue.get("type") or ""), "Mappé"))
+                if len(libelle) > 18:
+                    libelle = libelle[:17] + "…"
+                etiquette_action(x + w / 2, y + h + 10, libelle)
+                canvas.create_oval(x + w - 3, y - 3, x + w + 3, y + 3,
+                                   fill=TEAL, outline="#0e1116")
 
     def _dessiner_appareil_vectoriel(self, canvas):
         canvas.delete("all")
@@ -605,7 +666,8 @@ class VoletMidi:
             valeur = info.get("valeur")
             frais = self._controle_frais(canvas.identifiant, identifiant_ctrl, info)
             texte = str((self._entry_vue(identifiant_ctrl, canvas.identifiant) or {}).get("badge") or "")
-            mappe = bool(midi_nexus.entry_valide(self._entry_vue(identifiant_ctrl, canvas.identifiant)))
+            entry_vue = self._entry_vue(identifiant_ctrl, canvas.identifiant)
+            mappe = bool(midi_nexus.entry_valide(entry_vue))
             couleur_perso = couleurs_appareil.get(identifiant_ctrl)
 
             if genre == "key" or groupe.startswith("keys"):
@@ -687,6 +749,14 @@ class VoletMidi:
             if texte and w > 24:
                 canvas.create_text(x + w / 2, y + h / 2, text=texte, fill="#10131a",
                                    font=("Segoe UI", 7), width=w)
+            # Overlay : libellé de l'action mappée, sous le contrôle.
+            if mappe:
+                libelle = (str(entry_vue.get("titre") or "").strip()
+                           or LIBELLES_COURTS.get(str(entry_vue.get("type") or ""), "Mappé"))
+                if len(libelle) > 18:
+                    libelle = libelle[:17] + "…"
+                canvas.create_text(x + w / 2, y + h + 10, text=libelle, fill="#57e0d0",
+                                   font=("Segoe UI", 7, "bold"))
 
     def _controle_frais(self, identifiant_appareil: str, identifiant_ctrl: str, info: dict) -> bool:
         if bool(info) and (info.get("age", 99) < 0.45):
@@ -701,36 +771,70 @@ class VoletMidi:
             return
         for cle in expires:
             self._flash_clic.pop(cle, None)
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
+        self.partage.redessiner()
 
-    def _clic_appareil(self, event, canvas: tk.Canvas):
-        ctrl = None
+    def _controle_sous(self, event, canvas: tk.Canvas):
+        """Contrôle (dict layout) sous le pointeur, ou None."""
         hotspots = getattr(canvas, "hotspots", None)
+        identifiant_ctrl = None
         if hotspots:
             candidates = []
-            for identifiant_ctrl, (cx, cy, dx, dy) in hotspots.items():
+            for cid, (cx, cy, dx, dy) in hotspots.items():
                 if abs(event.x - cx) <= dx + 7 and abs(event.y - cy) <= dy + 7:
-                    candidates.append(((event.x - cx) ** 2 + (event.y - cy) ** 2, identifiant_ctrl))
+                    candidates.append(((event.x - cx) ** 2 + (event.y - cy) ** 2, cid))
             if candidates:
                 _distance, identifiant_ctrl = min(candidates)
-                ctrl = {"id": identifiant_ctrl}
-        if ctrl is None:
+        if identifiant_ctrl is None:
             closest = canvas.find_closest(event.x, event.y)
             if not closest:
-                return
-            ctrl = canvas.items.get(closest[0])
-            if not ctrl:
-                return
-        self.appareil_actif = canvas.identifiant
-        self.controle_actif = ctrl.get("id")
-        self._flash_clic[(canvas.identifiant, self.controle_actif)] = time.monotonic()
+                return None
+            ctrl_item = canvas.items.get(closest[0])
+            if not ctrl_item:
+                return None
+            identifiant_ctrl = ctrl_item.get("id")
+        if not identifiant_ctrl:
+            return None
+        return next((c for c in self.layout.get("controls", []) if c.get("id") == identifiant_ctrl),
+                    {"id": identifiant_ctrl})
+
+    def _selectionner_controle(self, canvas: tk.Canvas, identifiant_ctrl: str):
+        """Sélectionne un contrôle : flash, éditeur chargé, dessin rafraîchi."""
+        self.controle_actif = identifiant_ctrl
+        self._flash_clic[(canvas.identifiant, identifiant_ctrl)] = time.monotonic()
         self.root.after(450, self._retirer_flash_clic)
-        self._assurer_appareil_affiche()
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
+        self.partage.redessiner()
         self._charger_editeur()
         self._maj_statut()
+
+    def _clic_appareil(self, event, canvas: tk.Canvas):
+        ctrl = self._controle_sous(event, canvas)
+        if not ctrl:
+            return
+        self._selectionner_controle(canvas, ctrl.get("id"))
+
+    def _clic_droit_appareil(self, event, canvas: tk.Canvas):
+        """Menu contextuel : mapper, couleur (pads), effacer."""
+        ctrl = self._controle_sous(event, canvas)
+        if not ctrl:
+            return
+        identifiant_ctrl = ctrl.get("id")
+        genre = str(ctrl.get("kind", ""))
+        self.controle_actif = identifiant_ctrl
+        entry = self._entry_vue(identifiant_ctrl) or {}
+        couleur_perso = (self.deck.get("appareils", {}).get(self.identifiant, {}) or {}).get("couleurs", {}).get(identifiant_ctrl)
+
+        menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
+        menu.add_command(label="Mapper ce contrôle…", command=lambda: self._selectionner_controle(canvas, identifiant_ctrl))
+        if genre == "pad":
+            menu.add_command(label="Changer la couleur…", command=self._choisir_couleur)
+            if couleur_perso:
+                menu.add_command(label="Retirer la couleur", command=self._retirer_couleur)
+        if entry:
+            menu.add_command(label="Effacer le mapping", command=self._effacer)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
 
     def _editeur(self, parent):
         panneau = RoundedPanel(parent)
@@ -863,7 +967,7 @@ class VoletMidi:
     def _entry_vue(self, control_id, appareil_id=None):
         genre, valeur = self._vue_courante()
         appareil = self.deck["appareils"].setdefault(
-            appareil_id or self.appareil_actif, {"banques": {}, "profils": {}})
+            appareil_id or self.identifiant, {"banques": {}, "profils": {}})
         if genre == "profil":
             return appareil.get("profils", {}).get(valeur, {}).get(control_id)
         return appareil.get("banques", {}).get(valeur, {}).get(control_id)
@@ -871,7 +975,7 @@ class VoletMidi:
     def _ecrire_vue(self, control_id, entry):
         genre, valeur = self._vue_courante()
         appareil = self.deck["appareils"].setdefault(
-            self.appareil_actif, {"banques": {b: {} for b in midi_nexus.BANQUES}, "profils": {}})
+            self.identifiant, {"banques": {b: {} for b in midi_nexus.BANQUES}, "profils": {}})
         if genre == "profil":
             appareil.setdefault("profils", {}).setdefault(valeur, {})[control_id] = entry
         else:
@@ -969,9 +1073,7 @@ class VoletMidi:
             erreurs.afficher(self.root, "MIDI", exc, "l'activation du MIDI Learn")
             return
         self.apprentissage = True
-        self.bouton_learn.set_text("Apprentissage... (touche un pad)")
-        self.bouton_learn.variant = "valider"
-        self.bouton_learn._paint(False)
+        self.partage.maj_boutons_learn()
         self._maj_statut()
 
     def _stop_learn(self):
@@ -980,9 +1082,7 @@ class VoletMidi:
         except OSError:
             pass
         self.apprentissage = False
-        self.bouton_learn.set_text("Apprendre un contrôle (MIDI Learn)")
-        self.bouton_learn.variant = "accent"
-        self.bouton_learn._paint(False)
+        self.partage.maj_boutons_learn()
 
     def _sur_apprentissage(self, signature: str, port: str):
         identifiant = appareil_du_port(port)
@@ -995,20 +1095,29 @@ class VoletMidi:
                 break
         self._stop_learn()
         if not cible:
-            self.statut.config(text=f"Message capté ({signature}) : aucun contrôle connu ne correspond.", fg=DANGER)
+            self.partage.statut(f"Message capté ({signature}) : aucun contrôle connu ne correspond.", DANGER)
             return
-        self.appareil_actif, self.controle_actif = cible
-        self._assurer_appareil_affiche()
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
-        self._charger_editeur()
-        self._maj_statut()
+        # Route vers la fenêtre du contrôleur concerné.
+        fen = next((f for f in self.partage.fenetres if f.identifiant == cible[0]), None)
+        if fen is None:
+            return
+        fen.controle_actif = cible[1]
+        fen.partage.redessiner()
+        fen._charger_editeur()
+        fen._maj_statut()
+        fen.statut.config(text=f"Contrôle capté ({signature}) — choisis son action ci-dessous.", fg=TEAL)
+        try:
+            fen.root.deiconify()
+            fen.root.lift()
+            fen.root.focus_force()
+        except Exception:
+            pass
 
     # --- éditeur ----------------------------------------------------------
 
     def _charger_editeur(self):
         if not self.controle_actif:
-            self.label_vue.config(text="Choisis d'abord un contrôle sur un des deux contrôleurs.")
+            self.label_vue.config(text="Choisis d'abord un contrôle (clic ou clic droit sur l'image).")
             return
         entry = self._entry_vue(self.controle_actif) or {}
         self.champ_titre.delete(0, "end")
@@ -1034,7 +1143,7 @@ class VoletMidi:
             cible = valeurs[0]
         self.combo_vue.set(cible)
         nom_controle = self.controle_actif or "—"
-        nom_appareil = self.layouts.get(self.appareil_actif, {}).get("name", self.appareil_actif)
+        nom_appareil = self.layouts.get(self.identifiant, {}).get("name", self.identifiant)
         self.label_vue.config(text=f"{nom_appareil} · {nom_controle}")
 
     def _maj_champs_type(self):
@@ -1126,7 +1235,7 @@ class VoletMidi:
             self.statut.config(text="Choisis d'abord un contrôle à tester.", fg=DANGER)
             return
         entry = self._entry_depuis_formulaire()
-        ok = midi_nexus.executer_action(entry, self.appareil_actif, self.controle_actif, {})
+        ok = midi_nexus.executer_action(entry, self.identifiant, self.controle_actif, {})
         self.statut.config(
             text=("Action lancée : vérifie le résultat à l'écran." if ok
                   else "Rien à lancer : choisis un type d'action et une cible valide."),
@@ -1149,14 +1258,13 @@ class VoletMidi:
         except Exception as exc:
             erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement du mapping")
             return
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
+        self.partage.redessiner()
         self._maj_vues()
         self.statut.config(text=f"Mapping enregistré ({self.controle_actif}) — actif immédiatement, sans redémarrage.", fg=TEAL)
 
     def _dict_couleurs(self):
         appareil = self.deck["appareils"].setdefault(
-            self.appareil_actif, {"banques": {b: {} for b in midi_nexus.BANQUES}, "profils": {}})
+            self.identifiant, {"banques": {b: {} for b in midi_nexus.BANQUES}, "profils": {}})
         return appareil.setdefault("couleurs", {})
 
     def _choisir_couleur(self):
@@ -1200,8 +1308,7 @@ class VoletMidi:
         except Exception as exc:
             erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement de la couleur")
             return
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
+        self.partage.redessiner()
         self.statut.config(text=f"Couleur appliquée à {self.controle_actif} — reproduis la couleur du pad côté matériel.", fg=TEAL)
 
     def _retirer_couleur(self):
@@ -1212,8 +1319,7 @@ class VoletMidi:
             midi_nexus.enregistrer_deck(self.deck)
         except Exception:
             pass
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
+        self.partage.redessiner()
 
     def _effacer(self):
         if not self.controle_actif:
@@ -1225,8 +1331,7 @@ class VoletMidi:
         except Exception as exc:
             erreurs.afficher(self.root, "MIDI", exc, "l'effacement du mapping")
             return
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
+        self.partage.redessiner()
         self._charger_editeur()
         self.statut.config(text=f"Mapping effacé ({self.controle_actif}).", fg=TEAL)
 
@@ -1247,13 +1352,16 @@ class VoletMidi:
             text=f"Service actif · Banque {etat.get('banque', 'A')} · Profil : {profil} · {ports}", fg=couleur)
 
     def _poll(self):
+        """Boucle unique (fenêtre pilote) : interroge le service et rafraîchit les deux fenêtres."""
         try:
             with urllib.request.urlopen(URL_ETAT, timeout=1.2) as reponse:
                 etat = json.loads(reponse.read().decode("utf-8"))
             self.dernier_etat = etat if isinstance(etat, dict) else {}
-            self.bouton_service.set_text("Arrêter le service" if self.dernier_etat.get("actif") else "Démarrer le service")
         except Exception:
             self.dernier_etat = {"actif": False}
+        texte_bouton = "Arrêter le service" if self.dernier_etat.get("actif") else "Démarrer le service"
+        for fen in self.partage.fenetres:
+            fen.bouton_service.set_text(texte_bouton)
 
         if self.apprentissage:
             try:
@@ -1265,16 +1373,21 @@ class VoletMidi:
             except Exception:
                 pass
 
+        for fen in self.partage.fenetres:
+            fen._rafraichir_apres_poll()
+        self.root.after(120, self._poll)
+
+    def _rafraichir_apres_poll(self):
+        """Rafraîchit les widgets de CETTE fenêtre (statut, banques, journal, dessin)."""
         self._maj_boutons_banque()
         self._maj_statut()
         self._maj_sortie()
         self._rafraichir_journal()
-        empreinte = json.dumps(self.dernier_etat.get("activite") or {}, sort_keys=True)
+        activite = (self.dernier_etat.get("activite") or {}).get(self.identifiant) or {}
+        empreinte = json.dumps(activite, sort_keys=True)
         if empreinte != getattr(self, "_empreinte_activite", None):
             self._empreinte_activite = empreinte
-            for cv in self.panels_appareils:
-                self._dessiner_appareil(cv)
-        self.root.after(120, self._poll)
+            self.redessiner()
 
     def _rafraichir_journal(self):
         lignes = (self.dernier_etat or {}).get("journal") or []
@@ -1288,22 +1401,29 @@ class VoletMidi:
             self.zone_journal.config(state="disabled")
 
     def _maj_tout(self):
-        for cv in self.panels_appareils:
-            self._dessiner_appareil(cv)
+        self.partage.redessiner()
         self._charger_editeur()
         self._maj_boutons_banque()
 
-    def _fermer(self):
-        try:
-            self.deck = midi_nexus.charger_deck()
-        except Exception:
-            pass
-        self.root.destroy()
-
-
 def main():
     root = tk.Tk()
-    VoletMidi(root)
+    partage = EtatPartage()
+    for indice, identifiant in enumerate(partage.deck_layouts()):
+        if indice == 0:
+            fenetre = root
+            root.geometry("960x880+30+10")
+        else:
+            fenetre = tk.Toplevel(root)
+            fenetre.geometry("960x880+%d+10" % (40 + indice * 990))
+        fen = VoletMidi(fenetre, identifiant, partage)
+        partage.fenetres.append(fen)
+        fenetre.protocol("WM_DELETE_WINDOW", partage.fermer_tout)
+        if indice:
+            fenetre.transient(root)
+    # La première fenêtre pilote la boucle de rafraîchissement.
+    premier = partage.fenetres[0]
+    premier.demarrer_service(silencieux=True)
+    premier._poll()
     root.mainloop()
 
 
