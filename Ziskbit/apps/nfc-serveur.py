@@ -364,7 +364,7 @@ class RequeteHandler(BaseHTTPRequestHandler):
                     "Ziskbit - Tag NFC/QR",
                     f"Action « {nom} » lancée sur le PC." if ok
                     else f"Action « {nom} » : échec ({message})",
-                    erreur=not ok)
+                    erreur=not ok, service="nfc")
             except Exception:
                 pass
             self._repondre(200 if ok else 500, page(message, ok=ok))

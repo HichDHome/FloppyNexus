@@ -47,6 +47,20 @@ function Write-Log($msg) {
     Add-Content -Path $logFile -Value $line
 }
 
+# Bulles de notification : activables/desactivables par service depuis le
+# volet Configuration (%LOCALAPPDATA%\Ziskbit\notifications.json).
+# Cle absente = active.
+function Test-NotifService([string]$Service) {
+    try {
+        $fichier = Join-Path $env:LOCALAPPDATA 'Ziskbit\notifications.json'
+        if (-not (Test-Path -LiteralPath $fichier)) { return $true }
+        $cfg = Get-Content -LiteralPath $fichier -Raw -Encoding UTF8 | ConvertFrom-Json
+        $valeur = $cfg.$Service
+        if ($null -eq $valeur) { return $true }
+        return [bool]$valeur
+    } catch { return $true }
+}
+
 function Get-SignatureDossier {
     # Empreinte des fichiers du dossier Ziskbit (chemin, taille, date) : sert a
     # detecter une mise a jour (nouvelle copie du depot) au demarrage.
@@ -534,7 +548,7 @@ function Enregistrer-NouvelleDisquette {
     Copy-Item -LiteralPath $CheminCfg -Destination (Join-Path $cible 'launch.cfg') -Force
     Write-Log "  -> nouvelle disquette enregistree : $cible"
 
-    if ($notify) {
+    if ($notify -and (Test-NotifService 'lanceur')) {
         try {
             $notify.BalloonTipTitle = 'Ziskbit - Disquette enregistree'
             $notify.BalloonTipText = "$nom : launch.cfg conserve + tag NFC / QR code generes."
@@ -611,7 +625,7 @@ function Check-Floppies {
                 Enregistrer-NouvelleDisquette -CheminCfg $cfgPath -Cfg $cfg -Device $d.Device -Serial $d.Serial -Volume $d.VolumeName
             } catch { Write-Log "  -> enregistrement disquette : $($_.Exception.Message)" }
 
-            if ($notify) {
+            if ($notify -and (Test-NotifService 'lanceur')) {
                 try {
                     $libelle = if ($d.VolumeName) { $d.VolumeName } else { $d.Device }
                     $notify.BalloonTipTitle = 'Ziskbit - Disquette'
@@ -1234,9 +1248,11 @@ $alertTimer.Add_Tick({
         foreach ($d in $data.disques) {
             if ([int]$d.calc -ge $seuilAlerte -and -not $script:alertesDisques.ContainsKey($d.chemin)) {
                 $script:alertesDisques[$d.chemin] = $true
-                $notify.BalloonTipTitle = 'Ziskbit - Disque presque plein'
-                $notify.BalloonTipText = ('{0} est a {1} % ({2})' -f $d.nom, $d.calc, $d.txt)
-                $notify.ShowBalloonTip(5000)
+                if (Test-NotifService 'stockage') {
+                    $notify.BalloonTipTitle = 'Ziskbit - Disque presque plein'
+                    $notify.BalloonTipText = ('{0} est a {1} % ({2})' -f $d.nom, $d.calc, $d.txt)
+                    $notify.ShowBalloonTip(5000)
+                }
             }
         }
     } catch {}

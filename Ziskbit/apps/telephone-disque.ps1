@@ -302,6 +302,13 @@ try {
             function Show-Ballon {
                 param([string]$Message, [string]$Titre = 'Ziskbit · Téléphone')
                 try {
+                    $fichierNotifs = Join-Path $env:LOCALAPPDATA 'Ziskbit\notifications.json'
+                    if (Test-Path -LiteralPath $fichierNotifs) {
+                        $cfgNotifs = Get-Content -LiteralPath $fichierNotifs -Raw -Encoding UTF8 | ConvertFrom-Json
+                        if ($null -ne $cfgNotifs.telephone -and -not [bool]$cfgNotifs.telephone) { return }
+                    }
+                } catch {}
+                try {
                     $notify.BalloonTipTitle = $Titre
                     $notify.BalloonTipText = $Message
                     $notify.ShowBalloonTip(4000)
