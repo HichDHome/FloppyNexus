@@ -467,6 +467,51 @@ def piloter_voicemeeter(entry, valeur=None):
 
 COMMANDES_OBS = ("scene", "record", "stream", "mute", "volume", "replay")
 
+
+def voicemeeter_parametres():
+    """Liste des paramètres Voicemeter réellement disponibles, pour le
+    sélecteur de la GUI. On sonde GetParameterFloat strip par strip et bus
+    par bus : la version installée (Basic / Banana / Potato) détermine
+    elle-même la longueur des listes, pas besoin de deviner."""
+    dll = voicemeeter_dll()
+    if dll is None:
+        raise RuntimeError(
+            "VoicemeeterRemote.dll introuvable : installe Voicemeter (voicemeeter.com), "
+            "lance-le une fois, puis rouvre le volet MIDI."
+        )
+    parametres = []
+    sondage = ctypes.c_float(0.0)
+    for i in range(8):
+        if dll.Voicemeeter_GetParameterFloat(f"Strip[{i}].Gain".encode("utf-8"),
+                                             ctypes.byref(sondage)) < 0:
+            break
+        parametres += [
+            {"param": f"Strip[{i}].Gain", "label": f"Piste d'entrée {i + 1} — Volume (fader/knob)"},
+            {"param": f"Strip[{i}].Mute", "label": f"Piste d'entrée {i + 1} — Mute"},
+            {"param": f"Strip[{i}].Solo", "label": f"Piste d'entrée {i + 1} — Solo"},
+            {"param": f"Strip[{i}].Mono", "label": f"Piste d'entrée {i + 1} — Mono"},
+        ]
+    for i in range(8):
+        if dll.Voicemeeter_GetParameterFloat(f"Bus[{i}].Gain".encode("utf-8"),
+                                             ctypes.byref(sondage)) < 0:
+            break
+        parametres += [
+            {"param": f"Bus[{i}].Gain", "label": f"Bus de sortie {i + 1} — Volume (fader/knob)"},
+            {"param": f"Bus[{i}].Mute", "label": f"Bus de sortie {i + 1} — Mute"},
+            {"param": f"Bus[{i}].Mono", "label": f"Bus de sortie {i + 1} — Mono"},
+        ]
+    if not parametres:
+        raise RuntimeError(
+            "Voicemeter ne répond pas : lance-le, puis rouvre le sélecteur."
+        )
+    return parametres
+
+
+def obs_liste(commande: str, cle: str, champ: str) -> dict:
+    """Liste nominative OBS (scènes ou sources) pour les sélecteurs de la GUI."""
+    reponse = _obs_requete(commande, {}, obs_config())
+    return [str(e.get(champ, "")) for e in reponse.get(cle, []) if e.get(champ)]
+
 OBS_PAR_DEFAUT = {"hote": "127.0.0.1", "port": 4455, "mot_de_passe": ""}
 FICHIER_OBS = DOSSIER_DONNEES / "obs-websocket.json"
 
