@@ -828,6 +828,9 @@ class MoteurMidi:
         self.dernier_declenchement = {}
         self.dernier_badge = {"badge": "", "titre": "", "quand": ""}
         self.dernier_message = {"signature": "", "port": "", "quand": 0.0}
+        # Tampon des derniers messages bruts (diagnostic/capture des mappings) :
+        # « dernier_message » seul est écrasé par les rafales (pads + aftertouch).
+        self.messages_recents = deque(maxlen=300)
         self.activite = {}
         # Actions continues (gain/volume) en attente : (identifiant, control_id)
         # -> (entry, dernière valeur CC). La boucle les applique au plus une
@@ -894,9 +897,13 @@ class MoteurMidi:
                 type_brut = "inconnu"
             self.dernier_message = {"signature": type_brut, "port": port,
                                     "quand": time.time()}
+            self.messages_recents.append({"signature": type_brut, "port": port,
+                                          "quand": time.time()})
             return
         self.dernier_message = {"signature": signature, "port": port,
                                 "quand": time.time()}
+        self.messages_recents.append({"signature": signature, "port": port,
+                                      "quand": time.time()})
         self.retransmettre(msg)
 
         if apprendre_actif():
@@ -1084,6 +1091,15 @@ def corps_etat() -> bytes:
                             "port": dm.get("port", ""),
                             "age": round(time.time() - dm["quand"], 2)
                             if dm.get("quand") else 999},
+        # Tampon des derniers messages bruts : une capture de mapping reste
+        # fiable même en rafale (les pads qui envoient de l'aftertouch ne
+        # écrasent plus ce que la capture n'a pas encore lu).
+        "messages_recents": [
+            {"signature": info.get("signature", ""),
+             "port": info.get("port", ""),
+             "age": round(time.time() - info.get("quand", time.time()), 2)}
+            for info in list(getattr(m, "messages_recents", ()) or ())[-120:]
+        ],
         "dernier": m.dernier_badge if m else {},
         "journal": etat_journal(),
         "apprentissage": apprendre_actif(),
