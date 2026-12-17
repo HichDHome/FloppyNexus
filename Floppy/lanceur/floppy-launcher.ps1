@@ -353,10 +353,9 @@ function Get-CfgSignature($cfg) {
     ($cfg.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join "`n"
 }
 
-function Get-NomDisquette($cfg, $volume, $serial) {
-    # Nom de dossier : champ name=/titre= du cfg, sinon etiquette de la cle,
-    # sinon "disquette-<serie>". Minuscules, sans accents ni espaces.
-    $brut = @($cfg.name, $cfg.titre, $volume) | Where-Object { $_ } | Select-Object -First 1
+function Get-NomPropre($brut, $serial) {
+    # Nom de dossier utilisable : minuscules, sans accents ni espaces ;
+    # repli "disquette-<serie>" si rien d'exploitable.
     if (-not $brut) { $brut = "disquette-$serial" }
     $brut = $brut.ToLower()
     $brut = $brut -replace '[\u00e0\u00e1\u00e2\u00e3\u00e4]', 'a' -replace '[\u00e9\u00e8\u00ea\u00eb]', 'e' `
@@ -364,6 +363,74 @@ function Get-NomDisquette($cfg, $volume, $serial) {
                    -replace '[\u00f9\u00fb\u00fc]', 'u' -replace '\u00e7', 'c'
     $nom = ($brut -replace '[^a-z0-9]+', '-').Trim('-')
     if (-not $nom) { $nom = "disquette-$serial" }
+    return $nom
+}
+
+function Get-NomDisquette($cfg, $volume, $serial) {
+    # Nom de dossier : champ name=/titre=/title=/label=/nom= du cfg, sinon
+    # etiquette de la cle, sinon "disquette-<serie>".
+    $brut = @($cfg.name, $cfg.titre, $cfg.title, $cfg.label, $cfg.nom, $volume) | Where-Object { $_ } | Select-Object -First 1
+    return Get-NomPropre $brut $serial
+}
+
+function Demander-NomDisquette($suggestion, $serial) {
+    # Boite de dialogue a l'enregistrement d'une nouvelle disquette : le nom
+    # sert de sous-dossier, d'action NFC et de QR code. Annuler ou champ vide
+    # garde le nom propose par defaut (cfg, etiquette de cle ou serie).
+    $nom = $suggestion
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+        $form = New-Object System.Windows.Forms.Form
+        $form.Text = 'FloppyNexus - nouvelle disquette'
+        $form.Size = New-Object System.Drawing.Size(510, 210)
+        $form.FormBorderStyle = 'FixedDialog'
+        $form.StartPosition = 'CenterScreen'
+        $form.TopMost = $true
+        $form.MaximizeBox = $false
+        $form.MinimizeBox = $false
+
+        $texte = New-Object System.Windows.Forms.Label
+        $texte.Text = "Nouvelle disquette detectee ! Son nom sert de sous-dossier, de tag NFC et de QR code."
+        $texte.Location = New-Object System.Drawing.Point(14, 14)
+        $texte.Size = New-Object System.Drawing.Size(470, 36)
+        $form.Controls.Add($texte)
+
+        $champ = New-Object System.Windows.Forms.TextBox
+        $champ.Text = $suggestion
+        $champ.Location = New-Object System.Drawing.Point(14, 62)
+        $champ.Size = New-Object System.Drawing.Size(300, 26)
+        $form.Controls.Add($champ)
+
+        $boutonOk = New-Object System.Windows.Forms.Button
+        $boutonOk.Text = 'Enregistrer'
+        $boutonOk.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $boutonOk.Location = New-Object System.Drawing.Point(330, 60)
+        $boutonOk.Size = New-Object System.Drawing.Size(150, 30)
+        $form.Controls.Add($boutonOk)
+
+        $note = New-Object System.Windows.Forms.Label
+        $note.Text = "Annuler : garde le nom propose. Minuscules, chiffres et tirets."
+        $note.Location = New-Object System.Drawing.Point(14, 106)
+        $note.Size = New-Object System.Drawing.Size(310, 40)
+        $form.Controls.Add($note)
+
+        $boutonAnnuler = New-Object System.Windows.Forms.Button
+        $boutonAnnuler.Text = 'Annuler'
+        $boutonAnnuler.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+        $boutonAnnuler.Location = New-Object System.Drawing.Point(330, 104)
+        $boutonAnnuler.Size = New-Object System.Drawing.Size(150, 30)
+        $form.Controls.Add($boutonAnnuler)
+
+        $form.AcceptButton = $boutonOk
+        $form.CancelButton = $boutonAnnuler
+        if ($form.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+            $nom = Get-NomPropre $champ.Text $serial
+        }
+        $form.Dispose()
+    } catch {
+        Write-Log "  -> boite de nommage indisponible : $($_.Exception.Message)"
+    }
     return $nom
 }
 
@@ -390,6 +457,8 @@ function Enregistrer-NouvelleDisquette {
     }
 
     $nom = Get-NomDisquette $Cfg $Volume $Serial
+    $nom = Demander-NomDisquette $nom $Serial
+    Write-Log "  -> nom de la nouvelle disquette : $nom"
     $cible = Join-Path $dossierDisquettes $nom
     $i = 2
     while (Test-Path -LiteralPath $cible) { $cible = Join-Path $dossierDisquettes "$nom-$i"; $i++ }
