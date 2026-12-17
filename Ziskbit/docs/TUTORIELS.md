@@ -207,7 +207,7 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 Un service caché (`apps\camera-surveillance.py`) regarde le flux RTSP en continu et **enregistre des clips MP4 uniquement quand il faut** :
 
 - une **personne** devant le portail → clip immédiat ;
-- un **animal** (chien, chat, oiseau…) → clip immédiat, rangé dans le sous-dossier **`animaux`** ;
+- un **animal** (chien, chat, oiseau…) → clip immédiat, rangé dans le sous-dossier **`animaux`**, nommé **« espèce - probabilité »** (ex. `chat - 87%.mp4`, `chien - 62%.mp4`) avec la meilleure probabilité détectée pendant le clip ;
 - un **véhicule** → clip seulement s'il **s'arrête** (présent au moins 6 secondes par défaut) ; une voiture qui passe ne déclenche rien.
 
 La détection utilise un petit modèle YOLO (`apps\modeles\yolov8n.onnx`) sur le PC, chaque clip démarre avec **3 secondes d'avance** (mémoire d'attente) et continue **6 secondes après** la dernière détection.
