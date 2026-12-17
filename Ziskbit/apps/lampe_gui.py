@@ -171,37 +171,8 @@ class LightController:
         self.ambilight_ecrans = []
         self.ambilight_ecran_var = tk.StringVar()
 
-        try:
-            lamps = core.load_lamps()
-        except Exception as exc:
-            lamps = []
-            self.load_error = erreurs.court(exc)
-        else:
-            self.load_error = None
-
-        active_keys = {self._lamp_key(lamp) for lamp in lamps}
-        enabled_keys = set(self.ui_config.get("enabled_lamps", []))
-        for candidate in self._device_inventory():
-            key = self._lamp_key(candidate)
-            if key in enabled_keys and key not in active_keys:
-                lamps.append(candidate)
-                active_keys.add(key)
-
-        for lamp in lamps:
-            proto = self.protocols.get(self._cle_protocole(lamp))
-            device = None
-            if proto:
-                try:
-                    device = core.new_device(lamp, proto["version"], proto["dev_type"])
-                except Exception:
-                    device = None
-            self.items.append({
-                "lamp": lamp,
-                "device": device,
-                "lock": threading.RLock(),
-                "brightness": 70,
-                "temperature": 50,
-            })
+        self.load_error = None
+        self._reconstruire_items()
 
         self._style()
         self._build()
@@ -518,6 +489,289 @@ class LightController:
         self.current_room.set(selected or self.current_room.get())
         self._render_cards()
 
+    # -----------------------------------------------------------------
+    #  Ajout / suppression de lumières
+    # -----------------------------------------------------------------
+    def _item_depuis_lamp(self, lamp):
+        proto = self.protocols.get(self._cle_protocole(lamp))
+        device = None
+        if proto:
+            try:
+                device = core.new_device(lamp, proto["version"], proto["dev_type"])
+            except Exception:
+                device = None
+        return {
+            "lamp": lamp,
+            "device": device,
+            "lock": threading.RLock(),
+            "brightness": 70,
+            "temperature": 50,
+        }
+
+    def _reconstruire_items(self):
+        """Reconstruit la liste depuis lampe_lampes.json + appareils activés."""
+        try:
+            lamps = core.load_lamps()
+            self.load_error = None
+        except Exception as exc:
+            lamps = []
+            self.load_error = erreurs.court(exc)
+        active_keys = {self._lamp_key(lamp) for lamp in lamps}
+        enabled_keys = set(self.ui_config.get("enabled_lamps", []))
+        for candidate in self._device_inventory():
+            key = self._lamp_key(candidate)
+            if key in enabled_keys and key not in active_keys:
+                lamps.append(candidate)
+                active_keys.add(key)
+        self.items = [self._item_depuis_lamp(lamp) for lamp in lamps]
+        if hasattr(self, "cards_frame"):
+            self._maj_compteur()
+            self._refresh_room_menu()
+
+    def _maj_compteur(self):
+        if hasattr(self, "count_label"):
+            self.count_label.configure(text="{} lampe(s) configurée(s)".format(len(self.items)))
+
+    def _lister_appareils_openrgb(self, host, port):
+        """Interroge le serveur SDK OpenRGB ; renvoie (appareils, erreur).
+
+        Chaque appareil : {"index", "nom", "zones": [(index, "nom (n LED)"), ...]}.
+        """
+        try:
+            from openrgb import OpenRGBClient
+            client = OpenRGBClient(host, int(port), name="Ziskbit")
+            try:
+                appareils = []
+                for index, device in enumerate(client.devices):
+                    zones = [(-1, "Tout l'appareil")]
+                    for j, zone in enumerate(device.zones):
+                        zones.append((j, "{} ({} LED)".format(zone.name, len(zone.leds))))
+                    appareils.append({"index": index, "nom": str(device.name), "zones": zones})
+                return appareils, None
+            finally:
+                try:
+                    client.disconnect()
+                except Exception:
+                    pass
+        except ImportError:
+            return [], "module 'openrgb' absent : python -m pip install openrgb-python"
+        except Exception as exc:
+            return [], erreurs.court(exc)
+
+    def _ajouter_lumiere(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Ziskbit · Ajouter une lumière")
+        dialog.configure(bg=BG)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.geometry("620x640")
+        dialog.minsize(560, 560)
+        box = tk.Frame(dialog, bg=PANEL, padx=22, pady=18, highlightthickness=1, highlightbackground=LINE)
+        box.pack(fill="both", expand=True, padx=14, pady=14)
+        tk.Label(box, text="Ajouter une lumière", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 18)).pack(anchor="w")
+        tk.Label(box, text="Une lampe Tuya du réseau local, ou une sortie RVB du PC pilotée par OpenRGB.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(3, 12))
+
+        rooms = sorted(set(["Salon"] + self.ui_config.get("rooms", [])))
+        type_var = tk.StringVar(value="openrgb")
+        ligne_type = tk.Frame(box, bg=PANEL)
+        ligne_type.pack(fill="x")
+        ttk.Radiobutton(ligne_type, text="RVB du PC (OpenRGB)", value="openrgb",
+                        variable=type_var, command=lambda: bascule_section()).pack(side="left", padx=(0, 18))
+        ttk.Radiobutton(ligne_type, text="Lampe Tuya (devices.json)", value="tuya",
+                        variable=type_var, command=lambda: bascule_section()).pack(side="left")
+
+        # ---- Section OpenRGB -------------------------------------------------
+        section_rgb = tk.Frame(box, bg=PANEL)
+        champ_rgb = tk.Frame(section_rgb, bg=PANEL)
+        champ_rgb.pack(fill="x", pady=(12, 0))
+        tk.Label(champ_rgb, text="Nom", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=3)
+        nom_rgb = tk.StringVar(value="Fan CPU RVB")
+        ttk.Entry(champ_rgb, textvariable=nom_rgb).grid(row=0, column=1, sticky="ew", pady=3, padx=(12, 0))
+        tk.Label(champ_rgb, text="Serveur", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=3)
+        serveur_ligne = tk.Frame(champ_rgb, bg=PANEL)
+        serveur_ligne.grid(row=1, column=1, sticky="ew", pady=3, padx=(12, 0))
+        host_var, port_var = tk.StringVar(value="127.0.0.1"), tk.StringVar(value="6742")
+        ttk.Entry(serveur_ligne, textvariable=host_var, width=18).pack(side="left")
+        tk.Label(serveur_ligne, text="port", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(8, 4))
+        ttk.Entry(serveur_ligne, textvariable=port_var, width=6).pack(side="left")
+        tk.Label(champ_rgb, text="Appareil", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=2, column=0, sticky="w", pady=3)
+        appareils_var = tk.StringVar()
+        appareil_menu = ttk.Combobox(champ_rgb, textvariable=appareils_var, state="readonly")
+        appareil_menu.grid(row=2, column=1, sticky="ew", pady=3, padx=(12, 0))
+        tk.Label(champ_rgb, text="Zone", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=3)
+        zone_var = tk.StringVar()
+        zone_menu = ttk.Combobox(champ_rgb, textvariable=zone_var, state="readonly")
+        zone_menu.grid(row=3, column=1, sticky="ew", pady=3, padx=(12, 0))
+        tk.Label(champ_rgb, text="LED", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=4, column=0, sticky="w", pady=3)
+        leds_var = tk.StringVar()
+        ttk.Entry(champ_rgb, textvariable=leds_var, width=8).grid(row=4, column=1, sticky="w", pady=3, padx=(12, 0))
+        tk.Label(section_rgb, text="LED : nombre de LED à forcer quand OpenRGB affiche 0 LED sur la zone (header ARGB, ventilateur…). Laisse vide sinon.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
+        champ_rgb.columnconfigure(1, weight=1)
+
+        appareils_presents = []
+
+        def charger_appareils():
+            appareils_var.set("")
+            zone_var.set("")
+            zone_menu.configure(values=[], state="disabled")
+            appareils, probleme = self._lister_appareils_openrgb(host_var.get().strip() or "127.0.0.1",
+                                                                 port_var.get().strip() or "6742")
+            if probleme:
+                messagebox.showinfo("OpenRGB", "Serveur SDK injoignable : {}".format(probleme), parent=dialog)
+                return
+            appareils_presents[:] = appareils
+            if not appareils:
+                messagebox.showinfo("OpenRGB", "OpenRGB ne détecte aucun appareil.", parent=dialog)
+                return
+            appareil_menu.configure(values=[a["nom"] for a in appareils])
+            appareils_var.set(appareils[0]["nom"])
+            maj_zones()
+
+        def maj_zones(*_):
+            appareil = next((a for a in appareils_presents if a["nom"] == appareils_var.get()), None)
+            if not appareil:
+                return
+            zone_menu.configure(values=[libelle for _, libelle in appareil["zones"]], state="readonly")
+            zone_var.set(appareil["zones"][0][1])
+
+        appareil_menu.bind("<<ComboboxSelected>>", maj_zones)
+        ttk.Button(section_rgb, text="↻  Rechercher les appareils OpenRGB",
+                   command=charger_appareils).pack(anchor="w", pady=(8, 0))
+
+        # ---- Section Tuya ----------------------------------------------------
+        section_tuya = tk.Frame(box, bg=PANEL)
+        active_keys = {self._lamp_key(item["lamp"]) for item in self.items}
+        candidats = [lamp for lamp in self._device_inventory() if self._lamp_key(lamp) not in active_keys]
+        champ_tuya = tk.Frame(section_tuya, bg=PANEL)
+        champ_tuya.pack(fill="x", pady=(12, 0))
+        if candidats:
+            tk.Label(champ_tuya, text="Appareil", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=3)
+            tuya_var = tk.StringVar(value=candidats[0]["name"])
+            ttk.Combobox(champ_tuya, textvariable=tuya_var, state="readonly",
+                         values=[c["name"] for c in candidats]).grid(row=0, column=1, sticky="ew", pady=3, padx=(12, 0))
+        else:
+            tuya_var = None
+            tk.Label(section_tuya, text="Tous les appareils de devices.json sont déjà affichés dans le volet.",
+                     bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(10, 0))
+        tk.Label(section_tuya, text="L'appareil doit figurer dans %USERPROFILE%\\tuya\\devices.json (assistant tinytuya).",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
+        champ_tuya.columnconfigure(1, weight=1)
+
+        # ---- Commun : pièce + enregistrement ---------------------------------
+        ligne_piece = tk.Frame(box, bg=PANEL)
+        ligne_piece.pack(fill="x", pady=(14, 0))
+        tk.Label(ligne_piece, text="Pièce", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(0, 10))
+        piece_var = tk.StringVar(value=self.current_room.get() if self.current_room.get() != "Toutes les pièces" else "Salon")
+        ttk.Combobox(ligne_piece, textvariable=piece_var, state="readonly", values=rooms, width=18).pack(side="left")
+
+        def enregistrer():
+            nom = ""
+            if type_var.get() == "openrgb":
+                nom = nom_rgb.get().strip()
+                if not nom:
+                    messagebox.showinfo("Nom", "Saisis un nom pour cette lumière.", parent=dialog)
+                    return
+                if any(self._lamp_key(item["lamp"]) == nom + "|" for item in self.items):
+                    messagebox.showinfo("Nom", "Une lumière porte déjà ce nom.", parent=dialog)
+                    return
+                appareil = next((a for a in appareils_presents if a["nom"] == appareils_var.get()), None)
+                if not appareil:
+                    messagebox.showinfo("OpenRGB", "Choisis un appareil (bouton « Rechercher les appareils »).", parent=dialog)
+                    return
+                zone = next((idx for idx, libelle in appareil["zones"] if libelle == zone_var.get()), -1)
+                try:
+                    port = int(port_var.get().strip() or "6742")
+                except ValueError:
+                    messagebox.showinfo("Port", "Le port doit être un nombre (défaut 6742).", parent=dialog)
+                    return
+                entree = {"name": nom, "type": "openrgb", "host": host_var.get().strip() or "127.0.0.1",
+                          "port": port, "device": appareil["index"], "zone": zone}
+                leds = leds_var.get().strip()
+                if leds:
+                    try:
+                        entree["leds"] = max(1, int(leds))
+                    except ValueError:
+                        messagebox.showinfo("LED", "Nombre de LED : saisis un entier positif, ou laisse vide.",
+                                            parent=dialog)
+                        return
+                entrees = core.charger_lampes_utilisateur()
+                entrees.append(entree)
+                core.enregistrer_lampes_utilisateur(entrees)
+            else:
+                if tuya_var is None:
+                    messagebox.showinfo("Lampe Tuya", "Aucun appareil restant à ajouter.", parent=dialog)
+                    return
+                nom = tuya_var.get()
+                lamp = next((c for c in candidats if c["name"] == nom), None)
+                if not lamp:
+                    messagebox.showinfo("Lampe Tuya", "Choisis un appareil dans la liste.", parent=dialog)
+                    return
+                enabled = set(self.ui_config.get("enabled_lamps", []))
+                enabled.add(self._lamp_key(lamp))
+                self.ui_config["enabled_lamps"] = sorted(enabled)
+
+            piece = piece_var.get().strip() or "Salon"
+            if piece not in rooms:
+                rooms.append(piece)
+            self.ui_config["rooms"] = sorted(set(rooms))
+            self.ui_config.setdefault("rooms_by_lamp", {})["{}|".format(nom) if type_var.get() == "openrgb" else self._lamp_key(lamp)] = piece
+            self.ui_config.setdefault("lamp_names", {})["{}|".format(nom) if type_var.get() == "openrgb" else self._lamp_key(lamp)] = nom
+            self._save_ui_config()
+            self._reconstruire_items()
+            self.status_var.set("Lumière « {} » ajoutée.".format(nom))
+            dialog.destroy()
+
+        actions = tk.Frame(box, bg=PANEL)
+        actions.pack(fill="x", pady=(16, 0))
+        PillButton(actions, "Ajouter", enregistrer, variant="accent", width=110).pack(side="right")
+        PillButton(actions, "Annuler", dialog.destroy, variant="quiet", width=96).pack(side="right", padx=(0, 8))
+
+        def bascule_section():
+            if type_var.get() == "openrgb":
+                section_tuya.pack_forget()
+                section_rgb.pack(fill="x", before=ligne_piece)
+            else:
+                section_rgb.pack_forget()
+                section_tuya.pack(fill="x", before=ligne_piece)
+        bascule_section()
+
+    def supprimer_lumiere(self, index):
+        """Retire une lumière du volet (fichier lampe_lampes.json + config GUI)."""
+        lamp = self.items[index]["lamp"]
+        nom_affiche = self._lamp_display_name(lamp)
+        if not messagebox.askyesno(
+                "Supprimer la lumière",
+                "Retirer « {} » du volet Éclairage ?\n\nLa lampe physique n'est pas touchée : "
+                "elle reste pilotable par la suite.".format(nom_affiche),
+                parent=self.root):
+            return
+        cle = self._lamp_key(lamp)
+        entrees = core.charger_lampes_utilisateur()
+        def concorde(entree):
+            if str(entree.get("name", "")).strip() != str(lamp.get("name", "")).strip():
+                return False
+            if entree.get("type") == "openrgb" or lamp.get("type") == "openrgb":
+                return entree.get("type") == "openrgb" and lamp.get("type") == "openrgb"
+            return str(entree.get("ip", "")).strip() == str(lamp.get("ip", "")).strip()
+        core.enregistrer_lampes_utilisateur([e for e in entrees if not concorde(e)])
+        enabled = self.ui_config.get("enabled_lamps", [])
+        if cle in enabled:
+            enabled = [k for k in enabled if k != cle]
+            self.ui_config["enabled_lamps"] = enabled
+        for section in ("rooms_by_lamp", "lamp_names"):
+            if cle in self.ui_config.get(section, {}):
+                del self.ui_config[section][cle]
+        self._save_ui_config()
+        cle_proto = self._cle_protocole(lamp)
+        if cle_proto in self.protocols:
+            del self.protocols[cle_proto]
+            core.save_protocols(self.protocols)
+        self._reconstruire_items()
+        self.status_var.set("Lumière « {} » retirée.".format(nom_affiche))
+
     def _scan_network(self):
         self.status_var.set("Recherche des appareils Tuya sur le réseau…")
         def run():
@@ -561,10 +815,12 @@ class LightController:
         title_block = tk.Frame(top, bg=PANEL)
         title_block.pack(side="left", fill="x", expand=True)
         tk.Label(title_block, text="Lumières", bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 34)).pack(anchor="w", pady=(1, 0))
-        tk.Label(title_block, text="{} lampe(s) configurée(s)".format(len(self.items)), bg=PANEL, fg=MUTED,
-                 font=("Segoe UI", 10)).pack(anchor="w", pady=(1, 0))
+        self.count_label = tk.Label(title_block, text="{} lampe(s) configurée(s)".format(len(self.items)),
+                                    bg=PANEL, fg=MUTED, font=("Segoe UI", 10))
+        self.count_label.pack(anchor="w", pady=(1, 0))
         tools = tk.Frame(top, bg=PANEL)
         tools.pack(side="right", anchor="n", padx=(12, 0))
+        PillButton(tools, "＋  Lumière", self._ajouter_lumiere, variant="accent", width=124).pack(anchor="e", pady=(0, 8))
         PillButton(tools, "⌕  Rechercher", self._scan_network, variant="quiet", width=124).pack(anchor="e", pady=(0, 8))
         PillButton(tools, "↻  Actualiser", self.refresh_all, variant="quiet", width=124).pack(anchor="e")
         self.palette_button = PillButton(tools, "◉  Palette", self._open_palette, variant="accent", width=124)
@@ -613,7 +869,8 @@ class LightController:
         if self.load_error:
             ttk.Label(cards, text="Impossible de lire la configuration Tuya : " + self.load_error, style="Sub.TLabel").pack(anchor="w")
         elif not self.items:
-            ttk.Label(cards, text="Aucune lampe locale n’est configurée dans TinyTuya.", style="Sub.TLabel").pack(anchor="w")
+            ttk.Label(cards, text="Aucune lumière configurée. Ajoute une lampe Tuya (bouton « Rechercher ») ou une sortie RVB du PC via « ＋ Lumière ».",
+                      style="Sub.TLabel").pack(anchor="w")
         else:
             self._refresh_room_menu()
 
@@ -1157,6 +1414,8 @@ class LightCard(tk.Frame):
         for label, seconds in (("30 minutes", 1800), ("1 heure", 3600), ("2 heures", 7200), ("4 heures", 14400)):
             timer_menu.add_command(label=label, command=lambda value=seconds: self._send("timer", (value,)))
         more_menu.add_cascade(label="Minuteur", menu=timer_menu)
+        more_menu.add_separator()
+        more_menu.add_command(label="Supprimer cette lumière", command=self._supprimer)
         self.more_button.configure(menu=more_menu)
         self.more_button.pack(side="right")
         self.preset_row.pack(side="left")
@@ -1210,6 +1469,9 @@ class LightCard(tk.Frame):
             self.app.submit_room(command, args)
         else:
             self.app.submit(self.index, command, args)
+
+    def _supprimer(self):
+        self.app.supprimer_lumiere(self.index)
 
     def toggle(self):
         command = "off" if "Allumée" in self.state_label.cget("text") else "on"
