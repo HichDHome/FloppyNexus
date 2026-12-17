@@ -324,7 +324,7 @@ Floppy/
 ├── devlog.txt / Devlog_v2.md / Devlog_v3.md   # Journal de développement
 └── requirements-daikin.txt                    # aiohttp
 
-rainmeter/                                      # Panneau Rainmeter (.rmskin v1.6.0)
+rainmeter/                                      # Panneau Rainmeter (.rmskin v1.7.0)
 ├── FloppyNexusPanel.ini                       # Le panneau (cartes + jauges C411 / Gestion réseau)
 ├── FloppyNexus-Panel.rmskin                   # Paquet installable (double-clic)
 ├── Launch.vbs                                 # Ouvre les applications depuis le skin

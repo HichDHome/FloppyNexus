@@ -445,6 +445,7 @@ def torrents_payload() -> dict:
             "progression": t.get("progress", 0),
             "etat": t.get("state", ""),
             "vitesse_dl": t.get("dlspeed", 0),
+            "vitesse_up": t.get("upspeed", 0),
             "ratio": t.get("ratio", 0),
             "ajoute": t.get("added_on", 0),
             "surveille": tag_gere in {_normaliser(x) for x in str(t.get("tags", "")).split(",") if x.strip()},
@@ -718,7 +719,15 @@ class Handler(BaseHTTPRequestHandler):
             state = str(s.get("state", "hors_ligne")).replace(";", " ")
             ratio = "—" if s.get("ratio") is None else f"{float(s['ratio']):.2f}"
             last = "—" if not s.get("last_pass_at") else time.strftime("%d/%m %H:%M", time.localtime(s["last_pass_at"]))
-            body = f"state={state};ratio={ratio};last={last}".encode("utf-8")
+            dlspeed = upspeed = 0
+            try:
+                torrents = torrents_payload()
+                if torrents.get("ok"):
+                    dlspeed = sum(int(t.get("vitesse_dl", 0) or 0) for t in torrents.get("torrents", []))
+                    upspeed = sum(int(t.get("vitesse_up", 0) or 0) for t in torrents.get("torrents", []))
+            except Exception:
+                pass
+            body = f"state={state};ratio={ratio};last={last};dlspeed={dlspeed};upspeed={upspeed}".encode("utf-8")
             self._send(200, body, "text/plain; charset=utf-8")
         else:
             self._json(404, {"ok": False, "error": "Introuvable."})

@@ -19,7 +19,15 @@ Pour mettre à jour après une évolution du dépôt : retélécharge le `.rmski
 
 Le panneau ouvre les interfaces complètes déjà présentes : éclairage (pièces, lampes, couleurs, scènes et ambilight), climat (splits et horaires ONECTA), caméra IP (identifiants du coffre Windows) et **Lanceur**. La carte **Lanceur** ouvre un panneau dédié : **Générateur de lancements**, **Serveur NFC et page des tags**, **Icône de lancement** et **Journal du lanceur**. Le bouton **Préparer les appareils** ouvre l'assistant local ; **Ouvrir le journal** affiche le journal du lanceur.
 
-La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du moteur, ratio, dernier passage, et gestion des surveillances) ; si le service ne tourne pas, un bouton **Démarrer le service** le relance. La carte **Gestion réseau** affiche l'espace libre des disques surveillés — partages réseau du PC serveur (`\\HICHEM\j`, `\\HICHEM\p`) ou disques locaux (`C:`). Elle est servie par le **service de stockage autonome** (`Floppy/stockage-service.py`, port 8415, sans aucun lien avec C411), à lancer au démarrage avec `stockage-demarrer.vbs`. Un **clic sur la carte** ouvre l'application **Gestion réseau** (`stockage_gui.py`) : ajouter, renommer, réordonner ou supprimer des disques, avec l'usage en direct ; les **4 premiers** disques de la liste apparaissent sur le skin. Si un disque n'est pas encore connecté, la jauge affiche « Non connecté » au lieu de 0.
+La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du moteur, ratio, dernier passage, et gestion des surveillances) ; si le service ne tourne pas, un bouton **Démarrer le service** le relance. Sous le bouton, la **vitesse qBittorrent en direct** (↓ téléchargement / ↑ envoi) s'affiche en continu. La carte **Gestion réseau** affiche l'espace libre des disques surveillés — partages réseau du PC serveur (`\\HICHEM\j`, `\\HICHEM\p`) ou disques locaux (`C:`). Elle est servie par le **service de stockage autonome** (`Floppy/stockage-service.py`, port 8415, sans aucun lien avec C411), à lancer au démarrage avec `stockage-demarrer.vbs`. Un **clic sur la carte** ouvre l'application **Gestion réseau** (`stockage_gui.py`) : ajouter, renommer, réordonner ou supprimer des disques, avec l'usage en direct ; les **4 premiers** disques de la liste apparaissent sur le skin. Si un disque n'est pas encore connecté, la jauge affiche « Non connecté » au lieu de 0.
+
+## Gestion réseau : nouveautés v1.7.0
+
+- **Voyant de disponibilité** : un point vert/rouge devant chaque disque (serveur joignable ou non).
+- **Jauge rouge d'alerte** : quand un disque dépasse le **seuil de 95 %** (configurable via `seuil_alerte` dans `stockage.json`), la jauge passe en rouge, la GUI le signale et l'icône du Lanceur affiche un ballon de notification.
+- **Double-clic sur une jauge** : ouvre le disque dans l'Explorateur (info-bulle = chemin exact).
+- **Débit réseau en direct** sous la date (↓ / ↑ par seconde).
+- Côté application **Gestion réseau** : bouton **⚡ Réveil serveur** (Wake-on-LAN, MAC mémorisée), **⏏** déconnecter le partage, **🔗** monter une lettre de lecteur persistante, **🔍** plus gros dossiers/fichiers (top 20), double-clic pour ouvrir, et panneau **SANTÉ DU RÉSEAU** (serveur + services C411/stockage/NFC).
 
 ## Catégories C411 (menus et sous-catégories)
 
