@@ -298,4 +298,6 @@ Disable-ScheduledTask -TaskName 'SoeyiAutomaticStartTask'
 
 L'application MARS GAMING peut rester installée (Ziskbit ne l'utilise plus du tout) ; tu peux aussi la désinstaller. Journal du module : `%TEMP%\ziskbit-lcd-soeyi.log`. Test manuel possible : `python apps\lcd-soeyi.py` depuis `C:\Ziskbit` (Ctrl+C pour arrêter).
 
+**L'écran s'allume tout seul à l'ouverture de la session** : le service Gestion réseau (qui le pilote) est lancé par le raccourci « Ziskbit - Gestion reseau » de `shell:startup`, créé par l'installeur avec l'option « Démarrage automatique avec Windows ». Si l'écran reste éteint au démarrage, vérifie que ce raccourci existe (`Win+R` → `shell:startup`) ; pour un essai immédiat, double-clique `apps\stockage-demarrer.vbs` (il ne fait rien si le service tourne déjà).
+
 **Pour régler l'écran**, ouvre l'outil **Écran du boîtier** (`apps\ecran-boitier_gui.py`) : il montre l'état de la connexion en direct et permet de choisir ce qu'affiche chaque zone — températures CPU/GPU, utilisation CPU/GPU/RAM, fréquence CPU/GPU, puissances, RAM utilisée, **ventilateurs (RPM)**, **débit réseau ↓/↑** et **heure (HH:MM)** —, d'activer ou couper l'écran et de lancer un **test « 88 »** de toutes les zones. Les changements s'appliquent tout seuls en une seconde (réglages dans `%LOCALAPPDATA%\Ziskbit\lcd-soeyi.json`, aucun redémarrage nécessaire).
