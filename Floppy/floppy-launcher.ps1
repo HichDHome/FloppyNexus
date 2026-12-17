@@ -616,6 +616,14 @@ $itemTags = $menuNfc.DropDownItems.Add("Page des tags NFC")
 $itemEcrire = $menuNfc.DropDownItems.Add("Ecrire une puce NFC")
 $itemGenerateur = $menuNfc.DropDownItems.Add("G" + [char]233 + "n" + [char]233 + "rateur de lancements")
 [void]$menu.Items.Add("-")
+$menuTelephone = [System.Windows.Forms.ToolStripMenuItem]::new("T" + [char]233 + "l" + [char]233 + "phone (disque r" + [char]233 + "seau)")
+[void]$menu.Items.Add($menuTelephone)
+$itemTelConnecter = $menuTelephone.DropDownItems.Add("Connecter le disque")
+$itemTelDeconnecter = $menuTelephone.DropDownItems.Add("D" + [char]233 + "connecter")
+$itemTelStatut = $menuTelephone.DropDownItems.Add("Statut")
+[void]$menuTelephone.DropDownItems.Add("-")
+$itemTelPartage = $menuTelephone.DropDownItems.Add("Partager la Phototh" + [char]232 + "que (PC)")
+[void]$menu.Items.Add("-")
 $itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
 $itemQuit    = $menu.Items.Add("Quitter")
 [void]$menu.Items.Add("-")
@@ -783,6 +791,22 @@ $itemGenerateur.Add_Click({
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Lancements', 'OK', 'Error') | Out-Null
     }
 })
+
+# --- Menu : Telephone (disque reseau) ---
+function Invoke-TelephoneDisque {
+    param([string]$Action)
+    $script = Join-Path $script:Dossier 'telephone-disque.ps1'
+    if (-not (Test-Path -LiteralPath $script)) {
+        [System.Windows.Forms.MessageBox]::Show("telephone-disque.ps1 introuvable : $script", 'FloppyNexus - Telephone', 'OK', 'Error') | Out-Null
+        return
+    }
+    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $script), '-Action', $Action)
+}
+$itemTelConnecter.Add_Click({ Invoke-TelephoneDisque -Action 'connecter' })
+$itemTelDeconnecter.Add_Click({ Invoke-TelephoneDisque -Action 'deconnecter' })
+$itemTelStatut.Add_Click({ Invoke-TelephoneDisque -Action 'statut' })
+$itemTelPartage.Add_Click({ Invoke-TelephoneDisque -Action 'partager' })
 
 # --- Menu : Quitter ---
 $itemQuit.Add_Click({

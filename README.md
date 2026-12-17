@@ -170,7 +170,8 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 ### Ce que font les modules derrière
 
 - **`cours.py` — Mode cours.** Ouvre les sites ENT/Moodle/Zimbra (retrouvés **automatiquement dans les favoris** Brave/Chrome/Edge par nom de favori), le dossier de cours, Zotero et Joplin, puis affiche un **minuteur Pomodoro** (25/5, longue pause, cycles réglables) qui colore la lampe selon la phase. Configuration : `cours.json`.
-- **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Floppy/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`).
+- **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Floppy/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`). L'import se lance sans la clé USB : bouton **« Photos »** de la carte **Gestion réseau** du panneau (ou de l'application Gestion réseau).
+- **`telephone-disque.ps1` — Le téléphone comme disque réseau.** Via une application serveur SMB sur le téléphone (stockage complet, lecture/écriture), le script détecte le téléphone sur le Wi-Fi (table ARP puis balayage), mémorise son IP et monte un lecteur persistant (`T:` par défaut) visible dans Ce PC. La **Photothèque du PC** peut aussi être partagée en lecture seule sur le réseau. Guide : [`TELEPHONE-SETUP.txt`](Floppy/TELEPHONE-SETUP.txt).
 - **`lampe.py` / `lampe_gui.py` — Éclairage Tuya.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu). Identifiants dans `~\tuya\devices.json` (hors dépôt).
 - **`scripts/dashboard/` — Panneau Climat Daikin Onecta.** Client OAuth maison (`lib/integration.py`) : jetons chiffrés **DPAPI**, renouvellement automatique, gestion du quota (200 appels/jour). Commandes cloud et **programmation hebdomadaire** avec validation stricte des plannings (`lib/automation.py`). Voir [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md).
 - **`ecrans.ps1` — Écrans.** Bascule les profils d'affichage (3 écrans ↔ WQHD seul) via le module `DisplayConfig`, profils dans `ecrans/*.xml`.
@@ -238,6 +239,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Ambilight | `Floppy/ambilight.json` | journal de la lampe |
 | Surveillance C411 | `%LOCALAPPDATA%\FloppyNexus\c411-service.json` | `%TEMP%\floppynexus-c411-service.log` |
 | Gestion réseau | `%LOCALAPPDATA%\FloppyNexus\stockage.json` | `%TEMP%\floppynexus-stockage-service.log` |
+| Téléphone (disque réseau) | `Floppy\telephone.json` | `%TEMP%\floppynexus-telephone.log` |
 | Panneau Rainmeter | `rainmeter\FloppyNexusPanel.ini` | journal Rainmeter (Rainmeter.log) |
 
 Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCALAPPDATA%`) : le projet fonctionne quel que soit le nom du compte Windows. Le menu **« Ouvrir le journal »** de l'icône affiche le journal du lanceur ; les autres sont dans `%TEMP%`.
@@ -277,6 +279,7 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Les jauges de disques du skin affichent « Non connecté » | Partage inaccessible (serveur éteint, session non ouverte) ou service arrêté : cliquez la carte **Gestion réseau** → « Démarrer le service », ou relancez `stockage-demarrer.vbs` |
 | La carte Surveillance C411 affiche « service non lancé » | Démarrez le service depuis la fenêtre C411 (bouton dédié) ou via `c411-control.ps1 -Action start` |
 | L'ambilight ne suit pas le bon écran | Choisissez l'écran dans le panneau lumière (section AMBILIGHT) ; testez avec `python ambilight.py --test` |
+| Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur SMB du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Floppy/TELEPHONE-SETUP.txt) |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
@@ -314,6 +317,8 @@ Floppy/
 ├── c411-control.ps1 / c411-configurer.ps1     # Contrôle et configuration du service C411
 ├── stockage-service.py / stockage_gui.py      # Gestion réseau : disques du skin (port 8415)
 ├── stockage-demarrer.vbs                      # Démarrage auto du service de stockage
+├── telephone-disque.ps1 / telephone.json      # Le téléphone comme disque réseau (T:, lecture/écriture)
+├── TELEPHONE-SETUP.txt                        # Guide téléphone en disque réseau + partage Photothèque
 ├── disquettes/<nom>/launch.cfg                # Un dossier = une disquette
 ├── INSTALLATION.md                            # Installation du module Climat
 ├── devlog.txt / Devlog_v2.md / Devlog_v3.md   # Journal de développement
