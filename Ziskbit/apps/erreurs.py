@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Messages d'erreur clairs pour FloppyNexus.
+"""Messages d'erreur clairs pour Ziskbit.
 
 Au lieu d'afficher « [WinError 67] ... » ou une trace brute, chaque
 interface traduit l'exception en français : ce qui s'est passé, la cause
@@ -61,7 +61,7 @@ def court(exc):
     if isinstance(exc, json.JSONDecodeError):
         return "Fichier de configuration illisible (contenu invalide) — corrige-le ou supprime-le pour repartir de zéro."
     if isinstance(exc, ModuleNotFoundError):
-        return f"Bibliothèque Python manquante ({exc.name}) — installe-la avec pip, ou relance l'installation de FloppyNexus."
+        return f"Bibliothèque Python manquante ({exc.name}) — installe-la avec pip, ou relance l'installation de Ziskbit."
     if isinstance(exc, PermissionError):
         return _CODES[5]
     if isinstance(exc, FileNotFoundError):

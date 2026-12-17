@@ -1,13 +1,13 @@
-﻿; =====================================================================
-;  FloppyNexus.nsi - Installeur Windows .exe de FloppyNexus (NSIS)
+﻿﻿﻿; =====================================================================
+;  Ziskbit.nsi - Installeur Windows .exe de Ziskbit (NSIS)
 ;
 ;  Compile avec makensis depuis la racine du depot :
-;      makensis installateur\FloppyNexus.nsi
+;      makensis installateur\Ziskbit.nsi
 ;
 ;  Necessite le dossier installateur\build prepare au prealable par
 ;  preparer-build.ps1 (Python embarque, wheels pip, get-pip, Rainmeter)
 ;  plus la copie du programme dans build\programme (fait par le workflow,
-;  ou a la main : Copy-Item Floppy installateur\build\programme -Recurse).
+;  ou a la main : Copy-Item Ziskbit installateur\build\programme -Recurse).
 ;  Tous les chemins File sont relatifs au dossier de ce script, sans '..',
 ;  pour etre independant du dossier d'execution de makensis.
 ;  Tout est embarque dans l'exe : l'installation fonctionne hors-ligne.
@@ -21,15 +21,15 @@ Unicode true
 !include "LogicLib.nsh"
 !include "Sections.nsh"
 
-!define APPNAME "FloppyNexus"
+!define APPNAME "Ziskbit"
 !define APPVERSION "1.0.0"
 !define PUBLISHER "HichDHome"
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FloppyNexus"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ziskbit"
 
 Name "${APPNAME} ${APPVERSION}"
-OutFile "FloppyNexus-Setup.exe"
-InstallDir "C:\Floppy"
-InstallDirRegKey HKLM "Software\FloppyNexus" "InstallDir"
+OutFile "Ziskbit-Setup.exe"
+InstallDir "C:\Ziskbit"
+InstallDirRegKey HKLM "Software\Ziskbit" "InstallDir"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
@@ -42,7 +42,7 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${PUBLISHER}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$WINDIR\System32\wscript.exe"
 !define MUI_FINISHPAGE_RUN_FUNCTION "LancerApresInstall"
-!define MUI_FINISHPAGE_RUN_TEXT "Lancer FloppyNexus maintenant"
+!define MUI_FINISHPAGE_RUN_TEXT "Lancer Ziskbit maintenant"
 
 Function LancerApresInstall
     Exec '"$WINDIR\System32\wscript.exe" "$INSTDIR\lanceur\lanceur-disquettes.vbs"'
@@ -129,21 +129,21 @@ fin_python:
 SectionEnd
 
 Section "Demarrage automatique avec Windows" SEC_STARTUP
-    CreateShortCut "$SMSTARTUP\FloppyNexus.lnk" "$WINDIR\System32\wscript.exe" \
-        '"$INSTDIR\lanceur\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0 "" "" "Demarre FloppyNexus avec Windows"
+    CreateShortCut "$SMSTARTUP\Ziskbit.lnk" "$WINDIR\System32\wscript.exe" \
+        '"$INSTDIR\lanceur\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0 "" "" "Demarre Ziskbit avec Windows"
 SectionEnd
 
 Section "Raccourcis menu Demarrer" SEC_MENU
-    CreateDirectory "$SMPROGRAMS\FloppyNexus"
-    CreateShortCut "$SMPROGRAMS\FloppyNexus\FloppyNexus.lnk" "$WINDIR\System32\wscript.exe" \
+    CreateDirectory "$SMPROGRAMS\Ziskbit"
+    CreateShortCut "$SMPROGRAMS\Ziskbit\Ziskbit.lnk" "$WINDIR\System32\wscript.exe" \
         '"$INSTDIR\lanceur\lanceur-disquettes.vbs"' "$WINDIR\System32\wscript.exe" 0
-    CreateShortCut "$SMPROGRAMS\FloppyNexus\Desinstaller FloppyNexus.lnk" "$INSTDIR\Desinstaller.exe"
+    CreateShortCut "$SMPROGRAMS\Ziskbit\Desinstaller Ziskbit.lnk" "$INSTDIR\Desinstaller.exe"
 SectionEnd
 
 Section /o "Autoriser le serveur NFC dans le pare-feu (reseaux prives)" SEC_FW
     ${If} ${FileExists} "$INSTDIR\runtime\Python\pythonw.exe"
-        DetailPrint "Ajout de la regle pare-feu FloppyNexus NFC..."
-        nsExec::ExecToLog 'netsh advfirewall firewall add rule name="FloppyNexus NFC" dir=in action=allow program="$INSTDIR\runtime\Python\pythonw.exe" enable=yes profile=private'
+        DetailPrint "Ajout de la regle pare-feu Ziskbit NFC..."
+        nsExec::ExecToLog 'netsh advfirewall firewall add rule name="Ziskbit NFC" dir=in action=allow program="$INSTDIR\runtime\Python\pythonw.exe" enable=yes profile=private'
         Pop $0
     ${Else}
         DetailPrint "pythonw.exe introuvable : regle pare-feu ignoree (cochez le composant NFC)."
@@ -160,10 +160,10 @@ Section /o "Installer Rainmeter (personnalisation du bureau)" SEC_RM
 SectionEnd
 
 Section "-Post-installation" SEC_POST
-    WriteRegStr HKLM "Software\FloppyNexus" "InstallDir" "$INSTDIR"
+    WriteRegStr HKLM "Software\Ziskbit" "InstallDir" "$INSTDIR"
     WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME} ${APPVERSION}"
     WriteRegStr HKLM "${UNINSTKEY}" "UninstallString" '"$INSTDIR\Desinstaller.exe"'
-    WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\apps\floppynexus-lightbulb.ico"
+    WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\apps\ziskbit-lightbulb.ico"
     WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "${PUBLISHER}"
     WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${APPVERSION}"
     WriteRegDWORD HKLM "${UNINSTKEY}" "NoModify" 1
@@ -180,7 +180,7 @@ SectionEnd
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_PHOTOS} "Import automatique des photos du telephone et album HTML. Installe pillow et pillow-heif."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_DAIKIN} "Panneau climat Daikin Onecta. Installe aiohttp."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_NFC} "Lancement d'applications par tags NFC ou QR codes depuis un telephone. Installe qrcode."
-    !insertmacro MUI_DESCRIPTION_TEXT ${SEC_STARTUP} "FloppyNexus demarre tout seul a l'ouverture de la session."
+    !insertmacro MUI_DESCRIPTION_TEXT ${SEC_STARTUP} "Ziskbit demarre tout seul a l'ouverture de la session."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_MENU} "Raccourcis dans le menu Demarrer (lancer, desinstaller)."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_FW} "Autorise le telephone a joindre le serveur NFC sur les reseaux prives."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_RM} "Telecharge... non : Rainmeter est embarque dans cet installeur. Son propre assistant s'ouvre a la fin."
@@ -192,7 +192,7 @@ SectionEnd
 
 Function .onInit
     ClearErrors
-    ReadRegStr $0 HKLM "Software\FloppyNexus" "InstallDir"
+    ReadRegStr $0 HKLM "Software\Ziskbit" "InstallDir"
     ${IfNot} ${Errors}
     ${AndIf} "$0" != ""
         StrCpy $INSTDIR "$0"
@@ -200,11 +200,11 @@ Function .onInit
 FunctionEnd
 
 Section "un.Desinstallation"
-    Delete "$SMSTARTUP\FloppyNexus.lnk"
-    Delete "$SMPROGRAMS\FloppyNexus\FloppyNexus.lnk"
-    Delete "$SMPROGRAMS\FloppyNexus\Desinstaller FloppyNexus.lnk"
-    RMDir "$SMPROGRAMS\FloppyNexus"
-    nsExec::Exec 'netsh advfirewall firewall delete rule name="FloppyNexus NFC"'
+    Delete "$SMSTARTUP\Ziskbit.lnk"
+    Delete "$SMPROGRAMS\Ziskbit\Ziskbit.lnk"
+    Delete "$SMPROGRAMS\Ziskbit\Desinstaller Ziskbit.lnk"
+    RMDir "$SMPROGRAMS\Ziskbit"
+    nsExec::Exec 'netsh advfirewall firewall delete rule name="Ziskbit NFC"'
     Pop $0
     MessageBox MB_YESNO|MB_ICONQUESTION \
         "Supprimer aussi vos configurations et donnees (fichiers JSON, journaux, photos importees) ?$\n$\nOui = tout effacer.  Non = les conserver dans $INSTDIR." \
@@ -214,16 +214,16 @@ Section "un.Desinstallation"
 garder_donnees:
     RMDir /r "$INSTDIR\runtime"
     RMDir /r "$INSTDIR\build"
-    CreateDirectory "$TEMP\FloppyNexus-sauvegarde"
-    CopyFiles "$INSTDIR\*.json" "$TEMP\FloppyNexus-sauvegarde"
-    CopyFiles "$INSTDIR\*.log" "$TEMP\FloppyNexus-sauvegarde"
-    CopyFiles "$INSTDIR\*.cfg" "$TEMP\FloppyNexus-sauvegarde"
+    CreateDirectory "$TEMP\Ziskbit-sauvegarde"
+    CopyFiles "$INSTDIR\*.json" "$TEMP\Ziskbit-sauvegarde"
+    CopyFiles "$INSTDIR\*.log" "$TEMP\Ziskbit-sauvegarde"
+    CopyFiles "$INSTDIR\*.cfg" "$TEMP\Ziskbit-sauvegarde"
     Delete "$INSTDIR\Desinstaller.exe"
     RMDir /r "$INSTDIR"
     CreateDirectory "$INSTDIR"
-    CopyFiles "$TEMP\FloppyNexus-sauvegarde\*.*" "$INSTDIR"
-    RMDir /r "$TEMP\FloppyNexus-sauvegarde"
+    CopyFiles "$TEMP\Ziskbit-sauvegarde\*.*" "$INSTDIR"
+    RMDir /r "$TEMP\Ziskbit-sauvegarde"
 fin_desinst:
     DeleteRegKey HKLM "${UNINSTKEY}"
-    DeleteRegKey HKLM "Software\FloppyNexus"
+    DeleteRegKey HKLM "Software\Ziskbit"
 SectionEnd

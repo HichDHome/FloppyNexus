@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Interface commune aux volets FloppyNexus.
+"""Interface commune aux volets Ziskbit.
 
 `volet_defilant` transforme la fenêtre d'un panneau en zone défilante :
 les sections s'empilent dans le frame renvoyé, la largeur du contenu suit

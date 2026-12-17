@@ -1,9 +1,9 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿﻿﻿$ErrorActionPreference = 'Stop'
 
 $sourceRoot = $PSScriptRoot
-$projectRoot = 'C:\Floppy'
+$projectRoot = 'C:\Ziskbit'
 $files = @(
-    @{ Source = (Join-Path $sourceRoot 'lanceur\floppy-launcher.ps1'); Destination = (Join-Path $projectRoot 'lanceur\floppy-launcher.ps1') },
+    @{ Source = (Join-Path $sourceRoot 'lanceur\ziskbit-launcher.ps1'); Destination = (Join-Path $projectRoot 'lanceur\ziskbit-launcher.ps1') },
     @{ Source = (Join-Path $sourceRoot 'lib\integration.py'); Destination = (Join-Path $projectRoot 'lib\integration.py') },
     @{ Source = (Join-Path $sourceRoot 'scripts\dashboard\daikin_controller.py'); Destination = (Join-Path $projectRoot 'scripts\dashboard\daikin_controller.py') },
     @{ Source = (Join-Path $sourceRoot 'scripts\dashboard\daikin-climat.ico'); Destination = (Join-Path $projectRoot 'scripts\dashboard\daikin-climat.ico') }
@@ -43,5 +43,5 @@ if (Test-Path -LiteralPath $journalSource -PathType Leaf) {
 }
 
 Write-Host ''
-Write-Host 'Correctifs installés. Dans le menu Floppy, choisis Redémarrer pour recharger le lanceur et le nouveau menu.'
+Write-Host 'Correctifs installés. Dans le menu Ziskbit, choisis Redémarrer pour recharger le lanceur et le nouveau menu.'
 Read-Host 'Appuie sur Entrée pour fermer'

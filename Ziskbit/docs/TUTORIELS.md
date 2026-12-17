@@ -1,7 +1,7 @@
-# Tutoriels FloppyNexus
+# Tutoriels Ziskbit
 
 Guides pas à pas pour configurer chaque module comme tu le souhaites.
-Les chemins supposent l'installation par le setup (`C:\Floppy`, Python embarqué `C:\Floppy\runtime\Python\python.exe`) — sinon, remplace par ton Python habituel.
+Les chemins supposent l'installation par le setup (`C:\Ziskbit`, Python embarqué `C:\Ziskbit\runtime\Python\python.exe`) — sinon, remplace par ton Python habituel.
 
 **Sommaire**
 
@@ -22,7 +22,7 @@ Les chemins supposent l'installation par le setup (`C:\Floppy`, Python embarqué
 
 ## 1. Téléphone : WebDAV Server + Syncthing
 
-C'est le point de friction du projet : deux applications à installer sur Android. Une fois configurées, tout est automatique (disque `T:`, import photos). Les QR codes pour les installer sont dans `installateur/qr-apps/` (et copiés vers `C:\Floppy\qr-apps` par le setup).
+C'est le point de friction du projet : deux applications à installer sur Android. Une fois configurées, tout est automatique (disque `T:`, import photos). Les QR codes pour les installer sont dans `installateur/qr-apps/` (et copiés vers `C:\Ziskbit\qr-apps` par le setup).
 
 ### 1.0 Le plus simple : l'Assistant téléphone (2 min)
 
@@ -45,7 +45,7 @@ Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout pl
 3. **Port** : démarre le serveur et note le port affiché (souvent **8080**). Recopie-le dans le champ « Port » de l'assistant côté PC.
 4. **Serveur démarré** : l'écran doit afficher l'adresse `http://192.168.1.XXX:8080`. Le serveur reste actif même si tu fermes l'app ; il s'arrête uniquement via sa notification.
 5. **Empêcher Android de le tuer** : Paramètres Android → Applications → WebDAV Server → **Batterie** → « Sans restriction » / désactive l'optimisation de batterie. Sinon le serveur meurt en veille et `T:` disparaît.
-6. **Côté PC** — `C:\Floppy\apps\telephone.json` (créé au premier lancement, éditable au bloc-notes) :
+6. **Côté PC** — `C:\Ziskbit\apps\telephone.json` (créé au premier lancement, éditable au bloc-notes) :
 
    ```json
    {
@@ -74,7 +74,7 @@ Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout pl
 6. **Import dans la Photothèque** :
    - **Manuel** : bouton **⇪ Photos** (carte Gestion réseau du skin) — trie par année/mois et ouvre l'album HTML.
    - **Automatique** : dès que ≥ 3 nouvelles photos sont synchronisées, la surveillance du Lanceur lance l'import et te prévient par ballon. Désactivable avec `"import_auto": false` dans `telephone.json`.
-7. **Dossiers de photos** (optionnel) — `C:\Floppy\apps\photos.json` :
+7. **Dossiers de photos** (optionnel) — `C:\Ziskbit\apps\photos.json` :
 
    ```json
    {
@@ -99,7 +99,7 @@ Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout pl
 | L'import ne part jamais | Syncthing en pause côté téléphone, ou dossier non partagé ; vérifie `%USERPROFILE%\Pictures\PhoneSync`. Pour les dossiers `T:`, le téléphone doit simplement être connecté |
 | « Erreur système 67 » | Si l'application du téléphone est un serveur **SMB**, c'est normal : Windows ne peut pas s'y connecter sur un port autre que 445 (impossible sans root). Installe une application **WebDAV Server** à la place (QR code de l'assistant) et note son port |
 
-Détails supplémentaires : [`Floppy/TELEPHONE-SETUP.txt`](../Floppy/TELEPHONE-SETUP.txt).
+Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE-SETUP.txt).
 
 ---
 
@@ -109,17 +109,17 @@ Détails supplémentaires : [`Floppy/TELEPHONE-SETUP.txt`](../Floppy/TELEPHONE-S
 2. **Associer tinytuya** (une fois) :
 
    ```
-   C:\Floppy\runtime\Python\python.exe -m pip install tinytuya
-   C:\Floppy\runtime\Python\python.exe C:\Floppy\apps\lampe.py --setup
+   C:\Ziskbit\runtime\Python\python.exe -m pip install tinytuya
+   C:\Ziskbit\runtime\Python\python.exe C:\Ziskbit\apps\lampe.py --setup
    ```
 
    L'assistant crée `%USERPROFILE%\tuya\devices.json` (id + clé locale de chaque lampe).
-3. **Déclarer les lampes** dans `C:\Floppy\apps\lampe.py` (dict `LAMPS`) : nom, `ip` (fixe à la box, comme le téléphone), protocole (3.3/3.5).
+3. **Déclarer les lampes** dans `C:\Ziskbit\apps\lampe.py` (dict `LAMPS`) : nom, `ip` (fixe à la box, comme le téléphone), protocole (3.3/3.5).
 4. **Tester** : `python lampe.py --liste` puis `python lampe.py --on "Ceiling Lamp RGB"`.
 5. **Barre LED LSC** (Battletron) : si `set_colour` ne fait rien, lance le diagnostic et envoie la sortie :
 
    ```
-   python C:\Floppy\apps\ambilight.py --diagnostic
+   python C:\Ziskbit\apps\ambilight.py --diagnostic
    ```
 
    Ça liste les DPs réellement supportés par l'appareil pour adapter les commandes.
@@ -169,8 +169,8 @@ Détails supplémentaires : [`Floppy/TELEPHONE-SETUP.txt`](../Floppy/TELEPHONE-S
 
 ## 7. Panneau Rainmeter
 
-1. **Installer** : double-clic sur `FloppyNexus-Panel.rmskin` → **Installer**. Mise à jour : retélécharge/reconstruis (`python construire-rmskin.py`) puis réinstalle — Rainmeter remplace l'ancien.
-2. Alternative script : `Mettre-a-jour-les-applications.vbs` (avec `mettre-a-jour-apps.ps1` à côté — les deux existent à la racine du dépôt **et dans `Floppy/`**, donc ta copie habituelle du dossier `Floppy` les livre dans `C:\Floppy`) met à jour le skin dans `Documents\Rainmeter\Skins\FloppyNexusPanel`, les applications de `C:\Floppy`, et rafraîchit Rainmeter.
+1. **Installer** : double-clic sur `Ziskbit-Panel.rmskin` → **Installer**. Mise à jour : retélécharge/reconstruis (`python construire-rmskin.py`) puis réinstalle — Rainmeter remplace l'ancien.
+2. Alternative script : `Mettre-a-jour-les-applications.vbs` (avec `mettre-a-jour-apps.ps1` à côté — les deux existent à la racine du dépôt **et dans `Ziskbit/`**, donc ta copie habituelle du dossier `Ziskbit` les livre dans `C:\Ziskbit`) met à jour le skin dans `Documents\Rainmeter\Skins\ZiskbitPanel`, les applications de `C:\Ziskbit`, et rafraîchit Rainmeter.
 3. **Positionnement** : glisse le panneau où tu veux (bord magnétique actif) ; clic droit → Settings pour l'opacité, « Keep on screen », « On desktop ».
 4. Le panneau **Lanceur** est une config séparée : « Ouvrir le lanceur » ne ferme **pas** le tableau de bord ; « ‹ Retour au panneau » referme juste le Lanceur.
 5. Jauges Gestion réseau : **double-clic** ouvre le disque dans l'Explorateur ; point vert/rouge = disponibilité ; jauge rouge au-delà du **seuil 95 %**.
@@ -183,14 +183,14 @@ Ouvre l'application : carte **Gestion réseau** du skin (ou `stockage_gui.py`).
 2. **Par disque** : double-clic → Explorateur ; **⏏** déconnecte le partage ; **🔗** monte une lettre de lecteur persistante (ex. `T:`) ; **🔍** liste les **20 plus gros** dossiers/fichiers (top 20).
 3. **⚡ Réveil serveur** : Wake-on-LAN. Une fois : tape l'adresse MAC du serveur (PC serveur → `ipconfig /all` → « Adresse physique »), elle est mémorisée dans `stockage.json`. Le serveur doit avoir WOL activé dans son BIOS + Windows (gestionnaire de périphériques → carte réseau → « Autoriser ce périphérique à réveiller l'ordinateur »).
 4. **Panneau SANTÉ** : état en direct du serveur SERVEUR (SMB) et des services C411 (8412), stockage (8415), NFC (48721) — vert/rouge, rafraîchi toutes les 10 s.
-5. **Seuil d'alerte** : 95 % par défaut (`"seuil_alerte": 95` dans `%LOCALAPPDATA%\FloppyNexus\stockage.json`). Au dépassement : jauge rouge, popup, ballon tray.
+5. **Seuil d'alerte** : 95 % par défaut (`"seuil_alerte": 95` dans `%LOCALAPPDATA%\Ziskbit\stockage.json`). Au dépassement : jauge rouge, popup, ballon tray.
 6. Service : **Démarrer le service** dans l'app, ou `stockage-demarrer.vbs` dans `shell:startup`.
 
 ## 9. Volet Configuration
 
 Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « Outils rapides »), menu de l'icône du Lanceur → **Configuration**, ou `configuration_gui.py`.
 
-1. **Météo du skin** : entre ton **code postal** → **Rechercher** → double-clic sur ta commune → **Enregistrer cette commune**. La température et le picto (soleil, pluie, neige…) apparaissent à côté de la date du panneau sous 10 minutes (service stockage démarré requis). Config dans `%LOCALAPPDATA%\FloppyNexus\meteo.json`.
+1. **Météo du skin** : entre ton **code postal** → **Rechercher** → double-clic sur ta commune → **Enregistrer cette commune**. La température et le picto (soleil, pluie, neige…) apparaissent à côté de la date du panneau sous 10 minutes (service stockage démarré requis). Config dans `%LOCALAPPDATA%\Ziskbit\meteo.json`.
 2. **Réveil serveur (Wake-on-LAN)** : tape l'**adresse MAC** du PC serveur (sur le serveur : `ipconfig /all` → « Adresse physique ») → **Enregistrer**. Le bouton **⚡ Réveil serveur** du volet Gestion réseau n'en demandera plus. **⚡ Tester le réveil** envoie tout de suite le paquet magique. Le serveur doit avoir WOL activé dans son BIOS + Windows (gestionnaire de périphériques → carte réseau → « Autoriser ce périphérique à réveiller l'ordinateur »).
 
 ## 10. Caméra IP
@@ -205,12 +205,12 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 1. **Disquettes** : chaque clé USB porte `launch.cfg` (type `exe`, `steam`, `xbox`, `url`, `ipcamera`) — insérée, elle lance l'action. Format détaillé dans le README.
 2. **Enregistrement automatique** : dès qu'une clé USB présente un `launch.cfg` encore inconnu, le Lanceur le **conserve** dans `disquettes\<nom>\launch.cfg` (nom déduit du cfg ou de l'étiquette de la clé) et **génère son action NFC + QR code** — elle apparaît aussitôt dans la page des tags du serveur NFC. Une **boîte de dialogue propose le nom** (modifiable ; Annuler garde la proposition). Ballon de notification pour prévenir ; une disquette déjà connue n'est jamais dupliquée. **Renommage** : la page des tags a un bouton **« Renommer »** par action (`nfc.json` + sous-dossier + QR mis à jour ; réécris ensuite la puce ou réimprime le QR, l'ancienne URL ne répond plus).
 3. **Générateur de lancements** (panneau Lanceur) : une définition produit disquette + tag NFC + QR code à la fois. Boutons « Parcourir » qui listent les jeux Steam installés et les applis Xbox/Store.
-4. **Serveur NFC** : menu de l'icône → « Serveur NFC » ; première ouverture → `nfc.json` (token secret). Le menu **« Tags NFC et QR codes (volet) »** ouvre une vraie fenêtre (comme les autres volets) : carte par action avec QR, boutons **Renommer / Copier l'URL / Tester / Supprimer**, accès à la **page d'écriture** du téléphone et au générateur. La page web des tags reste dispo sur `http://127.0.0.1:48721/?t=<token>`. Détails : [`Floppy/NFC-SETUP.txt`](../Floppy/NFC-SETUP.txt).
+4. **Serveur NFC** : menu de l'icône → « Serveur NFC » ; première ouverture → `nfc.json` (token secret). Le menu **« Tags NFC et QR codes (volet) »** ouvre une vraie fenêtre (comme les autres volets) : carte par action avec QR, boutons **Renommer / Copier l'URL / Tester / Supprimer**, accès à la **page d'écriture** du téléphone et au générateur. La page web des tags reste dispo sur `http://127.0.0.1:48721/?t=<token>`. Détails : [`Ziskbit/NFC-SETUP.txt`](../Ziskbit/NFC-SETUP.txt).
 5. **Icône de lancement** (tray) : menu complet (caméra, éclairage, climat, téléphone, C411, gestion réseau…).
 
 ## 12. Contrôleurs MIDI
 
-FloppyNexus transforme tes pads, faders et knobs en lanceurs physiques. Tout se règle dans le volet **MIDI** (menu du Lanceur → « MIDI (contrôleurs) »).
+Ziskbit transforme tes pads, faders et knobs en lanceurs physiques. Tout se règle dans le volet **MIDI** (menu du Lanceur → « MIDI (contrôleurs) »).
 
 1. **Brancher** : relie le contrôleur en USB. Le service démarre tout seul avec le volet et détecte les ports (Trigger Finger Pro, KeyLab Essential 49 MK4 — multi-ports géré).
 2. **Assigner une action** : clique sur un pad dans le dessin du contrôleur (ou « Apprendre un contrôle » puis touche le pad : MIDI Learn le trouve tout seul), puis choisis :
@@ -222,16 +222,16 @@ FloppyNexus transforme tes pads, faders et knobs en lanceurs physiques. Tout se 
 4. **Profils automatiques** : crée un profil (ex : `obs64`, `fl64`) dans le menu « Modifier » du volet : ses mappings prennent le dessus dès que cette application est au premier plan, et la banque reprend la main sinon.
 5. **Panneau Rainmeter** : une ligne affiche la banque active et le dernier déclenchement ; le volet garde un journal en direct.
 
-Les mappings sont enregistrés dans `%LOCALAPPDATA%\FloppyNexus\midi-deck.json`. Un ancien `C:\Floppy\midi-deck.json` est repris automatiquement. Les touches du clavier maître ne déclenchent jamais d'action : seul les pads, faders et knobs (sur front montant) le peuvent.
+Les mappings sont enregistrés dans `%LOCALAPPDATA%\Ziskbit\midi-deck.json`. Un ancien `C:\Ziskbit\midi-deck.json` est repris automatiquement. Les touches du clavier maître ne déclenchent jamais d'action : seul les pads, faders et knobs (sur front montant) le peuvent.
 
 ## 13. Dépannage général
 
-- **« Ce module n'est pas présent dans cette installation »** (Configuration, Préparer les appareils…) : le skin est récent mais `C:\Floppy\apps` est ancien. Lance `Mettre-a-jour-les-applications.vbs` à la racine du dépôt (double-clic) — il télécharge la dernière version des applications et les recopie dans l'installation, sans réinstaller. Relance le Lanceur (menu → **Redémarrer**) ensuite.
+- **« Ce module n'est pas présent dans cette installation »** (Configuration, Préparer les appareils…) : le skin est récent mais `C:\Ziskbit\apps` est ancien. Lance `Mettre-a-jour-les-applications.vbs` à la racine du dépôt (double-clic) — il télécharge la dernière version des applications et les recopie dans l'installation, sans réinstaller. Relance le Lanceur (menu → **Redémarrer**) ensuite.
 - **« Erreur système 67 »** en connectant le téléphone : le nom de partage SMB de l'application Android ne correspond pas à celui configuré côté PC. Ouvre l'application SMB du téléphone, note le nom exact du partage, et corrige-le dans l'Assistant téléphone (QR codes / configuration).
 
 | Problème | Où regarder |
 |---|---|
-| Un panneau GUI ne s'ouvre pas | Journal du Lanceur (`%TEMP%\floppy-launcher.log`) ou menu → « Ouvrir le journal » |
+| Un panneau GUI ne s'ouvre pas | Journal du Lanceur (`%TEMP%\ziskbit-launcher.log`) ou menu → « Ouvrir le journal » |
 | Jauges du skin à zéro | Service correspondant lancé ? (c411 : 8412, stockage : 8415) — `/status` dans le navigateur |
 | Ambilight ne bouge pas | Lampes allumées, bon écran choisi, `pip install mss`, journal console `python ambilight.py` |
 | PC RVB noir | Serveur SDK OpenRGB démarré (port 6742) ? OpenRGB en admin ? |
@@ -239,7 +239,7 @@ Les mappings sont enregistrés dans `%LOCALAPPDATA%\FloppyNexus\midi-deck.json`.
 | Erreur « Pillow n'est pas installé » | `python -m pip install pillow pillow-heif` |
 | Réinstaller proprement le skin | `Mettre-a-jour-les-applications.vbs` (ou le `.rmskin`) — l'ancien `Mettre-a-jour-le-skin.vbs` n'existe plus |
 
-Journaux : `%TEMP%\floppy-launcher.log`, `%TEMP%\floppynexus-c411-service.log`, `%TEMP%\floppynexus-stockage-service.log`, `%TEMP%\floppynexus-telephone.log`, `%TEMP%\nfc.log`.
+Journaux : `%TEMP%\ziskbit-launcher.log`, `%TEMP%\ziskbit-c411-service.log`, `%TEMP%\ziskbit-stockage-service.log`, `%TEMP%\ziskbit-telephone.log`, `%TEMP%\nfc.log`.
 
 ## 14. Températures CPU/GPU dans le panneau Rainmeter
 

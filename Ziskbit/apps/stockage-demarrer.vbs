@@ -1,4 +1,4 @@
-' Demarrage silencieux du service Gestion reseau (stockage) FloppyNexus.
+' Demarrage silencieux du service Gestion reseau (stockage) Ziskbit.
 ' A placer dans shell:startup (Win+R -> shell:startup) pour un demarrage auto.
 ' Ne fait rien si le service repond deja sur son port.
 Option Explicit
@@ -22,7 +22,7 @@ End If
 On Error GoTo 0
 If deja Then WScript.Quit 0
 cands = Array( _
-  "C:\Floppy\runtime\Python\pythonw.exe", _
+  "C:\Ziskbit\runtime\Python\pythonw.exe", _
   shell.ExpandEnvironmentStrings("%LOCALAPPDATA%\Programs\Python\Python312\pythonw.exe"))
 python = "pythonw.exe"
 For Each cand In cands

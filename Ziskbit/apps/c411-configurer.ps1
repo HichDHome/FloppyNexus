@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 
-$base = Join-Path $env:LOCALAPPDATA 'FloppyNexus'
+$base = Join-Path $env:LOCALAPPDATA 'Ziskbit'
 $configPath = Join-Path $base 'c411-service.json'
 New-Item -ItemType Directory -Force -Path $base | Out-Null
 
@@ -27,7 +27,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $root 'c411_autodl.py')) -or
     -not (Test-Path -LiteralPath (Join-Path $root 'autodl') -PathType Container)) {
     [System.Windows.Forms.MessageBox]::Show(
         "Ce dossier ne ressemble pas à une installation de c411-autodl. Il doit contenir c411_autodl.py et le dossier autodl.",
-        'Configuration C411 - FloppyNexus', 'OK', 'Warning'
+        'Configuration C411 - Ziskbit', 'OK', 'Warning'
     ) | Out-Null
     exit 1
 }
@@ -53,5 +53,5 @@ $json = $config | ConvertTo-Json
 $nl = [Environment]::NewLine
 [System.Windows.Forms.MessageBox]::Show(
     "Configuration enregistrée." + $nl + $nl + "Dossier : $root" + $nl + $nl + "Les clés API et les identifiants qBittorrent restent dans le .env de c411-autodl.",
-    'Configuration C411 - FloppyNexus', 'OK', 'Information'
+    'Configuration C411 - Ziskbit', 'OK', 'Information'
 ) | Out-Null

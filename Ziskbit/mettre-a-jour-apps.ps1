@@ -1,12 +1,12 @@
-﻿# =====================================================================
-#  mettre-a-jour-apps.ps1 - Met a jour les applications de C:\Floppy
+﻿﻿# =====================================================================
+#  mettre-a-jour-apps.ps1 - Met a jour les applications de C:\Ziskbit
 #  sans reinstaller le setup.
 #
 #  Telecharge l'archive du depot GitHub (branche au choix, main par
-#  defaut) et recopie Floppy\apps, Floppy\lanceur, Floppy\docs et
-#  Floppy\disquettes dans
-#  le dossier d'installation (registre HKLM\Software\FloppyNexus, sinon
-#  C:\Floppy). Ne touche ni au runtime Python, ni aux configurateurs,
+#  defaut) et recopie Ziskbit\apps, Ziskbit\lanceur, Ziskbit\docs et
+#  Ziskbit\disquettes dans
+#  le dossier d'installation (registre HKLM\Software\Ziskbit, sinon
+#  C:\Ziskbit). Ne touche ni au runtime Python, ni aux configurateurs,
 #  ni aux cles USB.
 #
 #  Usage : powershell -File mettre-a-jour-apps.ps1 [-Branche main]
@@ -21,26 +21,27 @@ function Erreur($msg) { Write-Host $msg -ForegroundColor Red }
 
 try {
     $inst = $null
-    try {
-        $cle = Get-ItemProperty 'HKLM:\SOFTWARE\FloppyNexus' -ErrorAction SilentlyContinue
-        if ($cle -and $cle.InstallDir -and (Test-Path $cle.InstallDir)) { $inst = $cle.InstallDir }
-    } catch {}
+    $racines = @('C:\Ziskbit', (Join-Path $env:LOCALAPPDATA 'Ziskbit'))
+    foreach ($r in $racines) { if (Test-Path $r) { $inst = $r; break } }
     if (-not $inst) {
-        $racines = @('C:\Floppy', (Join-Path $env:LOCALAPPDATA 'FloppyNexus'))
-        foreach ($r in $racines) { if (Test-Path $r) { $inst = $r; break } }
+        foreach ($cle in @('HKLM:\SOFTWARE\Ziskbit', 'HKLM:\SOFTWARE\FloppyNexus')) {
+            try { $c = Get-ItemProperty $cle -ErrorAction SilentlyContinue } catch { $c = $null }
+            if ($c -and $c.InstallDir -and (Test-Path $c.InstallDir)) { $inst = $c.InstallDir; break }
+        }
     }
+    if (-not $inst -and (Test-Path 'C:\Floppy')) { $inst = 'C:\Floppy' }
     if (-not $inst) {
-        Erreur "Installation FloppyNexus introuvable (HKLM\Software\FloppyNexus ou C:\Floppy)."
+        Erreur "Installation Ziskbit introuvable (HKLM\Software\Ziskbit ou C:\Ziskbit)."
         Read-Host "Appuyez sur Entree pour fermer"
         exit 1
     }
     Info "Installation trouvee : $inst"
 
-    $zip = Join-Path $env:TEMP "FloppyNexus-$Branche.zip"
-    $tmp = Join-Path $env:TEMP 'FloppyNexus-maj'
+    $zip = Join-Path $env:TEMP "Ziskbit-$Branche.zip"
+    $tmp = Join-Path $env:TEMP 'Ziskbit-maj'
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
     Info "Telechargement de la branche $Branche..."
-    Invoke-WebRequest -Uri "https://github.com/HichDHome/FloppyNexus/archive/refs/heads/$Branche.zip" `
+    Invoke-WebRequest -Uri "https://github.com/HichDHome/Ziskbit/archive/refs/heads/$Branche.zip" `
         -OutFile $zip -UseBasicParsing
     Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
     $racine = Get-ChildItem $tmp -Directory | Select-Object -First 1
@@ -49,19 +50,19 @@ try {
         New-Item -ItemType Directory -Force -Path (Join-Path $inst 'apps') | Out-Null
     }
     Info "Copie des applications..."
-    Copy-Item (Join-Path $racine.FullName 'Floppy\apps\*') (Join-Path $inst 'apps') -Recurse -Force
-    if (Test-Path (Join-Path $racine.FullName 'Floppy\lanceur')) {
+    Copy-Item (Join-Path $racine.FullName 'Ziskbit\apps\*') (Join-Path $inst 'apps') -Recurse -Force
+    if (Test-Path (Join-Path $racine.FullName 'Ziskbit\lanceur')) {
         New-Item -ItemType Directory -Force -Path (Join-Path $inst 'lanceur') | Out-Null
-        Copy-Item (Join-Path $racine.FullName 'Floppy\lanceur\*') (Join-Path $inst 'lanceur') -Recurse -Force
+        Copy-Item (Join-Path $racine.FullName 'Ziskbit\lanceur\*') (Join-Path $inst 'lanceur') -Recurse -Force
     }
-    if (Test-Path (Join-Path $racine.FullName 'Floppy\docs')) {
+    if (Test-Path (Join-Path $racine.FullName 'Ziskbit\docs')) {
         New-Item -ItemType Directory -Force -Path (Join-Path $inst 'docs') | Out-Null
-        Copy-Item (Join-Path $racine.FullName 'Floppy\docs\*') (Join-Path $inst 'docs') -Recurse -Force
+        Copy-Item (Join-Path $racine.FullName 'Ziskbit\docs\*') (Join-Path $inst 'docs') -Recurse -Force
     }
-    if (Test-Path (Join-Path $racine.FullName 'Floppy\disquettes')) {
+    if (Test-Path (Join-Path $racine.FullName 'Ziskbit\disquettes')) {
         Info "Copie des disquettes..."
         New-Item -ItemType Directory -Force -Path (Join-Path $inst 'disquettes') | Out-Null
-        Copy-Item (Join-Path $racine.FullName 'Floppy\disquettes\*') (Join-Path $inst 'disquettes') -Recurse -Force
+        Copy-Item (Join-Path $racine.FullName 'Ziskbit\disquettes\*') (Join-Path $inst 'disquettes') -Recurse -Force
     }
 
     Info "Reparation de l'installation (anciens fichiers a la racine)..."
@@ -70,7 +71,7 @@ try {
         'photos.vbs', 'musique.vbs', 'musique.ps1', 'ecrans.vbs', 'ecrans.ps1',
         'lampe.py', 'lampe_gui.py', 'GameRoulette.ps1', 'PsychoData.ps1',
         'ipcamera_funcs.ps1', 'ipcamera.exe', 'nfc-generateur.py', 'nfc-serveur.py',
-        'floppy-launcher.ps1', 'lanceur-disquettes.vbs', 'floppy-launcher-daikin-snippet.ps1',
+        'ziskbit-launcher.ps1', 'lanceur-disquettes.vbs', 'ziskbit-launcher-daikin-snippet.ps1',
         'enregistrer-identifiants-camera.ps1'
     )) {
         $ancien = Join-Path $inst $nom
@@ -82,7 +83,7 @@ try {
 
     Info "Verification du demarrage automatique..."
     $wsShell = New-Object -ComObject WScript.Shell
-    $lnk = $wsShell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'FloppyNexus.lnk'))
+    $lnk = $wsShell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Ziskbit.lnk'))
     $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
     $lnk.Arguments = '"' + (Join-Path (Join-Path $inst 'lanceur') 'lanceur-disquettes.vbs') + '"'
     $lnk.Save()
@@ -105,10 +106,10 @@ try {
 
     Info "Mise a jour du skin Rainmeter..."
     $dossierRain = Join-Path $racine.FullName 'rainmeter'
-    $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\FloppyNexusPanel'
-    if (Test-Path (Join-Path $dossierRain 'FloppyNexusPanel.ini')) {
+    $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\ZiskbitPanel'
+    if (Test-Path (Join-Path $dossierRain 'ZiskbitPanel.ini')) {
         New-Item -ItemType Directory -Force -Path $skins | Out-Null
-        foreach ($f in @('FloppyNexusPanel.ini', 'Launch.vbs', 'Camera.ps1')) {
+        foreach ($f in @('ZiskbitPanel.ini', 'Launch.vbs', 'Camera.ps1')) {
             Copy-Item (Join-Path $dossierRain $f) (Join-Path $skins $f) -Force
         }
         New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Lanceur') | Out-Null
@@ -127,6 +128,12 @@ try {
         }
     } else {
         Info "Dossier rainmeter absent de l'archive : skin non touche."
+    }
+
+    $ancienSkin = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\FloppyNexusPanel'
+    if (Test-Path $ancienSkin) {
+        Remove-Item $ancienSkin -Recurse -Force
+        Info "Ancien skin FloppyNexusPanel supprime."
     }
 
     Remove-Item $zip -Force

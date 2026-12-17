@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Interface locale de controle des lampes Tuya pour FloppyNexus."""
+"""Interface locale de controle des lampes Tuya pour Ziskbit."""
 
 import colorsys
 import ctypes
@@ -136,12 +136,12 @@ class LightController:
         # Donne à Windows une identité et une icône propres dans la barre des tâches.
         if hasattr(ctypes, "windll"):
             try:
-                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FloppyNexus.Lighting")
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Ziskbit.Lighting")
             except Exception:
                 pass
         self.root = tk.Tk()
-        self.root.title("FloppyNexus · Éclairage")
-        icon_path = Path(__file__).with_name("floppynexus-lightbulb.ico")
+        self.root.title("Ziskbit · Éclairage")
+        icon_path = Path(__file__).with_name("ziskbit-lightbulb.ico")
         if icon_path.is_file():
             try:
                 self.root.iconbitmap(default=str(icon_path))
@@ -806,7 +806,7 @@ class LightController:
             self.palette_window.lift()
             return
         self.palette_window = tk.Toplevel(self.root)
-        self.palette_window.title("FloppyNexus · Palette couleur")
+        self.palette_window.title("Ziskbit · Palette couleur")
         self.palette_window.configure(bg=BG)
         self.palette_window.transient(self.root)
         self.palette_window.geometry("680x330")

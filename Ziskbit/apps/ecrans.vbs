@@ -3,7 +3,7 @@
 '
 '  Demarre ecrans.ps1 en arriere-plan, SANS aucune fenetre.
 '  Ce fichier doit etre dans le MEME dossier que ecrans.ps1
-'  (par exemple C:\Floppy\).
+'  (par exemple C:\Ziskbit\).
 ' =====================================================================
 
 Set fso = CreateObject("Scripting.FileSystemObject")
