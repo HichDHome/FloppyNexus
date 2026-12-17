@@ -420,6 +420,22 @@
       }
     },
     {
+      "id": "kl_encoder",
+      "label": "Gros encoder",
+      "group": "kl_knobs",
+      "kind": "knob",
+      "shape": "circle",
+      "rect": {
+        "x": 0.484,
+        "y": 0.437,
+        "w": 0.046,
+        "h": 0.046
+      },
+      "midi": {
+        "default_message": "cc:1:114"
+      }
+    },
+    {
       "id": "kl_knob_9",
       "label": "KeyLab Knob 9",
       "group": "kl_knobs",
