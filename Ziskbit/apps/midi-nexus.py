@@ -836,6 +836,9 @@ class MoteurMidi:
         # -> (entry, dernière valeur CC). La boucle les applique au plus une
         # fois par itération, en écrasant les valeurs intermédiaires.
         self.continu_en_attente = {}
+        # Ports dont open_input s'est retrouvé bloqué : nom -> monotonic du
+        # dernier essai (nouvelle tentative toutes les 30 s seulement).
+        self.ports_bloques = {}
         self.sortie = None
         self.nom_sortie = ""
         self.echec_sortie = 0.0
@@ -868,11 +871,43 @@ class MoteurMidi:
             identifiant = appareil_du_port(nom, self.deck)
             if nom in self.ports or not identifiant or not self.appareil_actif(identifiant):
                 continue
+            # Un pilote USB MIDI wedge peut bloquer open_input INDÉFINIMENT
+            # (constaté : après une renumérotation de ports, la boucle entière
+            # restait figée dedans). Ouverture dans un fil satellite avec un
+            # délai ; un port bloqué n'est retenté que toutes les 30 s.
+            if time.monotonic() - self.ports_bloques.get(nom, 0.0) < 30.0:
+                continue
+            port = self._ouvrir_port(nom, timeout=3.0)
+            if port is None:
+                self.ports_bloques[nom] = time.monotonic()
+                continue
+            self.ports_bloques.pop(nom, None)
+            self.ports[nom] = port
+            journaliser(f"port connecté : {nom}")
+
+    def _ouvrir_port(self, nom, timeout=3.0):
+        """Ouvre une entrée MIDI sans jamais bloquer la boucle : le travail se
+        fait dans un fil satellite ; s'il n'a pas fini dans le délai (pilote
+        USB wedge), on abandonne ce fil et on retentera plus tard."""
+        resultat = {}
+
+        def ouvrir():
             try:
-                self.ports[nom] = mido.open_input(nom)
-                journaliser(f"port connecté : {nom}")
+                resultat["port"] = mido.open_input(nom)
             except Exception as exc:
-                journaliser(f"port injoignable {nom} : {erreurs_court(exc)}", "erreur")
+                resultat["erreur"] = exc
+
+        fil = threading.Thread(target=ouvrir, daemon=True)
+        fil.start()
+        fil.join(timeout)
+        if fil.is_alive():
+            journaliser(f"port MIDI bloqué par le pilote (USB ?), réessai dans 30 s : {nom}", "erreur")
+            return None
+        port = resultat.get("port")
+        if port is None:
+            journaliser(f"port injoignable {nom} : {erreurs_court(resultat.get('erreur', '?'))}", "erreur")
+            return None
+        return port
 
     # --- messages MIDI -----------------------------------------------------
 
@@ -1065,6 +1100,41 @@ def corps_rainmeter() -> bytes:
             f"arturia={etats['arturia-keylab-essential-49-mk4']}").encode("utf-8")
 
 
+# Cache des noms de ports MIDI pour /etat : l'énumération rtmidi peut se
+# bloquer derrière un périphérique USB wedge — /etat doit TOUJOURS répondre
+# (on sert la dernière liste connue).
+_NOMS_PORTS = {"quand": 0.0, "entrees": [], "sorties": []}
+_VERROU_NOMS_PORTS = threading.Lock()
+
+
+def _noms_ports_midi(timeout=2.0):
+    maintenant = time.time()
+    if maintenant - _NOMS_PORTS["quand"] < 2.0:
+        return _NOMS_PORTS["entrees"], _NOMS_PORTS["sorties"]
+    if not _VERROU_NOMS_PORTS.acquire(blocking=False):
+        return _NOMS_PORTS["entrees"], _NOMS_PORTS["sorties"]
+    try:
+        resultat = {}
+
+        def enumerer():
+            try:
+                resultat["sorties"] = sorted(mido.get_output_names()) if mido else []
+                resultat["entrees"] = sorted(mido.get_input_names()) if mido else []
+            except Exception:
+                pass
+
+        fil = threading.Thread(target=enumerer, daemon=True)
+        fil.start()
+        fil.join(timeout)
+        if not fil.is_alive():
+            _NOMS_PORTS["quand"] = maintenant
+            _NOMS_PORTS["entrees"] = resultat.get("entrees", _NOMS_PORTS["entrees"])
+            _NOMS_PORTS["sorties"] = resultat.get("sorties", _NOMS_PORTS["sorties"])
+    finally:
+        _VERROU_NOMS_PORTS.release()
+    return _NOMS_PORTS["entrees"], _NOMS_PORTS["sorties"]
+
+
 def corps_etat() -> bytes:
     m = moteur_global
     activite = {}
@@ -1083,11 +1153,7 @@ def corps_etat() -> bytes:
     sorties = []
     entrees = []
     if mido is not None:
-        try:
-            sorties = sorted(mido.get_output_names())
-            entrees = sorted(mido.get_input_names())
-        except Exception:
-            sorties = []
+        entrees, sorties = _noms_ports_midi()
     dm = (m.dernier_message if m else {}) or {}
     donnees = {
         "actif": m is not None,
