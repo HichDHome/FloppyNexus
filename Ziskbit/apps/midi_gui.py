@@ -1658,30 +1658,44 @@ class VoletMidi:
         self.statut.config(text=texte, fg=couleur)
 
     def _poll(self):
-        """Boucle unique (fenêtre pilote) : interroge le service et rafraîchit les deux fenêtres."""
-        try:
-            with urllib.request.urlopen(URL_ETAT, timeout=1.2) as reponse:
-                etat = json.loads(reponse.read().decode("utf-8"))
-            self.dernier_etat = etat if isinstance(etat, dict) else {}
-        except Exception:
-            self.dernier_etat = {"actif": False}
-        texte_bouton = "Arrêter le service" if self.dernier_etat.get("actif") else "Démarrer le service"
-        for fen in self.partage.fenetres:
-            fen.bouton_service.set_text(texte_bouton)
+        """Boucle unique (fenêtre pilote) : interroge le service et rafraîchit les deux fenêtres.
 
-        if self.apprentissage:
+        La replanification est garantie par finally : une exception dans un
+        rafraîchissement ne doit jamais tuer la boucle (la GUI restait alors
+        figée jusqu'au prochain clic dans la fenêtre)."""
+        try:
             try:
-                donnees = json.loads(FICHIER_LEARN.read_text(encoding="utf-8"))
-                if donnees.get("captured_signature"):
-                    self._sur_apprentissage(donnees["captured_signature"], donnees.get("captured_port", ""))
-            except FileNotFoundError:
-                pass
+                with urllib.request.urlopen(URL_ETAT, timeout=1.2) as reponse:
+                    etat = json.loads(reponse.read().decode("utf-8"))
+                self.dernier_etat = etat if isinstance(etat, dict) else {}
+            except Exception:
+                self.dernier_etat = {"actif": False}
+            texte_bouton = "Arrêter le service" if self.dernier_etat.get("actif") else "Démarrer le service"
+            for fen in self.partage.fenetres:
+                fen.bouton_service.set_text(texte_bouton)
+
+            if self.apprentissage:
+                try:
+                    donnees = json.loads(FICHIER_LEARN.read_text(encoding="utf-8"))
+                    if donnees.get("captured_signature"):
+                        self._sur_apprentissage(donnees["captured_signature"], donnees.get("captured_port", ""))
+                except FileNotFoundError:
+                    pass
+                except Exception:
+                    pass
+
+            for fen in self.partage.fenetres:
+                fen._rafraichir_apres_poll()
+        except Exception as exc:
+            try:
+                print(f"[midi_gui] boucle de rafraîchissement : {exc}", flush=True)
             except Exception:
                 pass
-
-        for fen in self.partage.fenetres:
-            fen._rafraichir_apres_poll()
-        self.root.after(120, self._poll)
+        finally:
+            try:
+                self.root.after(120, self._poll)
+            except Exception:
+                pass
 
     def _rafraichir_apres_poll(self):
         """Rafraîchit les widgets de CETTE fenêtre (statut, banques, journal, dessin)."""
@@ -1691,10 +1705,32 @@ class VoletMidi:
         self._maj_combo_port()
         self._rafraichir_journal()
         activite = (self.dernier_etat.get("activite") or {}).get(self.identifiant) or {}
-        empreinte = json.dumps(activite, sort_keys=True)
+        # Empreinte sur les VALEURS seulement : le champ « age » du service
+        # change en permanence et déclenchait un redessin complet toutes les
+        # 120 ms pendant 60 s après chaque toucher, même sans mouvement.
+        empreinte = json.dumps(
+            {k: v.get("valeur") for k, v in activite.items()}, sort_keys=True)
         if empreinte != getattr(self, "_empreinte_activite", None):
             self._empreinte_activite = empreinte
             self.redessiner()
+        if activite:
+            self._prevoir_expiration_surcouches()
+
+    def _prevoir_expiration_surcouches(self):
+        """Les surcouches (lueur, bulle de valeur, halo) doivent disparaître
+        ~450 ms après le dernier mouvement : sans redessin planifié, elles
+        resteraient figées faute de changement de valeur."""
+        if getattr(self, "_expiration_prevue", False):
+            return
+        self._expiration_prevue = True
+
+        def effacer():
+            self._expiration_prevue = False
+            try:
+                self.redessiner()
+            except Exception:
+                pass
+        self.root.after(500, effacer)
 
     def _rafraichir_journal(self):
         lignes = (self.dernier_etat or {}).get("journal") or []
@@ -1712,7 +1748,35 @@ class VoletMidi:
         self._charger_editeur()
         self._maj_boutons_banque()
 
+def prioriser_processus():
+    """Sous Windows, une GUI passée en arrière-plan peut être écrasée par
+    l'étranglement EcoQoS (économie d'énergie) : l'affichage devenait très
+    lent dès que l'utilisateur travaillait ailleurs. On monte la priorité
+    (au-dessus de la normale, sans affamer le système) et on désactive
+    explicitement cet étranglement pour CE processus."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), 0x00008000)  # ABOVE_NORMAL_PRIORITY_CLASS
+
+        class EtatEtranglement(ctypes.Structure):
+            _fields_ = [("Version", ctypes.c_ulong),
+                        ("ControlMask", ctypes.c_ulong),
+                        ("StateMask", ctypes.c_ulong)]
+        etat = EtatEtranglement()
+        etat.Version = 1
+        etat.ControlMask = 1  # PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+        etat.StateMask = 0    # 0 = étranglement désactivé
+        kernel32.SetProcessInformation(
+            kernel32.GetCurrentProcess(), 3, ctypes.byref(etat), ctypes.sizeof(etat))
+    except Exception:
+        pass
+
+
 def main():
+    prioriser_processus()
     root = tk.Tk()
     partage = EtatPartage()
     # Grandes fenêtres adaptées à l'écran (WQHD : ~1240 px par contrôleur,
