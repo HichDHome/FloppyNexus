@@ -39,7 +39,7 @@ def construire() -> Path:
     with zipfile.ZipFile(PAQUET, "w", zipfile.ZIP_DEFLATED) as paquet:
         paquet.writestr("RMSKIN.ini", RMSKIN_INI)
         for nom in FICHIERS:
-            paquet.write(DOSSIER / nom, f"{SKIN}/{nom}")
+            paquet.write(DOSSIER / nom, f"Skins/{SKIN}/{nom}")
     with open(PAQUET, "rb") as f:
         donnees = f.read()
     with open(PAQUET, "ab") as f:
