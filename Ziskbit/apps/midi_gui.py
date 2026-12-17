@@ -1527,7 +1527,7 @@ class VoletMidi:
         elif type_action == "commande":
             self.aide_type.config(text="Commande complète exécutée par Windows, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 avec ses arguments.")
         elif type_action == "voicemeeter":
-            self.aide_type.config(text="Clique sur « Liste Voicemeter… » : le volet interroge Voicemeter et te propose tous ses paramètres (volumes, mutes...) à choisir dans une liste — plus besoin de taper Strip[0].Gain à la main. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Volume avec le fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
+            self.aide_type.config(text="Clique sur « Liste Voicemeter… » : le volet interroge Voicemeter et te propose tous ses paramètres (volumes, mutes...) à choisir dans une liste — plus besoin de taper Strip[0].Gain à la main. Plusieurs paramètres à la fois : sépare-les par | (ex : Strip[3].Gain|Strip[4].Gain), le fader pilote les deux ensemble. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Volume avec le fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
         elif type_action == "lampe":
             self.aide_type.config(text=(
                 "Clique sur « Réglage lumière… » et choisis : luminosité, température du blanc, "
@@ -1991,23 +1991,51 @@ def prioriser_processus():
         pass
 
 
+def _geometries_volets(root):
+    """Largeurs de fenêtres adaptées à la forme de chaque matériel.
+
+    Les panneaux larges (claviers 49 touches) reçoivent plus de largeur ;
+    les panneaux presque carrés (M-Audio) sont plafonnés pour que tout le
+    panneau tienne en hauteur sans défilement, et le surplus va aux autres.
+    """
+    ecran_w = root.winfo_screenwidth()
+    ecran_h = root.winfo_screenheight()
+    hauteur = max(820, ecran_h - 80)
+    total = max(1500, min(ecran_w - 60, 2 * 1400))
+    # Cartes titre / banque / sortie au-dessus du panneau + bandeau de légende.
+    marge_haute = 470
+    h_panneau = max(300, hauteur - marge_haute - 46)
+    caps = {}
+    for identifiant, layout in charger_layouts().items():
+        ratio = float(layout.get("aspect_ratio", 3.0))
+        # Largeur au-delà de laquelle le panneau déborde verticalement.
+        caps[identifiant] = h_panneau * ratio
+    geometries = {}
+    restant = total
+    for identifiant in sorted(caps, key=lambda k: caps[k]):
+        n_restant = len(caps) - len(geometries)
+        largeur = int(min(caps[identifiant], restant / n_restant))
+        largeur = max(760, largeur)
+        geometries[identifiant] = largeur
+        restant -= largeur
+    return geometries, hauteur
+
+
 def main():
     prioriser_processus()
     root = tk.Tk()
     partage = EtatPartage()
-    # Grandes fenêtres adaptées à l'écran (WQHD : ~1240 px par contrôleur,
-    # côte à côte) — la photo et les contrôles grossissent avec la fenêtre.
-    ecran_w = root.winfo_screenwidth()
-    ecran_h = root.winfo_screenheight()
-    largeur = min(1320, max(980, ecran_w // 2 - 40))
-    hauteur = max(820, ecran_h - 80)
+    geometries, hauteur = _geometries_volets(root)
+    x = 10
     for indice, identifiant in enumerate(partage.deck_layouts()):
+        largeur = geometries.get(identifiant, min(1320, max(980, root.winfo_screenwidth() // 2 - 40)))
         if indice == 0:
             fenetre = root
-            root.geometry("%dx%d+10+10" % (largeur, hauteur))
+            root.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
         else:
             fenetre = tk.Toplevel(root)
-            fenetre.geometry("%dx%d+%d+10" % (largeur, hauteur, largeur + 20))
+            fenetre.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
+        x += largeur + 10
         fen = VoletMidi(fenetre, identifiant, partage)
         partage.fenetres.append(fen)
         fenetre.protocol("WM_DELETE_WINDOW", partage.fermer_tout)
