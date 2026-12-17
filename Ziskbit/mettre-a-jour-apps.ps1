@@ -126,8 +126,14 @@ try {
         foreach ($f in @('ZiskbitPanel.ini', 'Launch.vbs', 'Camera.ps1')) {
             Copy-Item (Join-Path $dossierRain $f) (Join-Path $skins $f) -Force
         }
-        New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Lanceur') | Out-Null
-        Copy-Item (Join-Path $dossierRain 'Lanceur\Lanceur.ini') (Join-Path $skins 'Lanceur\Lanceur.ini') -Force
+        # Skin Lanceur supprime du depot depuis la 1.16.5 (options devenues
+        # des icones sur le panneau principal) : on retire l'installe s'il
+        # traite encore, au lieu de le recopier.
+        $skinLanceur = Join-Path $skins 'Lanceur'
+        if (Test-Path $skinLanceur) {
+            Remove-Item $skinLanceur -Recurse -Force
+            Info "Ancien skin Lanceur supprime (remplace par les icones du panneau)."
+        }
         if (Test-Path (Join-Path $dossierRain 'Meteo')) {
             New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Meteo') | Out-Null
             Copy-Item (Join-Path $dossierRain 'Meteo\*') (Join-Path $skins 'Meteo\') -Recurse -Force
