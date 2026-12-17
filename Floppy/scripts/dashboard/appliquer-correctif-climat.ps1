@@ -1,12 +1,12 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $sourceRoot = $PSScriptRoot
 $projectRoot = 'C:\Floppy'
 $files = @(
-    @{ Source = (Join-Path $sourceRoot 'floppy-launcher.ps1'); Destination = (Join-Path $projectRoot 'floppy-launcher.ps1') },
+    @{ Source = (Join-Path $sourceRoot 'lanceur\floppy-launcher.ps1'); Destination = (Join-Path $projectRoot 'lanceur\floppy-launcher.ps1') },
     @{ Source = (Join-Path $sourceRoot 'lib\integration.py'); Destination = (Join-Path $projectRoot 'lib\integration.py') },
     @{ Source = (Join-Path $sourceRoot 'scripts\dashboard\daikin_controller.py'); Destination = (Join-Path $projectRoot 'scripts\dashboard\daikin_controller.py') },
-    @{ Source = (Join-Path $sourceRoot 'daikin-climat.ico'); Destination = (Join-Path $projectRoot 'daikin-climat.ico') }
+    @{ Source = (Join-Path $sourceRoot 'scripts\dashboard\daikin-climat.ico'); Destination = (Join-Path $projectRoot 'scripts\dashboard\daikin-climat.ico') }
 )
 
 foreach ($file in $files) {
