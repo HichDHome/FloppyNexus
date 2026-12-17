@@ -384,6 +384,7 @@ def temperatures() -> tuple[int, int]:
                 sortie = subprocess.run(
                     ["powershell", "-NoProfile", "-Command", requete],
                     capture_output=True, text=True, timeout=8,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 ).stdout
             except Exception:
                 continue
@@ -412,6 +413,7 @@ def temperatures() -> tuple[int, int]:
                      "MSAcpi_ThermalZoneTemperature | "
                      "Measure-Object -Property CurrentTemperature -Maximum).Maximum"],
                     capture_output=True, text=True, timeout=8,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 ).stdout
                 dixieme_kelvin = float(sortie.strip())
                 cpu = max(0, int(round(dixieme_kelvin / 10.0 - 273.15)))
@@ -429,6 +431,7 @@ def gpu_utilisation_nvidia() -> int:
             ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu",
              "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=6,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).stdout
         parts = sortie.strip().splitlines()[0].split(",")
         # Certaines versions de nvidia-smi renvoient des decimales ("42.20")
