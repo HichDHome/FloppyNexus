@@ -70,6 +70,12 @@ VEHICULES = {1, 2, 3, 5, 7}                                  # vélo, voiture, m
 
 CHEMIN_MODELE = Path(__file__).with_name("modeles") / "yolov8n.onnx"
 
+# Noms français des animaux COCO (classes 14 à 23).
+NOMS_ANIMAUX = {
+    14: "oiseau", 15: "chat", 16: "chien", 17: "cheval", 18: "mouton",
+    19: "vache", 20: "elephant", 21: "ours", 22: "zebre", 23: "girafe",
+}
+
 
 def journaliser(message):
     ligne = "{0:%d/%m/%Y %H:%M:%S}  {1}".format(datetime.now(), message)
@@ -173,9 +179,11 @@ def arret_demande():
 class EcrivainClip:
     """Un clip en cours : tampon d'avance, écriture, finalisation."""
 
-    def __init__(self, chemin, tampon_jpeg, fps, taille):
+    def __init__(self, chemin, tampon_jpeg, fps, taille, espece=None, proba=None):
         import cv2
         self.debut = time.time()
+        self.espece = espece          # nom français (clips d'animaux)
+        self.proba = proba            # meilleure confiance vue (0-1)
         self.chemin_temporaire = chemin.with_name(chemin.stem + ".part.mp4")
         self.chemin_final = chemin
         self.ecrivain = cv2.VideoWriter(str(self.chemin_temporaire),
@@ -198,9 +206,25 @@ class EcrivainClip:
             self.actif = False
             try:
                 self.chemin_temporaire.replace(self.chemin_final)
-                return self.chemin_final
             except OSError as exc:
                 journaliser("  -> finalisation impossible : " + erreurs.court(exc))
+                return None
+            if self.espece and self.proba:
+                # Nom demandé : « chat - 87%.mp4 » (espèce - probabilité).
+                pourcent = int(round(self.proba * 100))
+                base = "{0} - {1}%".format(self.espece, pourcent)
+                cible = self.chemin_final.with_name(base + ".mp4")
+                numero = 2
+                try:
+                    while cible.exists():
+                        cible = self.chemin_final.with_name(
+                            "{0} - {1}% - {2}.mp4".format(self.espece, pourcent, numero))
+                        numero += 1
+                    self.chemin_final.replace(cible)
+                    self.chemin_final = cible
+                except OSError as exc:
+                    journaliser("  -> renommage impossible : " + erreurs.court(exc))
+            return self.chemin_final
         return None
 
 
@@ -247,7 +271,7 @@ class Surveillant:
         return cv2.dnn.readNetFromONNX(str(CHEMIN_MODELE))
 
     def analyser(self, reseau, image, confiance_min):
-        """Renvoie [(identifiant COCO, hauteur % de l'image)] après NMS."""
+        """Renvoie [(identifiant COCO, confiance, hauteur % de l'image)] après NMS."""
         import cv2
         import numpy as np
         blob = cv2.dnn.blobFromImage(image, 1 / 255.0, (416, 416),
@@ -269,7 +293,8 @@ class Surveillant:
         if len(indices) == 0:
             return []
         hauteur_image = image.shape[0]
-        return [(int(identifiants[i]), float(xywh[i][3]) / hauteur_image * 100)
+        return [(int(identifiants[i]), float(confiances[i]),
+                 float(xywh[i][3]) / hauteur_image * 100)
                 for i in np.array(indices).flatten()]
 
     def boucle(self):
@@ -369,13 +394,25 @@ class Surveillant:
                         "animaux": max(1, float(config.get("taille_animal_min", 5))),
                         "vehicule": max(1, float(config.get("taille_vehicule_min", 15))),
                     }
-                    for identifiant, hauteur_pct in self.analyser(reseau, image, confiance_min):
+                    detections = self.analyser(reseau, image, confiance_min)
+                    for identifiant, confiance, hauteur_pct in detections:
                         if identifiant in PERSONNE and hauteur_pct >= tailles_min["presence"]:
                             groupes.add("presence")
                         elif identifiant in ANIMAUX and hauteur_pct >= tailles_min["animaux"]:
                             groupes.add("animaux")
                         elif identifiant in VEHICULES and hauteur_pct >= tailles_min["vehicule"]:
                             groupes.add("vehicule")
+
+                    # Meilleure détection d'animal : sert au nom du clip
+                    # (« chat - 87%.mp4 »), mise à jour tant que le clip dure.
+                    best_conf = best_gid = None
+                    if "animaux" in groupes:
+                        best_conf, best_gid = max(
+                            (conf, gid) for gid, conf, _h in detections if gid in ANIMAUX)
+                        clip_animal = clips.get("animaux")
+                        if clip_animal is not None and (clip_animal.proba or 0) < best_conf:
+                            clip_animal.proba = best_conf
+                            clip_animal.espece = NOMS_ANIMAUX.get(best_gid, "animal")
 
                     if "vehicule" in groupes:
                         if vehicule_depuis == 0.0:
@@ -393,8 +430,12 @@ class Surveillant:
                     clips["presence"] = self.ouvrir_clip(dossier, "presence", tampon)
                     journaliser("  -> personne détectée : enregistrement")
                 if "animaux" in groupes and "animaux" not in clips:
-                    clips["animaux"] = self.ouvrir_clip(dossier_animaux, "animal", tampon)
-                    journaliser("  -> animal détecté : enregistrement")
+                    clips["animaux"] = self.ouvrir_clip(
+                        dossier_animaux, "animal", tampon,
+                        NOMS_ANIMAUX.get(best_gid, "animal") if best_gid is not None else None,
+                        best_conf)
+                    journaliser("  -> animal détecté : enregistrement"
+                                + (f" ({NOMS_ANIMAUX.get(best_gid, '?')})" if best_gid is not None else ""))
                 if ("vehicule" in groupes and "vehicule" not in clips
                         and vehicule_depuis > 0
                         and maintenant - vehicule_depuis >= seuil_vehicule):
@@ -418,7 +459,7 @@ class Surveillant:
                 capture.release()
             journaliser("Surveillance arrêtée.")
 
-    def ouvrir_clip(self, dossier, prefixe, tampon):
+    def ouvrir_clip(self, dossier, prefixe, tampon, espece=None, proba=None):
         import cv2
         nom = "{0}-{1}.mp4".format(prefixe, datetime.now().strftime("%Y%m%d-%H%M%S"))
         forme = None
@@ -430,7 +471,8 @@ class Surveillant:
                 premier = image
                 break
         clip = EcrivainClip(dossier / nom, list(tampon), cadence_globale,
-                            forme if forme else (1280, 720))
+                            forme if forme else (1280, 720),
+                            espece=espece, proba=proba)
         if not clip.actif:
             journaliser("  -> impossible d'ouvrir l'écriture du clip " + nom)
         else:
