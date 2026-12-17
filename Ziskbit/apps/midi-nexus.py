@@ -225,8 +225,14 @@ def charger_layouts() -> dict:
     return layouts
 
 
-def appareil_du_port(nom_port: str) -> str | None:
+def appareil_du_port(nom_port: str, deck: dict | None = None) -> str | None:
     bas = nom_port.lower()
+    # 1) Affectation manuelle (choisie dans la GUI, mémorisée dans le deck)
+    if deck:
+        for identifiant, port_assigne in (deck.get("ports_appareils") or {}).items():
+            if port_assigne and port_assigne == nom_port:
+                return identifiant
+    # 2) Mots-clés du nom de port
     for identifiant, mots in MOTS_CLES_PORTS.items():
         if any(mot in bas for mot in mots):
             return identifiant
@@ -730,6 +736,7 @@ class MoteurMidi:
         self.derniere_valeur_cc = {}
         self.dernier_declenchement = {}
         self.dernier_badge = {"badge": "", "titre": "", "quand": ""}
+        self.dernier_message = {"signature": "", "port": "", "quand": 0.0}
         self.activite = {}
         self.sortie = None
         self.nom_sortie = ""
@@ -754,7 +761,7 @@ class MoteurMidi:
                 del self.ports[nom]
                 journaliser(f"port déconnecté : {nom}")
         for nom in disponibles:
-            if nom not in self.ports and appareil_du_port(nom):
+            if nom not in self.ports and appareil_du_port(nom, self.deck):
                 try:
                     self.ports[nom] = mido.open_input(nom)
                     journaliser(f"port connecté : {nom}")
@@ -775,6 +782,8 @@ class MoteurMidi:
         signature = self.signature(msg)
         if not signature:
             return
+        self.dernier_message = {"signature": signature, "port": port,
+                                "quand": time.time()}
         self.retransmettre(msg)
 
         if apprendre_actif():
@@ -782,7 +791,7 @@ class MoteurMidi:
             journaliser(f"MIDI Learn : {signature} capté ({port})")
             return
 
-        identifiant = appareil_du_port(port)
+        identifiant = appareil_du_port(port, self.deck)
         control_id = None
         if identifiant and signature in self.signatures.get(identifiant, {}):
             control_id = self.signatures[identifiant][signature]
@@ -896,17 +905,26 @@ def corps_etat() -> bytes:
                 "age": round(maintenant - info["quand"], 2),
             }
     sorties = []
+    entrees = []
     if mido is not None:
         try:
             sorties = sorted(mido.get_output_names())
+            entrees = sorted(mido.get_input_names())
         except Exception:
             sorties = []
+    dm = (m.dernier_message if m else {}) or {}
     donnees = {
         "actif": m is not None,
         "mido": mido is not None,
         "banque": m.deck.get("banque", "A") if m else "",
         "profil": m.profil if m else "",
         "ports": sorted(m.ports) if m else [],
+        "entrees": entrees,
+        "ports_appareils": (m.deck.get("ports_appareils", {}) if m else {}) or {},
+        "dernier_message": {"signature": dm.get("signature", ""),
+                            "port": dm.get("port", ""),
+                            "age": round(time.time() - dm["quand"], 2)
+                            if dm.get("quand") else 999},
         "dernier": m.dernier_badge if m else {},
         "journal": etat_journal(),
         "apprentissage": apprendre_actif(),
@@ -934,6 +952,11 @@ class ServiceHandler(BaseHTTPRequestHandler):
             self._envoyer(corps_etat())
         elif chemin == "/rainmeter":
             self._envoyer(corps_rainmeter(), "text/plain; charset=utf-8")
+        elif chemin == "/actualiser":
+            if moteur_global:
+                moteur_global.synchro_ports()
+                journaliser("Matériel MIDI rescanné (demande de la GUI)")
+            self._envoyer(corps_etat())
         elif chemin == "/arreter":
             if moteur_global:
                 moteur_global.arreter.set()
