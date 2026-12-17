@@ -854,10 +854,10 @@ class MoteurMidi:
     def synchro_ports(self):
         if mido is None:
             return
-        try:
-            disponibles = set(mido.get_input_names())
-        except Exception:
-            disponibles = set()
+        # Énumération via le sous-processus assistant (cache 2 s) : un appel
+        # rtmidi direct peut se bloquer derrière un pilote USB wedge.
+        disponibles = set(_noms_ports_midi()[0])
+        wedge_ce_cycle = False
         for nom in list(self.ports):
             identifiant = appareil_du_port(nom)
             if nom not in disponibles or (identifiant and not self.appareil_actif(identifiant)):
@@ -877,18 +877,31 @@ class MoteurMidi:
             # délai ; un port bloqué n'est retenté que toutes les 30 s.
             if time.monotonic() - self.ports_bloques.get(nom, 0.0) < 30.0:
                 continue
+            # Les ouvertures WinMM se sérialisent globalement : tant qu'un
+            # port wedge bloque un open, TOUS les opens se bloquent. Inutile
+            # de tester les autres ports du cycle après le premier wedge.
+            if wedge_ce_cycle:
+                self.ports_bloques.setdefault(nom, time.monotonic())
+                continue
             port = self._ouvrir_port(nom, timeout=3.0)
             if port is None:
                 self.ports_bloques[nom] = time.monotonic()
+                wedge_ce_cycle = True
                 continue
             self.ports_bloques.pop(nom, None)
             self.ports[nom] = port
             journaliser(f"port connecté : {nom}")
 
     def _ouvrir_port(self, nom, timeout=3.0):
-        """Ouvre une entrée MIDI sans jamais bloquer la boucle : le travail se
-        fait dans un fil satellite ; s'il n'a pas fini dans le délai (pilote
-        USB wedge), on abandonne ce fil et on retentera plus tard."""
+        """Ouvre une entrée MIDI sans jamais bloquer la boucle. Le test se fait
+        dans un sous-processus : si le pilote est wedge, python-rtmidi bloque
+        INDÉFINIMENT en gardant le GIL (ni fil satellite ni timeout Python ne
+        peuvent l'interrompre) — on tue donc le sous-processus et on retentera
+        plus tard. L'ouverture réelle n'a lieu qu'une fois le port prouvé sain."""
+        if _assistant_midi(["teste", "entree", nom], timeout) != "ok":
+            journaliser(f"port MIDI bloqué par le pilote (USB ?), réessai dans 30 s : {nom}", "erreur")
+            return None
+
         resultat = {}
 
         def ouvrir():
@@ -1019,6 +1032,10 @@ class MoteurMidi:
             except Exception:
                 pass
             try:
+                # Même protection que pour les entrées : test dans un
+                # sous-processus avant d'appeler rtmidi dans ce processus.
+                if _assistant_midi(["teste", "sortie", cible], 3.0) != "ok":
+                    raise OSError("port bloqué par le pilote (USB ?)")
                 self.sortie = mido.open_output(cible)
                 self.nom_sortie = cible
                 self.echec_sortie = 0.0
@@ -1106,30 +1123,60 @@ def corps_rainmeter() -> bytes:
 _NOMS_PORTS = {"quand": 0.0, "entrees": [], "sorties": []}
 _VERROU_NOMS_PORTS = threading.Lock()
 
+# python-rtmidi peut se bloquer INDÉFINIMENT dans l'énumération comme dans
+# open_port (pilote USB MIDI wedge) EN GARDANT LE GIL : ni un fil satellite
+# ni un timeout Python ne peuvent l'interrompre, et l'appel en attente
+# verrouille WinMM pour tout le système. Tous les appels à risque se font
+# donc dans un sous-processus que l'on peut tuer.
+_CODE_ASSISTANT = (
+    "import sys, json, rtmidi\n"
+    "mode, direction = sys.argv[1], sys.argv[2]\n"
+    "if mode == 'liste':\n"
+    "    e = rtmidi.MidiIn(); s = rtmidi.MidiOut()\n"
+    "    print(json.dumps({'entrees': [e.get_port_name(i) for i in range(e.get_port_count())],\n"
+    "                      'sorties': [s.get_port_name(i) for i in range(s.get_port_count())]}))\n"
+    "else:\n"
+    "    nom = sys.argv[3]\n"
+    "    r = rtmidi.MidiIn() if direction == 'entree' else rtmidi.MidiOut()\n"
+    "    for i in range(r.get_port_count()):\n"
+    "        if r.get_port_name(i) == nom:\n"
+    "            r.open_port(i)\n"
+    "            print('ok')\n"
+    "            break\n"
+    "    else:\n"
+    "        print('absent')\n"
+)
 
-def _noms_ports_midi(timeout=2.0):
+
+def _assistant_midi(arguments: list, timeout: float) -> str | None:
+    """Lance l'assistant rtmidi dans un sous-processus, tué au délai.
+    Retourne sa sortie standard, ou None en cas de blocage/échec."""
+    try:
+        r = subprocess.run([sys.executable, "-c", _CODE_ASSISTANT, *arguments],
+                           capture_output=True, timeout=timeout)
+    except Exception:
+        return None
+    if r.returncode != 0:
+        return None
+    return r.stdout.decode("utf-8", "replace").strip()
+
+
+def _noms_ports_midi(timeout=2.5):
     maintenant = time.time()
     if maintenant - _NOMS_PORTS["quand"] < 2.0:
         return _NOMS_PORTS["entrees"], _NOMS_PORTS["sorties"]
     if not _VERROU_NOMS_PORTS.acquire(blocking=False):
         return _NOMS_PORTS["entrees"], _NOMS_PORTS["sorties"]
     try:
-        resultat = {}
-
-        def enumerer():
+        brut = _assistant_midi(["liste", "entree"], timeout) if mido is not None else None
+        if brut:
             try:
-                resultat["sorties"] = sorted(mido.get_output_names()) if mido else []
-                resultat["entrees"] = sorted(mido.get_input_names()) if mido else []
+                data = json.loads(brut)
+                _NOMS_PORTS["quand"] = maintenant
+                _NOMS_PORTS["entrees"] = sorted(data.get("entrees", []))
+                _NOMS_PORTS["sorties"] = sorted(data.get("sorties", []))
             except Exception:
                 pass
-
-        fil = threading.Thread(target=enumerer, daemon=True)
-        fil.start()
-        fil.join(timeout)
-        if not fil.is_alive():
-            _NOMS_PORTS["quand"] = maintenant
-            _NOMS_PORTS["entrees"] = resultat.get("entrees", _NOMS_PORTS["entrees"])
-            _NOMS_PORTS["sorties"] = resultat.get("sorties", _NOMS_PORTS["sorties"])
     finally:
         _VERROU_NOMS_PORTS.release()
     return _NOMS_PORTS["entrees"], _NOMS_PORTS["sorties"]
