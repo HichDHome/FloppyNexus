@@ -1,4 +1,4 @@
-﻿﻿param(
+﻿param(
     [ValidateSet('connecter','deconnecter','statut','partager','surveiller')]
     [string]$Action = 'connecter'
 )
