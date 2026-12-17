@@ -12,6 +12,8 @@
 #     python lampe.py couleur R G B     -> couleur libre (0 a 255)
 #
 #  Les identifiants et cles viennent de C:\Users\<toi>\tuya\devices.json.
+#  La liste des lampes se regle dans tuya\lampe_lampes.json (ou directement
+#  dans le volet Eclairage : bouton "+ Lumiere" / "Supprimer" sur chaque carte).
 #  Le protocole de chaque lampe est memorise dans tuya\lampe_proto.json.
 #  Les erreurs sont ecrites dans : %TEMP%\lampe.log
 # =====================================================================
@@ -19,6 +21,7 @@
 import sys
 import os
 import json
+import struct
 import datetime
 import ipaddress
 from concurrent.futures import ThreadPoolExecutor
@@ -28,16 +31,23 @@ import tinytuya
 # =====================================================================
 #  CONFIGURATION
 # =====================================================================
+# Liste par defaut, utilisee uniquement pour creer lampe_lampes.json au
+# premier lancement. Ensuite c'est le fichier utilisateur qui fait foi.
 # "name" = nom exact de la lampe dans devices.json ; "ip" = son adresse IP.
-# Une lampe dont l'IP n'est pas une vraie adresse (ex. 192.168.x.x) est
+# Une lampe Tuya dont l'IP n'est pas une vraie adresse (ex. 192.168.x.x) est
 # simplement ignoree : remplace-la par l'IP reelle quand tu la connais
 # (python -m tinytuya scan, dans le dossier tuya).
-LAMPS = [
+LAMPS_DEFAUT = [
     {"name": "Ceiling Lamp RGB",                   "ip": "192.168.1.104"},
     {"name": "Battletron Gaming Light Bar (2024)", "ip": "192.168.1.5"},
     # Lampe "virtuelle" : le RVB du PC (ventilateur/header ARGB de la carte
     # mere), pilote par le serveur SDK d'OpenRGB (pas de devices.json Tuya).
-    {"name": "PC RVB", "type": "openrgb", "host": "127.0.0.1", "port": 6742, "zone": -1},
+    # "device" = appareil OpenRGB (index ou nom), "zone" = zone cible
+    # (-1 = tout l'appareil), "leds" = nombre de LED force (utile quand
+    # OpenRGB ne peut pas deviner combien de LED sont branchees sur un
+    # header ARGB, par exemple un ventilateur RVB du CPU).
+    {"name": "PC RVB", "type": "openrgb", "host": "127.0.0.1", "port": 6742,
+     "device": 0, "zone": -1},
 ]
 
 # Protocoles essayes par "detect" (version, type d'appareil).
@@ -57,6 +67,7 @@ PAUSE_RGB = (60, 200, 120)
 TUYA_DIR     = os.path.join(os.path.expanduser("~"), "tuya")
 DEVICES_FILE = os.path.join(TUYA_DIR, "devices.json")
 PROTO_FILE   = os.path.join(TUYA_DIR, "lampe_proto.json")
+LAMPS_FILE   = os.path.join(TUYA_DIR, "lampe_lampes.json")
 LOG_FILE     = os.path.join(os.environ.get("TEMP", "."), "lampe.log")
 
 
@@ -103,7 +114,7 @@ def load_protocols():
     # -> on le rattache a la premiere lampe de la liste (la Ceiling Lamp RGB).
     if "version" in data and "dev_type" in data:
         legacy = {"version": data.pop("version"), "dev_type": data.pop("dev_type")}
-        data.setdefault(LAMPS[0]["ip"], legacy)
+        data.setdefault(LAMPS_DEFAUT[0]["ip"], legacy)
         try:
             save_protocols(data)
         except Exception:
@@ -120,12 +131,21 @@ class OpenRgbDevice:
     Interface calquee sur tinytuya.BulbDevice (set_colour, set_white_percentage,
     turn_on, status) pour que lampe_gui et ambilight fonctionnent sans y voir
     que du feu. OpenRGB doit tourner avec son SDK Server actif (port 6742).
+
+    Ciblage (champs de la lampe dans lampe_lampes.json) :
+      "device" : index ou nom de l'appareil OpenRGB (defaut 0 = premier) ;
+      "zone"   : index de la zone (-1 = toutes les zones de l'appareil) ;
+      "leds"   : nombre de LED force. Un header ARGB ne dit pas a OpenRGB
+                 combien de LED y sont branchees (zones a 0 LED) : avec ce
+                 champ, on ecrit quand meme la couleur sur la zone.
     """
 
     def __init__(self, lamp):
         self.host = lamp.get("host", "127.0.0.1")
         self.port = int(lamp.get("port", 6742))
-        self.zone = int(lamp.get("zone", -1))   # -1 = toutes les zones
+        self.cible = lamp.get("device", 0)          # index int ou nom d'appareil
+        self.zone = int(lamp.get("zone", -1))       # -1 = toutes les zones
+        self.leds_forces = lamp.get("leds")         # None = aucune force
         self.nom = lamp["name"]
         self._client = None
         self._appareil = None
@@ -135,16 +155,30 @@ class OpenRgbDevice:
         self._temperature = 50
         self._derniere = (255, 255, 255)
 
+    def _choisir_appareil(self, client):
+        appareils = list(client.devices)
+        if not appareils:
+            raise RuntimeError("aucun appareil detecte par OpenRGB")
+        if isinstance(self.cible, int) and not isinstance(self.cible, bool):
+            if 0 <= self.cible < len(appareils):
+                return appareils[self.cible]
+            raise RuntimeError("appareil OpenRGB numero {} absent ({} appareil(s) detecte(s))".format(
+                self.cible, len(appareils)))
+        nom = str(self.cible).strip().casefold()
+        for appareil in appareils:
+            if str(appareil.name).strip().casefold() == nom:
+                return appareil
+        noms = ", ".join(str(a.name) for a in appareils)
+        raise RuntimeError("appareil OpenRGB « {} » introuvable (detecte : {})".format(self.cible, noms))
+
     def _connecter(self):
         if self._client is not None:
             return True
         try:
             from openrgb import OpenRGBClient
             client = OpenRGBClient(self.host, self.port, name="Ziskbit")
-            if not client.devices:
-                raise RuntimeError("aucun appareil detecte par OpenRGB")
+            self._appareil = self._choisir_appareil(client)
             self._client = client
-            self._appareil = client.devices[0]
             self._activer_mode_direct()
             self._echec = None
             return True
@@ -198,6 +232,38 @@ class OpenRgbDevice:
     def set_musicmode(self, mode):
         pass
 
+    def _ecrire_zone_brute(self, zone, couleur, nombre):
+        """Ecrit `nombre` LED de `couleur` sur `zone`, meme si OpenRGB en declare 0.
+
+        Necessaire pour les headers ARGB (ARGB_V2...) dont la zone apparait
+        avec 0 LED : le controleur accepte quand meme une ecriture de zone
+        avec un nombre de LED impose.
+        """
+        from openrgb import utils
+        comms = zone.comms
+        comms.send_header(
+            zone.device_id,
+            utils.PacketType.RGBCONTROLLER_UPDATEZONELEDS,
+            struct.calcsize("iIH" + 3 * nombre * "b" + nombre * "x"))
+        buff = struct.pack("iH", zone.id, nombre) + couleur.pack() * nombre
+        buff = struct.pack("I", len(buff) + struct.calcsize("I")) + buff
+        comms.send_data(buff)
+
+    def _zone_zero_led(self, zone):
+        return (not getattr(zone, "leds", None)) and not (getattr(zone, "segments", None) or [])
+
+    def _ecrire_zone(self, zone, couleur):
+        if self._zone_zero_led(zone):
+            if self.leds_forces:
+                self._ecrire_zone_brute(zone, couleur, int(self.leds_forces))
+                return
+            raise RuntimeError(
+                "zone « {} » : OpenRGB n'y voit aucune LED. Si un eclairage est "
+                "branche dessus, ajoute son nombre de LED (champ « leds ») a la "
+                "lumiere dans le volet Eclairage, puis retente.".format(getattr(zone, "name", "?")))
+        for led in zone.leds:
+            led.set_color(couleur)
+
     def _appliquer(self, r, g, b):
         if not self._connecter():
             raise RuntimeError(self._echec)
@@ -205,12 +271,24 @@ class OpenRgbDevice:
         couleur = RGBColor(int(r), int(g), int(b))
         zones = getattr(self._appareil, "zones", [])
         if self.zone == -1 or not zones:
+            # Toutes les zones : on ignore celles sans LED connue (header ARGB
+            # vide), on ne se plaint que si rien n'a pu etre ecrit du tout.
+            ecrites = 0
             for z in zones:
-                for led in z.leds:
-                    led.set_color(couleur)
+                if self._zone_zero_led(z) and not self.leds_forces:
+                    continue
+                self._ecrire_zone(z, couleur)
+                ecrites += 1
+            if ecrites == 0:
+                raise RuntimeError(
+                    "aucune zone pilotable sur « {} » : OpenRGB n'y voit aucune LED "
+                    "(ajoute le nombre de LED des eclairages branches via le volet "
+                    "Eclairage, champ « leds »)".format(self._appareil.name))
         else:
-            for led in zones[self.zone].leds:
-                led.set_color(couleur)
+            if not 0 <= self.zone < len(zones):
+                raise RuntimeError("zone OpenRGB numero {} absente ({} zone(s) sur « {} »)".format(
+                    self.zone, len(zones), self._appareil.name))
+            self._ecrire_zone(zones[self.zone], couleur)
 
     def set_colour(self, r, g, b):
         self._derniere = (max(0, min(255, int(r))), max(0, min(255, int(g))), max(0, min(255, int(b))))
@@ -262,15 +340,57 @@ def find_protocol(lamp):
     return None, None
 
 
+# ---------------------------------------------------------------------
+#  Liste des lampes : fichier utilisateur lampe_lampes.json
+#  (cree automatiquement au premier lancement avec LAMPS_DEFAUT)
+# ---------------------------------------------------------------------
+def enregistrer_lampes_utilisateur(lamps_cfg):
+    """Ecrit les entrees brutes dans lampe_lampes.json."""
+    os.makedirs(TUYA_DIR, exist_ok=True)
+    with open(LAMPS_FILE, "w", encoding="utf-8") as f:
+        json.dump(lamps_cfg, f, indent=2, ensure_ascii=False)
+
+
+def charger_lampes_utilisateur():
+    """Lit lampe_lampes.json (entrees brutes). Le fichier est cree au premier
+    lancement avec LAMPS_DEFAUT. Renvoie toujours une liste."""
+    if os.path.exists(LAMPS_FILE):
+        try:
+            with open(LAMPS_FILE, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as exc:
+            write_log("lampe_lampes.json illisible ({}) : liste par defaut utilisee".format(exc))
+            return list(LAMPS_DEFAUT)
+        if not isinstance(data, list):
+            write_log("lampe_lampes.json n'est pas une liste : liste par defaut utilisee")
+            return list(LAMPS_DEFAUT)
+        return [cfg for cfg in data if _lampe_valide(cfg)]
+    lamps_cfg = list(LAMPS_DEFAUT)
+    try:
+        enregistrer_lampes_utilisateur(lamps_cfg)
+    except Exception:
+        pass
+    return lamps_cfg
+
+
+def _lampe_valide(cfg):
+    """Vrai si l'entree est utilisable (au moins un nom ; IP correcte si Tuya)."""
+    if not isinstance(cfg, dict) or not str(cfg.get("name", "")).strip():
+        return False
+    if cfg.get("type") == "openrgb":
+        return True
+    return valid_ip(str(cfg.get("ip", "")))
+
+
 def load_lamps():
-    """Lampes configurees, avec id et cle lus dans devices.json."""
+    """Lampes configurees (lampe_lampes.json), avec id et cle lus dans devices.json."""
     if not os.path.exists(DEVICES_FILE):
         raise RuntimeError("devices.json introuvable : {}".format(DEVICES_FILE))
     with open(DEVICES_FILE, encoding="utf-8") as f:
         all_data = json.load(f)
 
     lamps = []
-    for cfg in LAMPS:
+    for cfg in charger_lampes_utilisateur():
         if cfg.get("type") == "openrgb":
             # Lampe non-Tuya (SDK OpenRGB) : pas de devices.json ni d'IP.
             lamps.append(dict(cfg))

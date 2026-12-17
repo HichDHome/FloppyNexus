@@ -172,7 +172,7 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 - **`cours.py` — Mode cours.** Ouvre les sites ENT/Moodle/Zimbra (retrouvés **automatiquement dans les favoris** Brave/Chrome/Edge par nom de favori), le dossier de cours, Zotero et Joplin, puis affiche un **minuteur Pomodoro** (25/5, longue pause, cycles réglables) qui colore la lampe selon la phase. Configuration : `cours.json`.
 - **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Ziskbit/docs/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`). **Sans configurer Syncthing** : les captures sont aussi lues directement sur le téléphone via le lecteur `T:` (`T:\Pictures\Screenshots` est préconfiguré), et l'**assistant téléphone** (panneau « Dossiers à importer ») permet d'ajouter ou retirer des dossiers en un clic. L'import se lance sans la clé USB : bouton **« Photos »** de la carte **Gestion réseau** du panneau (ou de l'application Gestion réseau). Un **ballon Windows** confirme chaque import : « Import terminé : N nouveau(x) fichier(s) ».
 - **`telephone-disque.ps1` — Le téléphone comme disque réseau.** Via une application serveur **WebDAV** sur le téléphone (stockage complet, lecture/écriture — SMB est impossible : Windows n'y accède qu'au port 445, qu'Android ne peut pas ouvrir sans root), le script détecte le téléphone sur le Wi-Fi (table ARP puis balayage), mémorise son IP et monte un lecteur persistant (`T:` par défaut) visible dans Ce PC. La **Photothèque du PC** peut aussi être partagée en lecture seule sur le réseau. Guide : [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt).
-- **`lampe.py` / `lampe_gui.py` — Éclairage Tuya.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu). Identifiants dans `~\tuya\devices.json` (hors dépôt).
+- **`lampe.py` / `lampe_gui.py` — Éclairage.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu). La liste des lumières se règle **directement dans le volet** (bouton **« ＋ Lumière »** : lampe Tuya de `devices.json` ou sortie RVB du PC via OpenRGB, avec ciblage appareil/zone et nombre de LED à forcer) ou par carte via **Plus ▾ → Supprimer** ; elle est mémorisée dans `~\tuya\lampe_lampes.json` (créé au premier lancement). Identifiants Tuya dans `~\tuya\devices.json` (hors dépôt).
 - **`scripts/dashboard/` — Panneau Climat Daikin Onecta.** Client OAuth maison (`lib/integration.py`) : jetons chiffrés **DPAPI**, renouvellement automatique, gestion du quota (200 appels/jour). Commandes cloud et **programmation hebdomadaire** avec validation stricte des plannings (`lib/automation.py`). Voir [`scripts/dashboard/INSTALLATION.md`](Ziskbit/scripts/dashboard/INSTALLATION.md).
 - **`ecrans.ps1` — Écrans.** Bascule les profils d'affichage (3 écrans ↔ WQHD seul) via le module `DisplayConfig`, profils dans `ecrans/*.xml`.
 - **`musique.ps1` — Jukebox.** Toute la bibliothèque Windows Media Player en aléatoire, montée progressive du volume, **fondu et arrêt au retrait de la disquette**.
@@ -220,7 +220,7 @@ Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni 
 | Carte du panneau | Application ouverte | Rôle |
 |---|---|---|
 | Lanceur | Panneau Lanceur (config séparée `Lanceur\Lanceur.ini`) | Générateur de lancements, serveur NFC, icône de lancement, journal — s'ouvre **sans fermer** le tableau de bord |
-| Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight** |
+| Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight**, lumières ajoutables/supprimables dans le volet |
 | Climat | Panneau Daikin Onecta | Splits, horaires, programmation hebdomadaire |
 | Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
 | Téléphone | Menu de l'icône / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
@@ -237,7 +237,7 @@ Deux **services locaux** alimentent les jauges du panneau (processus Python cach
 
 Les **contrôleurs MIDI** deviennent des lanceurs physiques : le volet **MIDI** dessine chaque contrôleur **fidèlement** d'après son layout (corps, écran LCD, assiettes, pads RVB, touches), et un clic sur un pad (ou un MIDI Learn) ouvre l'éditeur d'action — programme (.exe), disquette (.cfg, formats exe/url/steam), site web ou raccourci clavier envoyé à la fenêtre active. **À l'appui, le contrôle s'illumine dans l'interface** (pads, touches, faders et knobs réagissent en direct). La **couleur de chaque pad** se personnalise (palette façon matériel + couleur libre). Chaque contrôleur gère 4 banques, et des **profils automatiques** s'activent quand une application est au premier plan (ex : pad = scène OBS quand OBS est au premier plan). Avec une **sortie MIDI virtuelle loopMIDI** choisie dans le volet, **tous les messages sont retransmis au DAW** : FL Studio reçoit tout en même temps que Ziskbit exécute ses mappings. Le panneau affiche la banque active et le dernier déclenchement. L'ancien `C:\Ziskbit\midi-deck.json` est importé automatiquement au premier lancement. Fiches et manuels du matériel : [`docs/materiel/MIDI-MATERIEL.md`](docs/materiel/MIDI-MATERIEL.md).
 
-L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya, sans configuration supplémentaire.
+L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
 
 ---
 
@@ -250,7 +250,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Lanceur | `launch.cfg` (par disquette) | `%TEMP%\ziskbit-launcher.log` |
 | Mode cours | `cours.json` (créé au 1er lancement) | `%TEMP%\cours.log` |
 | Photos | `photos.json` | `%TEMP%\photos.log` |
-| Lampe | `~\tuya\devices.json` + `lampe_proto.json` | `%TEMP%\lampe.log` |
+| Lampe | `~\tuya\devices.json` + `lampe_lampes.json` + `lampe_proto.json` | `%TEMP%\lampe.log` |
 | Écrans | `ecrans\*.xml` | `%TEMP%\ecrans.log` |
 | Musique | arguments du `launch.cfg` | `%TEMP%\musique.log` |
 | Serveur NFC | `nfc.json` | `%TEMP%\nfc.log` |
@@ -285,7 +285,8 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | « pas de launch.cfg a la racine » dans le journal | Le fichier s'appelle `launch.cfg.txt` (extensions masquées) ou n'est pas à la racine |
 | `appid manquant ou invalide` (Steam) | Le `appid=` doit contenir uniquement des chiffres ; les commentaires doivent être sur leur propre ligne |
 | Le chemin avec accents n'est pas trouvé (ex. `Pokémon`) | Enregistrez le `.cfg` en **UTF-8 avec BOM** (Notepad : encodage « UTF-8 avec BOM ») |
-| La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez l'IP dans `LAMPS` de `lampe.py` |
+| La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez le nom et l'IP dans `~\tuya\lampe_lampes.json` (modifiable aussi dans le volet) |
+| Une lumière RVB du PC reste noire | Serveur SDK OpenRGB démarré (port 6742) ? Si la zone affiche « 0 LED », ajoute la lumière avec son **nombre de LED** (volet → ＋ Lumière → RVB du PC) ; voir aussi [`TUTORIELS.md`](Ziskbit/docs/TUTORIELS.md) section 4 |
 | « Pillow n'est pas installe » | `python -m pip install pillow pillow-heif` |
 | « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `Ziskbit/docs/photos-SETUP.txt`) |
 | Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
