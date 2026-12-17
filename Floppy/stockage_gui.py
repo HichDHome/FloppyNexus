@@ -97,6 +97,7 @@ class PillButton(tk.Canvas):
         "primary": ("#202943", "#ffffff"),
         "quiet": ("#eff1f7", "#303b58"),
         "danger": ("#fdeef1", "#b3392f"),
+        "retro": ("#edf4d8", "#52652a"),
     }
 
     def __init__(self, parent, text, command, variant="quiet", width=None, height=36):
@@ -114,7 +115,7 @@ class PillButton(tk.Canvas):
     def _paint(self, hover):
         bg, fg = self.PALETTES[self.variant]
         if hover:
-            bg = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0", "danger": "#f9dde2"}[self.variant]
+            bg = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0", "danger": "#f9dde2", "retro": "#e3edc5"}[self.variant]
         self.delete("all")
         self.create_polygon(*_round_points(1, 1, self.button_width-1, self.button_height-1, self.button_height/2),
                             smooth=True, splinesteps=16, fill=bg, outline="")
@@ -214,6 +215,8 @@ class GestionReseau:
         self.bouton_ajouter.pack(side="left")
         PillButton(boutons, "Démarrer le service", self.demarrer_service).pack(side="left", padx=(8, 0))
         PillButton(boutons, "Actualiser", self.charger_disques).pack(side="left", padx=(8, 0))
+        PillButton(boutons, "📱 Téléphone", self.connecter_telephone).pack(side="left", padx=(8, 0))
+        PillButton(boutons, "⇪ Photos", self.importer_photos, variant="retro").pack(side="left", padx=(8, 0))
         self.statut = tk.Label(entete.content, text=" ", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
         self.statut.pack(anchor="w", pady=(8, 0))
 
@@ -397,6 +400,28 @@ class GestionReseau:
             self.disques[index + 1], self.disques[index] = self.disques[index], self.disques[index + 1]
             if self._sauvegarder():
                 self.charger_disques()
+
+    def lancer_script(self, nom_script: str, arguments: list = (), visible: bool = False):
+        script = Path(__file__).resolve().parent / nom_script
+        if not script.is_file():
+            self._statut(f"{nom_script} introuvable à côté de l'application.", erreur=True)
+            return False
+        drapeaux = 0 if visible else getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                          "-File", str(script), *arguments], creationflags=drapeaux)
+        return True
+
+    def connecter_telephone(self):
+        if self.lancer_script("telephone-disque.ps1", ("-Action", "connecter"), visible=True):
+            self._statut("Recherche du téléphone sur le réseau — une fenêtre confirmera la connexion.")
+
+    def importer_photos(self):
+        vbs = Path(__file__).resolve().parent / "photos.vbs"
+        if not vbs.is_file():
+            self._statut("photos.vbs introuvable à côté de l'application.", erreur=True)
+            return
+        subprocess.Popen(["wscript.exe", str(vbs)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._statut("Import des photos lancé — l'album HTML s'ouvrira à la fin.")
 
     def demarrer_service(self):
         candidats = [
