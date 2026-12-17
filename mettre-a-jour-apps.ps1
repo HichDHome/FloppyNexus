@@ -130,10 +130,19 @@ try {
             New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Meteo') | Out-Null
             Copy-Item (Join-Path $dossierRain 'Meteo\*') (Join-Path $skins 'Meteo\') -Recurse -Force
         }
-        New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Lanceur') | Out-Null
-        Copy-Item (Join-Path $dossierRain 'Lanceur\Lanceur.ini') (Join-Path $skins 'Lanceur\Lanceur.ini') -Force
         $rainmeter = 'C:\Program Files\Rainmeter\Rainmeter.exe'
         if (-not (Test-Path $rainmeter)) { $rainmeter = 'C:\Program Files (x86)\Rainmeter\Rainmeter.exe' }
+        # Panneau Lanceur supprime (1.16.5) : ses options sont desormais des
+        # icones sur la carte Lanceur du panneau principal.
+        $lanceurSkin = Join-Path $skins 'Lanceur'
+        if (Test-Path $lanceurSkin) {
+            if (Test-Path $rainmeter) {
+                Start-Process $rainmeter -ArgumentList '[!DeactivateConfig "ZiskbitPanel\Lanceur" "Lanceur.ini"]' -WindowStyle Hidden
+                Start-Sleep -Seconds 1
+            }
+            Remove-Item $lanceurSkin -Recurse -Force
+            Info "Panneau Lanceur retire : options directement sur la carte du panneau."
+        }
         if (Test-Path $rainmeter) {
             Start-Process $rainmeter -ArgumentList '!RefreshApp' -WindowStyle Hidden
             Ok "Skin mis a jour dans $skins et Rainmeter rafraichi."

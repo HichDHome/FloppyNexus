@@ -3,7 +3,7 @@
 
 Usage : python construire-rmskin.py
 Le paquet contient le dossier de skin ZiskbitPanel (panneau, Launch.vbs,
-Lanceur dans un sous-dossier, Camera.ps1) et s'installe via l'installateur de skins Rainmeter.
+Camera.ps1) et s'installe via l'installateur de skins Rainmeter.
 """
 
 import struct
@@ -13,8 +13,8 @@ from pathlib import Path
 DOSSIER = Path(__file__).resolve().parent
 PAQUET = DOSSIER / "Ziskbit-Panel.rmskin"
 SKIN = "ZiskbitPanel"
-FICHIERS = ("ZiskbitPanel.ini", "Launch.vbs", "Camera.ps1", "Lanceur/Lanceur.ini")
-VERSION = "1.16.4"
+FICHIERS = ("ZiskbitPanel.ini", "Launch.vbs", "Camera.ps1")
+VERSION = "1.16.5"
 
 RMSKIN_INI = f"""[rmskin]
 Name=Ziskbit Panel
