@@ -485,17 +485,19 @@ class VoletMidi:
         def texte_valeur(tx, ty, niveau):
             """Valeur MIDI 0-127 au-dessus du contrôle, lisible sur la photo."""
             t = str(int(round(niveau * 127)))
+            taille = max(9, round(largeur_utile / 100))
             canvas.create_text(tx + 1, ty + 1, text=t, fill="#0e1116",
-                               font=("Segoe UI", 8, "bold"))
+                               font=("Segoe UI", taille, "bold"))
             canvas.create_text(tx, ty, text=t, fill="#ffffff",
-                               font=("Segoe UI", 8, "bold"))
+                               font=("Segoe UI", taille, "bold"))
 
         def etiquette_action(tx, ty, texte):
             """Libellé de l'action mappée, sous le contrôle, lisible sur la photo."""
+            taille = max(8, round(largeur_utile / 130))
             canvas.create_text(tx + 1, ty + 1, text=texte, fill="#0e1116",
-                               font=("Segoe UI", 7, "bold"))
+                               font=("Segoe UI", taille, "bold"))
             canvas.create_text(tx, ty, text=texte, fill="#6ef0dd",
-                               font=("Segoe UI", 7, "bold"))
+                               font=("Segoe UI", taille, "bold"))
 
         for ctrl in controls:
             genre = str(ctrl.get("kind", ""))
@@ -514,6 +516,9 @@ class VoletMidi:
 
             if genre == "pad":
                 if frais:
+                    # halo lumineux : double contour + remplissage clignotant
+                    canvas.create_rectangle(x - 2, y - 2, x + w + 2, y + h + 2,
+                                            fill="", outline="#ffffff", width=3)
                     canvas.create_rectangle(x, y, x + w, y + h, fill="#ffffff",
                                             outline="#ffffff", stipple="gray50")
                 if couleur_perso and not frais:
@@ -525,16 +530,19 @@ class VoletMidi:
             elif genre == "fader":
                 niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else None
                 couleur = couleur_perso or TEAL
+                epaisseur = max(3, round(largeur_utile / 220))
                 if niveau is not None:
                     y_niveau = y + h - niveau * h
-                    canvas.create_line(x + w * 0.15, y_niveau, x + w * 0.85, y_niveau,
-                                       fill=couleur, width=3)
-                    canvas.create_oval(x + w / 2 - 3, y_niveau - 3, x + w / 2 + 3, y_niveau + 3,
+                    canvas.create_line(x + w * 0.1, y_niveau, x + w * 0.9, y_niveau,
+                                       fill=couleur, width=epaisseur)
+                    rayon = max(3, epaisseur // 1)
+                    canvas.create_oval(x + w / 2 - rayon, y_niveau - rayon,
+                                       x + w / 2 + rayon, y_niveau + rayon,
                                        fill=couleur, outline="")
                     if frais:
                         texte_valeur(x + w / 2, y - 9, niveau)
                 if frais:
-                    canvas.create_rectangle(x, y, x + w, y + h, fill="",
+                    canvas.create_rectangle(x - 1, y - 1, x + w + 1, y + h + 1, fill="",
                                             outline="#ffffff", width=2)
             elif genre == "knob":
                 couleur = couleur_perso or TEAL
@@ -1408,13 +1416,19 @@ class VoletMidi:
 def main():
     root = tk.Tk()
     partage = EtatPartage()
+    # Grandes fenêtres adaptées à l'écran (WQHD : ~1240 px par contrôleur,
+    # côte à côte) — la photo et les contrôles grossissent avec la fenêtre.
+    ecran_w = root.winfo_screenwidth()
+    ecran_h = root.winfo_screenheight()
+    largeur = min(1320, max(980, ecran_w // 2 - 40))
+    hauteur = max(820, ecran_h - 80)
     for indice, identifiant in enumerate(partage.deck_layouts()):
         if indice == 0:
             fenetre = root
-            root.geometry("960x880+30+10")
+            root.geometry("%dx%d+10+10" % (largeur, hauteur))
         else:
             fenetre = tk.Toplevel(root)
-            fenetre.geometry("960x880+%d+10" % (40 + indice * 990))
+            fenetre.geometry("%dx%d+%d+10" % (largeur, hauteur, largeur + 20))
         fen = VoletMidi(fenetre, identifiant, partage)
         partage.fenetres.append(fen)
         fenetre.protocol("WM_DELETE_WINDOW", partage.fermer_tout)
