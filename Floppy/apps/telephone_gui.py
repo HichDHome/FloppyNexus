@@ -16,6 +16,7 @@ import subprocess
 import threading
 
 import erreurs
+import interface
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox
@@ -148,7 +149,7 @@ class AssistantTelephone:
         _iconer(root, "floppynexus-telephone.ico", "FloppyNexus.Telephone")
         root.configure(bg=BG)
         root.geometry("720x760")
-        root.minsize(640, 640)
+        root.minsize(430, 360)
 
         self.config_chargee = self._lire_config()
         self._images = []
@@ -184,14 +185,15 @@ class AssistantTelephone:
     # ---------- interface ----------
 
     def _construire(self):
-        entete = RoundedPanel(self.root)
+        parent = interface.volet_defilant(self.root)
+        entete = RoundedPanel(parent)
         entete.pack(fill="x", padx=18, pady=(18, 8))
         tk.Label(entete.content, text="Assistant téléphone", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 17)).pack(anchor="w")
         tk.Label(entete.content, text="Installe les deux applications Android en scannant les QR codes, enregistre la connexion, puis connecte le lecteur. Ensuite tout est automatique.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=640, justify="left").pack(anchor="w", pady=(2, 0))
 
-        self.panneau_qr = RoundedPanel(self.root)
+        self.panneau_qr = RoundedPanel(parent)
         self.panneau_qr.pack(fill="x", padx=18, pady=8)
         tk.Label(self.panneau_qr.content, text="1 · SUR TON TÉLÉPHONE — scanne avec l'appareil photo",
                  bg=PANEL, fg=MUTED, font=("Segoe UI Semibold", 9)).pack(anchor="w")
@@ -217,7 +219,7 @@ class AssistantTelephone:
                       "et désactive l'optimisation de batterie pour l'app (sinon elle s'arrête en veille).",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=660, justify="left").pack(anchor="w", pady=(8, 0))
 
-        panneau_cfg = RoundedPanel(self.root)
+        panneau_cfg = RoundedPanel(parent)
         panneau_cfg.pack(fill="x", padx=18, pady=8)
         tk.Label(panneau_cfg.content, text="2 · CONNEXION PC — enregistrée dans telephone.json",
                  bg=PANEL, fg=MUTED, font=("Segoe UI Semibold", 9)).pack(anchor="w")
@@ -242,7 +244,7 @@ class AssistantTelephone:
         self.statut = tk.Label(panneau_cfg.content, text=" ", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
         self.statut.pack(anchor="w", pady=(8, 0))
 
-        panneau_dossiers = RoundedPanel(self.root)
+        panneau_dossiers = RoundedPanel(parent)
         panneau_dossiers.pack(fill="x", padx=18, pady=8)
         tk.Label(panneau_dossiers.content, text="3 · DOSSIERS À IMPORTER — directement depuis le téléphone (T:)",
                  bg=PANEL, fg=MUTED, font=("Segoe UI Semibold", 9)).pack(anchor="w")
@@ -270,7 +272,7 @@ class AssistantTelephone:
         PillButton(actions_dossiers, "Importer maintenant", self.importer_maintenant, variant="accent").pack(side="left", padx=(8, 0))
         self._rafraichir_dossiers()
 
-        panneau_aide = RoundedPanel(self.root)
+        panneau_aide = RoundedPanel(parent)
         panneau_aide.pack(fill="x", padx=18, pady=(8, 18))
         tk.Label(panneau_aide.content, text="4 · ENSUITE, C'EST AUTOMATIQUE",
                  bg=PANEL, fg=MUTED, font=("Segoe UI Semibold", 9)).pack(anchor="w")
