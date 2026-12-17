@@ -13,11 +13,12 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 3. [Le format `launch.cfg`](#le-format-launchcfg)
 4. [Les disquettes fournies](#les-disquettes-fournies)
 5. [Lancer depuis le téléphone : NFC et QR codes](#lancer-depuis-le-téléphone--nfc-et-qr-codes)
-6. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
-7. [Configuration et journaux](#configuration-et-journaux)
-8. [Sécurité et vie privée](#sécurité-et-vie-privée)
-9. [Dépannage](#dépannage)
-10. [Structure du dépôt](#structure-du-dépôt)
+6. [Le téléphone comme disque réseau](#le-téléphone-comme-disque-réseau)
+7. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
+8. [Configuration et journaux](#configuration-et-journaux)
+9. [Sécurité et vie privée](#sécurité-et-vie-privée)
+10. [Dépannage](#dépannage)
+11. [Structure du dépôt](#structure-du-dépôt)
 
 ---
 
@@ -200,23 +201,36 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 
 ---
 
+## Le téléphone comme disque réseau
+
+Le PC peut aussi monter **tout le stockage du téléphone** comme un disque réseau (`T:` par défaut), en lecture **et** écriture, sans fil :
+
+- **Côté téléphone** : une application serveur SMB (par exemple *SMB Server*) partage « Internal » (stockage interne complet, penser à accorder l'autorisation **« Tous les fichiers »**). L'app de l'exemple écoute sur le **port 4455**.
+- **Côté PC** : icône du Lanceur → menu **Téléphone** → **Connecter**, ou carte **Gestion réseau** → bouton **📱 Téléphone**. Le PC balaie le réseau, trouve le serveur SMB et monte `T:` (lecteur persistant).
+- **Surveillance automatique** : dès que le Lanceur tourne, un petit process caché reconnecte tout seul `T:` quand le téléphone revient sur le Wi-Fi (ballon de notification) et lance l'**import des photos** dès que Syncthing a synchronisé quelques nouveaux fichiers. Désactivable dans `telephone.json` (`"surveillance": false` ou `"import_auto": false`).
+- **Port non standard** : Windows comprend la syntaxe `\\IP@4455\Internal` — gérée automatiquement ; le port se règle dans `telephone.json` (`"port": 4455`).
+- Détails et dépannage : [`TELEPHONE-SETUP.txt`](Floppy/TELEPHONE-SETUP.txt).
+
+---
+
 ## Panneau Rainmeter et applications de bureau
 
 FloppyNexus se pilote aussi depuis un **panneau Rainmeter** (`FloppyNexusPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
 
 | Carte du panneau | Application ouverte | Rôle |
 |---|---|---|
-| Lanceur | Panneau Lanceur (`Lanceur.ini`) | Générateur de lancements, serveur NFC, icône de lancement, journal |
+| Lanceur | Panneau Lanceur (config séparée `Lanceur\Lanceur.ini`) | Générateur de lancements, serveur NFC, icône de lancement, journal — s'ouvre **sans fermer** le tableau de bord |
 | Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight** |
 | Climat | Panneau Daikin Onecta | Splits, horaires, programmation hebdomadaire |
 | Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
-| Surveillance C411 | `c411_gui.py` | Surveillances, catégories C411, téléchargements qBittorrent en direct |
-| Gestion réseau | `stockage_gui.py` | Disques surveillés (réseau ou locaux), ajout/ordre/suppression |
+| Téléphone | Menu de l'icône / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
+| Surveillance C411 | `c411_gui.py` | Surveillances, catégories C411, vitesse qBittorrent en direct |
+| Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
 
 Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
 
 - **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`.
-- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p` ou disques locaux `C:`) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`).
+- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p` ou disques locaux `C:`) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`).
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya, sans configuration supplémentaire.
 

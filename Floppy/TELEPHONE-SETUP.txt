@@ -101,6 +101,20 @@ Pour desactiver seulement l'import auto :
    "import_auto": false
 
 ------------------------------------------------------------
+PORT ET PARTAGE (important)
+------------------------------------------------------------
+
+L'application « SMB Server » (Android) ecoute par defaut sur le
+PORT 4455 (et non le 445 standard). Le script gere ce port tout
+seul (syntaxe \\IP@4455\partage). Si votre app utilise un autre
+port, mettez-le dans telephone.json :
+   "port": 4455
+
+Pour voir TOUT le stockage du telephone (lecture + ecriture) :
+   "partage": "Internal"
+Et accordez l'autorisation « Tous les fichiers » a l'application.
+
+------------------------------------------------------------
 DEPANNAGE
 ------------------------------------------------------------
 - « Telephone introuvable » : l'application serveur SMB du
