@@ -237,6 +237,20 @@ def _nom_port_base(nom: str) -> str:
     return re.sub(r"\s+\d+\s*$", "", nom.strip().lower()).strip()
 
 
+def _resoudre_sortie(cible: str) -> str:
+    """Nom de sortie réel : d'abord le nom exact du deck, puis la base sans
+    compteur — la sortie mémorisée (« AIR 192 6 2 ») doit suivre la
+    renumérotation Windows (« AIR 192 6 1 ») comme les entrées."""
+    _, sorties = _noms_ports_midi()
+    if cible in sorties:
+        return cible
+    base = _nom_port_base(cible)
+    for nom in sorties:
+        if base and _nom_port_base(nom) == base:
+            return nom
+    return cible
+
+
 def appareil_du_port(nom_port: str, deck: dict | None = None) -> str | None:
     bas = nom_port.lower()
     base = _nom_port_base(nom_port)
@@ -1031,6 +1045,8 @@ class MoteurMidi:
         cible = str(self.deck.get("port_sortie") or "").strip()
         if not cible or mido is None:
             return
+        # Suivre la renumérotation Windows : nom exact, sinon base sans numéro.
+        cible = _resoudre_sortie(cible)
         # Backoff : le contrôleur envoie des messages en continu ; sans lui,
         # un port absent (loopMIDI fermé, port renommé) déclencherait une
         # erreur (et une notification) à CHAQUE message — des centaines par
