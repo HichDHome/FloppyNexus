@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.15
+
+- **Deux icônes sur la carte Caméra IP**, dans la même charte que les puces téléphone/appareil photo de la Gestion réseau (pastille 40×40, picto bleu dessiné) : un **dossier** qui ouvre les captures (clips enregistrés, dossier respectant la config) et des **réglages** qui ouvrent le volet Configuration section vidéosurveillance. (Les boutons texte restent aussi disponibles dans les outils rapides.)
+
 ## Nouveautés v1.16.14
 
 - **Deux nouveaux boutons dans les OUTILS RAPIDES** : **⚙ Vidéosurveillance** (ouvre les réglages de la surveillance caméra : détection, clips, dossiers, conservation) et **▤ Dossier des captures** (ouvre le dossier des clips enregistrés — celui des réglages, ou `%LOCALAPPDATA%\Ziskbit\camera` par défaut). L'ouverture du dossier passe par `Launch.vbs` (nouvelle action `captures`), qui lit le dossier configuré dans `%LOCALAPPDATA%\Ziskbit\camera-surveillance.json`.
