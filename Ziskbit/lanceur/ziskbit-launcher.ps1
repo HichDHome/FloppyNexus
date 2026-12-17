@@ -378,8 +378,34 @@ function Start-ScanDrives {
     [void]$ps.AddScript({
         param($etat)
         try {
-            $etat.Drives = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" |
-                Where-Object { $_.Size } | ForEach-Object {
+            # Disques amovibles + cles USB declarees comme disques fixes
+            # (nombreuses cles USB 3.0 et SSD externes) : on relie les lecteurs
+            # logiques aux disques physiques d'interface USB via les partitions.
+            $lecteurs = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2")
+            $disquesUsb = @(Get-CimInstance Win32_DiskDrive | Where-Object {
+                $_.InterfaceType -eq 'USB' -or ($_.MediaType -and $_.MediaType -match 'Removable|External')
+            })
+            if ($disquesUsb.Count) {
+                $partitions = @(Get-CimInstance Win32_DiskDriveToDiskPartition)
+                $liaisons = @(Get-CimInstance Win32_LogicalDiskToPartition)
+                $lettresUsb = @()
+                foreach ($d in $disquesUsb) {
+                    $idDisque = [regex]::Escape($d.DeviceID)
+                    foreach ($p in ($partitions | Where-Object { $_.Antecedent -match $idDisque })) {
+                        $idPart = [regex]::Escape($p.Dependent)
+                        foreach ($l in ($liaisons | Where-Object { $_.Antecedent -match $idPart })) {
+                            $lettre = [regex]::Match($l.Dependent, '"([A-Z]:)"').Groups[1].Value
+                            if ($lettre) { $lettresUsb += $lettre }
+                        }
+                    }
+                }
+                $deja = @($lecteurs | ForEach-Object { $_.DeviceID })
+                $supplement = @(Get-CimInstance Win32_LogicalDisk | Where-Object {
+                    ($lettresUsb -contains $_.DeviceID) -and ($deja -notcontains $_.DeviceID)
+                })
+                $lecteurs = @($lecteurs) + $supplement
+            }
+            $etat.Drives = @($lecteurs | Where-Object { $_.Size } | ForEach-Object {
                     [pscustomobject]@{ Device = $_.DeviceID; Serial = [string]$_.VolumeSerialNumber; VolumeName = [string]$_.VolumeName }
                 })
         } catch { $etat.Drives = @() }
