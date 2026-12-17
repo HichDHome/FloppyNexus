@@ -1,0 +1,303 @@
+LISTE DES BUGS TROUVÉS — HichDHome/Ziskbit
+(Rapport d'analyse — fichiers PowerShell, Python, NSIS, VBS)
+Encodage : UTF-8. Format : une ligne = un problème.
+
+=====================================================================
+1) LANCEUR — Ziskbit/lanceur/ziskbit-launcher.ps1
+=====================================================================
+BUG 1  [moyen]  Correction des launch.cfg : la réécriture utilise
+       "Set-Content -Encoding UTF8" (PowerShell 5.1 = UTF-8 AVEC BOM).
+       Au rechargement, la 1re ligne préfixée de U+FEFF ne matche plus
+       "^\s*(\w+)\s*=" => la première clé du cfg (type= ou path=) est
+       PERDUE. Même problème dans mettre-a-jour-cles-usb.ps1.
+       Correctif : parser en "utf8-sig" ou écrire sans BOM.
+
+BUG 2  [mineur]  Log CAM IP : "Write-Log ... CAM IP/$($d.DeviceID)"
+       — la propriété DeviceID n'existe pas sur l'objet scanné (il a
+       Device/Serial/VolumeName) => texte vide dans le journal.
+
+BUG 3  [mort]  Handler $itemCamera.Add_Click : le premier
+       "if ($script:cameraConfig.StreamUrl) { ...; return }" rend le
+       "elseif ($script:cameraConfig.StreamUrl)" plus bas inatteignable
+       (bloc dupliqué, recherche VLC copiée 3x dans le fichier).
+
+BUG 4  [mineur]  Migration des anciens cfg : la réécriture sur la clé
+       n'a lieu que si le contenu d'origine contient "C:\Floppy". Un
+       cfg avec uniquement d'anciens chemins "C:\Ziskbit\lampe.py" est
+       corrigé en mémoire mais jamais sauvegardé sur la clé.
+
+BUG 5  [mineur]  Get-PythonW : le repli "python SANS tkinter" est mis
+       en cache silencieusement => les volets GUI "ne s'ouvrent pas"
+       sans explication. Journaliser un avertissement visible.
+
+=====================================================================
+2) SERVEUR NFC — Ziskbit/apps/nfc-serveur.py
+=====================================================================
+BUG 6  [majeur]  lancer_action() : l'anti double-tap est INOPÉRANT.
+       L'action est lancée AVANT la vérification du délai ; le message
+       "double tap ignore" arrive après l'exécution d'une 2e fois.
+       Déplacer la vérification du délai AVANT le lancement.
+
+BUG 7  [mineur]  Pas de vérification de l'en-tête Host => DNS
+       rebinding possible depuis un navigateur (ici chaque GET exige
+       le token, donc impact faible, mais à durcir comme c411).
+
+BUG 8  [mineur]  Token passé en paramètre d'URL (?t=...) : finit dans
+       l'historique du téléphone. Prévoir un bouton "régénérer le
+       token" pour révoquer des URLs compromises.
+
+=====================================================================
+9) GameRoulette.ps1 (Ziskbit/apps/)
+=====================================================================
+BUG 9  [majeur]  "$env:ProgramFiles(x86)\Playnite\Playnite.exe" : en
+       PowerShell, $env:ProgramFiles est expansé puis "(x86)" reste
+       littéral => chemin invalide "C:\Program Files(x86)\...".
+       Correctif : "${env:ProgramFiles(x86)}".
+
+BUG 10 [mineur]  Si Playnite est introuvable, le script sort
+       silencieusement sans aucun message.
+
+=====================================================================
+4) INSTALLATEUR — installateur/Ziskbit.nsi
+=====================================================================
+BUG 11 [moyen]  Le fichier commence par TROIS BOM consécutifs
+       (EF BB BF x3). La règle du dépôt impose UN seul BOM.
+
+BUG 12 [moyen]  Deux sections Rainmeter en double :
+       SEC_RAINMETER (install silencieux /S) ET SEC_RM (install
+       interactif). Deux cases qui installent le même logiciel ;
+       SEC_RAINMETER n'a pas de description dans la page composants.
+
+BUG 13 [cosmétique]  Description de SEC_RM : "Télécharge... non :
+       Rainmeter est embarqué..." — résidu d'édition visible.
+
+BUG 14 [mineur]  Désinstalleur : le message parle de conserver les
+       données dans $INSTDIR alors que les configs vivent dans
+       %LOCALAPPDATA%\Ziskbit. Message trompeur.
+
+BUG 15 [cosmétique]  Commentaire "fait par le workflow" alors que la
+       compilation GitHub Actions a été retirée.
+
+=====================================================================
+5) RAINMETER/Launch.vbs + construire-exe.ps1
+=====================================================================
+BUG 16 [majeur]  Launch.vbs référence des exécutables JAMAIS
+       construits : Ziskbit-Eclairage.exe, Ziskbit-Climat.exe,
+       Ziskbit-Generateur.exe, Ziskbit-C411.exe, Ziskbit-Stockage.exe,
+       Ziskbit-Configuration.exe, Ziskbit-Telephone.exe,
+       Ziskbit-Midi.exe, Ziskbit-Ecran.exe. construire-exe.ps1 ne
+       produit que Ziskbit.exe (Configuration) et Ziskbit-Lanceur.exe.
+       "apps\Ziskbit-Configuration.exe" ne sera jamais trouvé (le vrai
+       fichier s'appelle Ziskbit.exe) => toujours le fallback .py.
+       Soit produire ces exécutables, soit corriger les noms.
+
+=====================================================================
+6) DIVERS SCRIPTS
+=====================================================================
+BUG 17 [cosmétique]  ecrans.ps1 : le commentaire dit "il faut 3 écrans
+       actifs", le code en exige >= 2.
+
+BUG 18 [mineur]  PsychoData.ps1 écrit favoris.json dans apps/ mais seul
+       historique.json est gitigné => risque de commit accidentel.
+       (Ziskbit/.gitignore)
+
+BUG 19 [mineur]  PsychoData.ps1 : "$ErrorActionPreference =
+       SilentlyContinue" global => erreurs invisibles.
+
+=====================================================================
+7) SERVICE C411 — Ziskbit/apps/c411-service.py
+=====================================================================
+BUG 20 [BLOQUANT]  Dashboard HTML, JS : el("surv-cat").value=""
+       — l'élément id="surv-cat" N'EXISTE PAS dans la page (les champs
+       sont surv-nom / surv-domaine / surv-sous / surv-libre).
+       document.getElementById renvoie null => TypeError => 
+       envoyerSurv() jamais appelé => cliquer "＋ Ajouter" ou
+       "Enregistrer" (édition) NE FAIT RIEN, sans message d'erreur.
+       Correctif : supprimer la ligne "el("surv-cat").value="";".
+
+BUG 21 [moyen]  GET /status, /reglages, /surveillances, /torrents sans
+       token + aucune vérification de l'en-tête Host => DNS rebinding
+       possible : un site web peut lire surveillances/réglages/torrents
+       à distance. Correctif : rejeter tout Host != 127.0.0.1:<port>.
+
+BUG 22 [mineur]  dashboard_html() : le token est injecté dans le JS
+       ("const JETON=\"__JETON__\"") sans échappement JSON. Sans risque
+       avec un token_urlsafe, fragile si édité à la main.
+
+BUG 23 [perf]  /rainmeter appelle torrents_payload() qui refait un
+       LOGIN COMPLET à la WebUI qBittorrent à chaque interrogation du
+       skin (~17 000 sessions/jour pour un refresh 5 s). Cacher la
+       session (cookie) et les vitesses 2-3 s.
+
+BUG 24 [mineur]  Handler.log_message écrit CHAQUE requête HTTP dans le
+       journal, y compris le polling /status du dashboard toutes les
+       3 s => ~1 Mo de bruit/mois. Filtrer les /status.
+
+BUG 25 [style]  __import__("hmac") inline dans do_POST alors qu'un
+       import hmac en tête suffirait.
+
+BUG 26 [données perso]  DOSSIER_CATEGORIES = r"\\hichem\p" en dur
+       dans le code (contre la règle "aucune donnée personnelle").
+
+BUG 27 [mineur]  verifier_nouveaux_telechargements() : clé de dédou-
+       blonnage (nom, added_on) — deux torrents du même nom ajoutés à
+       la même seconde => collision (rare).
+
+=====================================================================
+8) SERVICE MIDI — Ziskbit/apps/midi-nexus.py
+=====================================================================
+BUG 28 [majeur]  args.split() casse les chemins avec espaces :
+       - lancer_disquette() : subprocess.Popen([app] + arguments.split())
+       - executer_action() type launch_exe : args.split()
+       Un args="C:\Mes Jeux\le jeu.exe" -fullscreen devient
+       ['C:\Mes', 'Jeux\le', ...]. Utiliser un découpage qui respecte
+       les guillemets (style ligne de commande Windows).
+
+BUG 29 [majeur, à vérifier]  Client obs-websocket v5 : opcodes
+       Identify/Identified inversés.
+       - Le client envoie {"op": 1, ...} alors que Identify = op 2
+         (op 1 = Hello, serveur -> client uniquement).
+       - Le succès est traité sur op == 2 alors que Identified = op 3.
+       - L'op 3 (succès !) déclenche l'erreur "mot de passe incorrect".
+       Selon la spec, OBS refermerait la connexion (opcode invalide)
+       => aucune action OBS ne peut aboutir. À tester avec le bouton
+       "Tester OBS" et corriger : envoyer op 2, accepter op 3.
+
+BUG 30 [mineur]  _obs_lire_trame() : trames WebSocket fragmentées
+       (FIN=0 / op 0 de continuation) et ping/pong non gérés.
+
+BUG 31 [mineur]  corps_rainmeter() : badge={badge} injecté sans
+       échappement dans "key=value;..." — un badge contenant ";" ou
+       "=" casse le parsing du skin Rainmeter.
+
+BUG 32 [cosmétique]  Les note_off (note_on vélocité 0) tombent dans la
+       branche "message hors note/cc" et polluent le diagnostic
+       messages_recents.
+
+BUG 33 [perf]  Pendant le MIDI Learn, apprendre_actif() relit le
+       fichier sur disque À CHAQUE message MIDI (centaines/s avec un
+       fader). Mettre en cache ~0,2 s.
+
+BUG 34 [mineur]  envoyer_raccourci() : les caractères spéciaux SendKeys
+       (^ % + ~ ( ) { } [ ]) saisis comme touche unique ne sont pas
+       échappés => raccourci silencieusement faux. Chaque hotkey lance
+       aussi un powershell.exe (~300 ms de latence).
+
+BUG 35 [sécurité/doc]  executer_action() type "commande" utilise
+       subprocess.Popen(..., shell=True) — seul shell=True du dépôt.
+       Acceptable (config locale) mais à documenter.
+
+=====================================================================
+9) VOLET MIDI — Ziskbit/apps/midi_gui.py
+=====================================================================
+BUG 36 [majeur]  MOTS_CLES_PORTS dupliqué et DIVERGENT de celui du
+       service :
+       - midi-nexus : TFP = ("trigger","m-audio","air 192"),
+         KeyLab = ("keylab","arturia","midicontrol")
+       - midi_gui  : TFP = ("trigger","m-audio"),
+         KeyLab = ("keylab","arturia")
+       Conséquence : le MIDI Learn (_sur_apprentissage) route avec SA
+       table => un TFP branché via l'interface AIR 192 ou un KeyLab via
+       MIDI Control Center n'est PAS reconnu au moment du Learn
+       ("aucun contrôle connu ne correspond") alors que le service,
+       lui, le reconnaît. Utiliser midi_nexus.appareil_du_port().
+
+BUG 37 [moyen]  _tester() appelle midi_nexus.executer_action() dans le
+       thread UI. Pour un mapping "hotkey", envoyer_raccourci() fait
+       subprocess.run(powershell, timeout=6) => fenêtre FIGÉE jusqu'à
+       6 s à chaque clic sur "Tester". Déporter dans un thread.
+
+BUG 38 [moyen]  _ouvrir_guide() écrit le HTML converti dans
+       C:\Ziskbit\docs\ (chemin.with_suffix(".html")). Ce dossier est
+       créé par l'installeur admin avec des ACL par défaut de C:\
+       (lecture seule pour un utilisateur standard) => l'écriture
+       échoue et le fallback ouvre le .md brut. Écrire dans %TEMP% ou
+       %LOCALAPPDATA%\Ziskbit.
+
+BUG 39 [mineur]  _entry_vue() utilise setdefault(...) => MUTATION du
+       deck partagé pendant un simple dessin/lecture. Un .get()
+       suffirait ; risque d'entrées vides si un enregistrement suit.
+
+BUG 40 [mort]  EtatPartage.fermer_tout() recharge le deck dans chaque
+       fenêtre puis détruit la fenêtre sans s'en servir — code sans
+       effet.
+
+=====================================================================
+10) VOLET ÉCLAIRAGE — Ziskbit/apps/lampe_gui.py
+=====================================================================
+BUG 41 [moyen]  _lister_appareils_openrgb() (connexion TCP au serveur
+       SDK OpenRGB) est appelée directement dans le handler du bouton
+       "Rechercher les appareils" => INTERFACE GELÉE pendant la
+       connexion/timeout. La recherche Tuya, elle, passe par le pool
+       de threads — faire pareil pour OpenRGB.
+
+BUG 42 [perf]  _make_wheel_image() : roue chromatique générée pixel par
+       pixel en pur Python (192x192 + PhotoImage.put ligne par ligne)
+       => ~1-2 s de latence au lancement du volet. Utiliser Pillow
+       (déjà une dépendance) ou cacher un PNG.
+
+BUG 43 [mineur]  toggle() décide "on"/"off" en lisant le LIBELLÉ de la
+       carte ("Allumée" in state_label.cget("text")). Si la carte
+       affiche "Commande en cours…" ou "Hors ligne — …", le bouton
+       envoie "on" même si la lampe est allumée. Conserver un état
+       booléen par carte.
+
+BUG 44 [mineur]  Courses (races) bénignes : _reconstruire_items()
+       remplace self.items pendant que le ThreadPoolExecutor exécute
+       encore des commandes sur les anciens items (tâches détenant une
+       référence) ; _fade_power() dort 2,5 s dans un worker => 4
+       extinctions simultanées saturent le pool de 4.
+
+=====================================================================
+11) PROBLÈMES DE DÉPÔT (règles AGENTS.md / cohérence)
+=====================================================================
+BUG 45 [majeur]  Doublon DIVERGENT : mettre-a-jour-apps.ps1 existe à la
+       racine ET dans Ziskbit/ avec des contenus différents (la racine
+       gère MidiAppareil.ps1 et désactive le skin avant suppression).
+       L'installateur n'en embarque aucun ; le README-FR dit de
+       prendre celui de la racine. Garder un seul fichier.
+       + Ziskbit/Mettre-a-jour-les-applications.vbs : doublon exact
+       (md5 identique) de celui de la racine.
+
+BUG 46 [obsolète]  docs/README.txt : anglais, obsolète ("Source files
+       staged here, nothing installed") — le dashboard Daikin est
+       intégré sous Ziskbit/scripts/dashboard/. À supprimer.
+
+BUG 47 [données perso]  Contre la règle "aucune donnée personnelle" :
+       - \\HICHEM\j / \\HICHEM\p en défaut dans stockage-service.py,
+         stockage_gui.py, erreurs.py
+       - IPs 192.168.1.x en défaut dans lampe.py, camera-surveillance.py,
+         configuration_gui.py
+       - Ziskbit/launch.cfg (config de test avec l'IP de la caméra)
+         versionné.
+
+BUG 48 [encodages]  Règle du dépôt : .ps1 = UTF-8 avec BOM + CRLF.
+       Non conforme : musique.ps1, ecrans.ps1, GameRoulette.ps1,
+       PsychoData.ps1, c411-configurer.ps1, c411-control.ps1,
+       MidiAppareil.ps1 (sans BOM) ; c411-*.ps1, ecrans.ps1,
+       musique.ps1 en LF ; installateur/Ziskbit.nsi = TRIPLE BOM.
+
+BUG 49 [poids]  Binaires reconstruisibles versionnés :
+       - Ziskbit/apps/Ziskbit.exe : 68 Mo (PyInstaller, reconstruisible
+         via construire-exe.ps1) — 2/3 du poids du dépôt
+       - Ziskbit/apps/modeles/yolov8n.onnx : 13 Mo
+       - rainmeter/Ziskbit-Panel.rmskin : reconstruisible via
+         construire-rmskin.py
+       Mieux : Releases GitHub ou Git LFS.
+
+=====================================================================
+RÉCAPITULATIF DES PRIORITÉS
+=====================================================================
+1. BUG 20  c411-service.py : dashboard "Surveillances" inutilisable
+           (ajout/édition cassés) — corriger la ligne surv-cat.
+2. BUG 29  midi-nexus.py : vérifier/corriger les opcodes obs-websocket
+           (envoyer op 2, accepter op 3).
+3. BUG 28  midi-nexus.py : args.split() -> découpage avec guillemets.
+4. BUG 36  midi_gui.py : utiliser la table de ports du service
+           (MIDI Learn rate les ports AIR 192 / MIDI Control Center).
+5. BUG 37  midi_gui.py : déporter _tester() hors du thread UI.
+6. BUG 41  lampe_gui.py : scanner OpenRGB dans le pool de threads.
+7. BUG 9   GameRoulette.ps1 : ${env:ProgramFiles(x86)}.
+8. BUG 6   nfc-serveur.py : anti double-tap avant lancement.
+9. BUG 1   lanceur : BOM dans les launch.cfg réécrits.
+10. BUG 21 c411-service.py : vérifier l'en-tête Host (DNS rebinding).
