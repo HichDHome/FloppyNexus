@@ -8,9 +8,11 @@ doit pouvoir l'ouvrir (bouton dédié, serveur démarré au besoin).
 """
 
 import importlib.util
+import os
 import socket
 import subprocess
 import sys
+import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
@@ -156,6 +158,60 @@ class PillButton(tk.Canvas):
                             smooth=True, fill=fond, outline="")
         self.create_text(w/2, h/2, text=self.label, fill=texte,
                          font=("Segoe UI", 10, "bold"))
+
+
+def copier_presse_papiers(texte: str, racine=None) -> tuple[bool, str]:
+    """Copie du texte sans jamais bloquer l'interface.
+
+    root.clipboard_append() peut attendre indefiniment quand une autre
+    application (gestionnaire de presse-papiers, DAW...) garde le
+    presse-papiers verrouille : la fenetre entiere se fige. L'API
+    Windows echoue au contraire immediatement si le presse-papiers est
+    occupe : on reessaie ~1 s puis on rend la main avec un message clair.
+    """
+    if os.name != "nt":
+        try:
+            racine.clipboard_clear()
+            racine.clipboard_append(texte)
+            return True, ""
+        except Exception as exc:
+            return False, erreurs.complet(exc, "Copie dans le presse-papiers")
+    try:
+        import ctypes
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        # Types explicites : sans eux, les handles 64 bits sont tronques en
+        # int 32 (access violation des la premiere copie sur Windows 64 bits).
+        user32.OpenClipboard.argtypes = [ctypes.c_void_p]
+        user32.SetClipboardData.argtypes = [ctypes.c_uint, ctypes.c_void_p]
+        user32.SetClipboardData.restype = ctypes.c_void_p
+        kernel32.GlobalAlloc.argtypes = [ctypes.c_uint, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = ctypes.c_void_p
+        CF_UNICODETEXT = 13
+        GMEM_FIXED = 0x0000
+        brut = texte.encode("utf-16-le") + b"\x00\x00"
+        for _essai in range(50):          # ~1 s au total
+            if user32.OpenClipboard(None):
+                try:
+                    user32.EmptyClipboard()
+                    pointeur = kernel32.GlobalAlloc(GMEM_FIXED, len(brut))
+                    if not pointeur:
+                        return False, ("Copie impossible : plus assez de mémoire "
+                                       "pour le presse-papiers.")
+                    ctypes.memmove(pointeur, brut, len(brut))
+                    if not user32.SetClipboardData(CF_UNICODETEXT, pointeur):
+                        kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+                        kernel32.GlobalFree(pointeur)
+                        return False, ("Copie impossible : le presse-papiers a refusé le texte "
+                                       "(réessaie, puis redémarre le volet si ça persiste).")
+                    return True, ""
+                finally:
+                    user32.CloseClipboard()
+            time.sleep(0.02)
+        return False, ("Presse-papiers occupé par une autre application : "
+                       "ferme-la (ou réessaie dans un instant), la fenêtre reste utilisable.")
+    except Exception as exc:
+        return False, erreurs.complet(exc, "Copie dans le presse-papiers")
 
 
 class TagsNfc:
@@ -323,9 +379,11 @@ class TagsNfc:
             messagebox.showwarning("Supprimer l'action", message, parent=self.root)
 
     def copier(self, url: str):
-        self.root.clipboard_clear()
-        self.root.clipboard_append(url)
-        self._statut("URL copiée : colle-la dans NFC Tools (Écrire > Ajouter un enregistrement > URL).")
+        ok, message = copier_presse_papiers(url, racine=self.root)
+        if ok:
+            self._statut("URL copiée : colle-la dans NFC Tools (Écrire > Ajouter un enregistrement > URL).")
+        else:
+            self._statut(message, erreur=True)
 
     def tester(self, nom: str):
         try:
