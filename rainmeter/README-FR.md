@@ -25,6 +25,12 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.8.4
+
+- **Bouton Photos intégré à la carte Gestion réseau** : le rond bleu-gris qui flottait devient un carré arrondi pastel (même style que les icônes de cartes), aligné sur la ligne du titre, avec un pictogramme appareil photo dessiné dans la couleur des icônes.
+- **Débit réseau en unités françaises** : « ↓ 8,0 Ko/s ↑ 1,2 Mo/s » au lieu de « ↓ 8.0 k ↑ 1.1 k /s » (échelle automatique o/s → Ko/s → Mo/s → Go/s).
+- **Police du débit et du badge de version plus discrètes** (réduites d'un cran).
+
 ## Nouveautés v1.8.3
 
 - **Jauges Gestion réseau réparées** : la réparation v1.8.2 avait laissé des réglages `Y=...W=...` collés (clés d'une seule lettre) — les barres de jauge et leurs libellés ne s'affichaient plus. Toutes les lignes sont maintenant propres.
