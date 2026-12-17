@@ -100,7 +100,7 @@ def url_action(ip: str, port: int, token: str, nom: str) -> str:
 
 
 def construire_launch_cfg(type_action: str, champs: dict) -> str:
-    """Le contenu du launch.cfg, identique a ce qu'attend floppy-launcher.ps1."""
+    """Le contenu du launch.cfg, identique a ce qu'attend ziskbit-launcher.ps1."""
     lignes = ["# Genere par nfc-generateur.py le "
               f"{datetime.now():%d/%m/%Y %H:%M}", ""]
     if type_action == "steam":
@@ -150,7 +150,7 @@ def ajouter_action_nfc(nom: str, action: dict) -> None:
     config = lire_nfc_config()
     if not config:
         raise RuntimeError("nfc.json introuvable : lance une fois le serveur NFC "
-                           "(menu Floppy -> Serveur NFC) pour le creer.")
+                           "(menu Ziskbit -> Serveur NFC) pour le creer.")
     actions = config.get("actions") if isinstance(config.get("actions"), dict) else {}
     actions[nom] = action
     config["actions"] = actions
@@ -189,7 +189,7 @@ def ecrire_qr(texte: str, cible: Path) -> bool:
 #  Enregistrement automatique d'une disquette (appele par le lanceur)
 # ---------------------------------------------------------------------
 def parser_launch_cfg(texte: str) -> dict:
-    """Les cles d'un launch.cfg, meme regles que floppy-launcher.ps1."""
+    """Les cles d'un launch.cfg, meme regles que ziskbit-launcher.ps1."""
     champs: dict[str, str] = {}
     for ligne in texte.splitlines():
         m = re.match(r"^\s*(\w+)\s*=\s*(.+?)\s*$", ligne)
@@ -228,7 +228,7 @@ def action_depuis_cfg(champs: dict, racine: str = "") -> dict | None:
 def enregistrer_disquette(nom: str, chemin_cfg: Path, racine: str = "", ip: str = "") -> int:
     """Conserve le launch.cfg d'une nouvelle disquette et cree son tag NFC + QR.
 
-    Appele sans interface par floppy-launcher.ps1 quand une cle USB presente
+    Appele sans interface par ziskbit-launcher.ps1 quand une cle USB presente
     un launch.cfg encore inconnu (option --enregistrer-disquette). La page
     « Ecriture des tags » du serveur NFC liste automatiquement la nouvelle
     action, avec son QR code.
@@ -407,8 +407,8 @@ def _iconer(fenetre, fichier, identifiant):
 class Generateur:
     def __init__(self):
         self.root = tk.Tk()
-        self.root.title("Générateur de lancements - FloppyNexus")
-        _iconer(self.root, "floppynexus-nfc.ico", "FloppyNexus.Generateur")
+        self.root.title("Générateur de lancements - Ziskbit")
+        _iconer(self.root, "ziskbit-nfc.ico", "Ziskbit.Generateur")
         self.root.geometry("760x640")
         self.root.minsize(680, 560)
 
@@ -478,7 +478,7 @@ class Generateur:
             self.avertissement_nfc = tk.Label(
                 self.root, fg="#b44f5d", justify="left",
                 text="nfc.json introuvable : il sera cree automatiquement a la "
-                     "generation (ou lance une fois le serveur NFC, menu Floppy).")
+                     "generation (ou lance une fois le serveur NFC, menu Ziskbit).")
             self.avertissement_nfc.pack(anchor="w", padx=16, pady=(6, 0))
         else:
             self.avertissement_nfc = None
@@ -719,7 +719,7 @@ class Generateur:
 
 def main() -> int:
     if "--enregistrer-disquette" in sys.argv:
-        # Mode sans interface, appele par floppy-launcher.ps1 a l'insertion
+        # Mode sans interface, appele par ziskbit-launcher.ps1 a l'insertion
         # d'une cle USB portant un launch.cfg encore inconnu.
         import argparse
         parser = argparse.ArgumentParser(

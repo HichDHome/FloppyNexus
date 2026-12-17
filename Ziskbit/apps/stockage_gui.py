@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Interface locale « Gestion réseau » de FloppyNexus : disques surveillés par le skin.
+"""Interface locale « Gestion réseau » de Ziskbit : disques surveillés par le skin.
 
 Permet d'ajouter, renommer, réordonner et supprimer les disques (partages réseau
 du PC serveur ou disques locaux comme C:\\) affichés sur le panneau Rainmeter,
@@ -37,7 +37,9 @@ DISQUES_DEFAUT = [
     {"nom": "Cloud (J)", "chemin": "\\\\SERVEUR\\j"},
     {"nom": "Plex (P)", "chemin": "\\\\SERVEUR\\p"},
 ]
-FICHIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "FloppyNexus" / "stockage.json"
+import migration_appdata
+
+FICHIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit" / "stockage.json"
 PORT_DEFAUT = 8415
 
 
@@ -204,8 +206,8 @@ def mesurer_local(disques: list) -> list:
 class GestionReseau:
     def __init__(self, root: tk.Tk):
         self.root = root
-        root.title("FloppyNexus · Gestion réseau")
-        _iconer(root, "floppynexus-reseau.ico", "FloppyNexus.Reseau")
+        root.title("Ziskbit · Gestion réseau")
+        _iconer(root, "ziskbit-reseau.ico", "Ziskbit.Reseau")
         root.configure(bg=BG)
         root.geometry("760x880")
         root.minsize(460, 380)
@@ -655,7 +657,7 @@ class GestionReseau:
 
     def demarrer_service(self):
         candidats = [
-            Path(r"C:\Floppy\runtime\Python\pythonw.exe"),
+            Path(r"C:\Ziskbit\runtime\Python\pythonw.exe"),
             Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python" / "Python312" / "pythonw.exe",
         ]
         pythonw = next((c for c in candidats if c.is_file()), None)

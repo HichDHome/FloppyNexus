@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Volet « MIDI » de FloppyNexus : pilotage des contrôleurs MIDI.
+"""Volet « MIDI » de Ziskbit : pilotage des contrôleurs MIDI.
 
 Deux volets dessinés d'après les layouts (Trigger Finger Pro, KeyLab
 Essential 49 MK4), éditeur d'actions complet (programme, disquette .cfg,
@@ -25,7 +25,7 @@ import interface
 DOSSIER = Path(__file__).resolve().parent
 CHEMIN_SERVICE = DOSSIER / "midi-nexus.py"
 URL_ETAT = "http://127.0.0.1:8416/etat"
-FICHIER_LEARN = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "floppynexus_midi_learn.json"
+FICHIER_LEARN = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "ziskbit_midi_learn.json"
 
 BG = "#eff1f7"
 PANEL = "#ffffff"
@@ -85,7 +85,7 @@ def _iconer(fenetre, fichier, identifiant):
     except Exception:
         try:
             if os.name == "nt":
-                fenetre.iconbitmap(str(DOSSIER / "floppynexus-reseau.ico"))
+                fenetre.iconbitmap(str(DOSSIER / "ziskbit-reseau.ico"))
         except Exception:
             pass
 
@@ -194,11 +194,11 @@ class VoletMidi:
         self.service_proc = None
         self.dernier_etat = {}
 
-        root.title("FloppyNexus — MIDI")
+        root.title("Ziskbit — MIDI")
         root.configure(bg=BG)
         root.geometry("960x860")
         root.minsize(760, 620)
-        _iconer(root, "floppynexus-reseau.ico", "midi")
+        _iconer(root, "ziskbit-reseau.ico", "midi")
         root.protocol("WM_DELETE_WINDOW", self._fermer)
 
         parent = interface.volet_defilant(root)
@@ -576,7 +576,7 @@ class VoletMidi:
         if type_action == "launch_exe":
             self.aide_type.config(text="Chemin du programme à lancer (.exe). Arguments : séparés par des espaces, ex : WMP --minimized.")
         elif type_action == "disquette":
-            self.aide_type.config(text="Fichier .cfg au format disquette FloppyNexus (type= exe, url ou steam ; app=, url=, appid=...).")
+            self.aide_type.config(text="Fichier .cfg au format disquette Ziskbit (type= exe, url ou steam ; app=, url=, appid=...).")
         elif type_action == "url":
             self.aide_type.config(text="Adresse complète, ex : https://youtube.com/tv")
         elif type_action == "hotkey":
@@ -657,7 +657,7 @@ class VoletMidi:
             self.statut.config(text="Service MIDI arrêté — les contrôleurs sont ignorés.", fg=DANGER)
             return
         if not etat.get("mido"):
-            self.statut.config(text="Bibliothèque mido absente : réinstalle FloppyNexus avec l'option « Contrôleurs MIDI ».", fg=DANGER)
+            self.statut.config(text="Bibliothèque mido absente : réinstalle Ziskbit avec l'option « Contrôleurs MIDI ».", fg=DANGER)
             return
         ports = ", ".join(etat.get("ports") or []) or "aucun contrôleur branché"
         profil = etat.get("profil") or "global"

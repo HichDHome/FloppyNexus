@@ -1,4 +1,4 @@
-﻿param(
+﻿﻿param(
     [ValidateSet('connecter','deconnecter','statut','partager','surveiller')]
     [string]$Action = 'connecter'
 )
@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 
 $configPath = Join-Path $PSScriptRoot 'telephone.json'
-$logPath    = Join-Path $env:TEMP 'floppynexus-telephone.log'
+$logPath    = Join-Path $env:TEMP 'ziskbit-telephone.log'
 
 function Write-Log {
     param([string]$Message)
@@ -83,7 +83,7 @@ function Get-MessageErreurNet {
     param([string]$Sortie, [string]$Lecteur)
     if ($Sortie -match 'syst[èe]me (\d+)') { $code = $Matches[1] } else { return '' }
     switch ($code) {
-        '85'   { return "Le lecteur $Lecteur est déjà occupé par un ancien montage. FloppyNexus le libère et réessaie automatiquement ; si l'erreur revient, clic droit sur le lecteur dans Ce PC → Déconnecter, puis relance la connexion." }
+        '85'   { return "Le lecteur $Lecteur est déjà occupé par un ancien montage. Ziskbit le libère et réessaie automatiquement ; si l'erreur revient, clic droit sur le lecteur dans Ce PC → Déconnecter, puis relance la connexion." }
         '67'   { return "Le partage demandé n'existe pas (ou pas sous ce nom) sur le téléphone. Vérifie le nom du partage affiché par l'application serveur du téléphone." }
         '53'   { return "Le téléphone n'a pas répondu à cette adresse. Vérifie que l'application serveur est démarrée sur le téléphone et que l'IP est correcte." }
         '51'   { return "Le PC n'arrive plus à joindre le réseau. Vérifie la connexion Wi-Fi des deux appareils." }
@@ -144,7 +144,7 @@ function Connect-Telephone {
 }
 
 function Show-Popup {
-    param([string]$Message, [string]$Titre = 'FloppyNexus · Téléphone', [string]$Type = 'Information')
+    param([string]$Message, [string]$Titre = 'Ziskbit · Téléphone', [string]$Type = 'Information')
     [System.Windows.Forms.MessageBox]::Show($Message, $Titre, 'OK', $Type) | Out-Null
 }
 
@@ -228,7 +228,7 @@ try {
                 }
             }
             if (-not $ip) {
-                Show-Popup "Téléphone introuvable sur le réseau.`n`nVérifie : l'application serveur (WebDAV) est démarrée sur le téléphone, le PC et le téléphone sont sur le même Wi-Fi.`n`nTu peux aussi noter l'IP du téléphone dans Floppy\telephone.json (champ « ip »)." 'FloppyNexus · Téléphone' 'Warning'
+                Show-Popup "Téléphone introuvable sur le réseau.`n`nVérifie : l'application serveur (WebDAV) est démarrée sur le téléphone, le PC et le téléphone sont sur le même Wi-Fi.`n`nTu peux aussi noter l'IP du téléphone dans Ziskbit\telephone.json (champ « ip »)." 'Ziskbit · Téléphone' 'Warning'
                 exit 1
             }
             $essai = Connect-Telephone -Cfg $cfg -Ip $ip
@@ -237,17 +237,17 @@ try {
                 $lisible = Get-MessageErreurNet -Sortie $detail -Lecteur $cfg.lecteur
                 $conseil = ''
                 if ($detail -match 'système 5|1326') {
-                    $conseil = "`n`nAccès refusé : dans l'application du téléphone, active l'accès invité, ou note l'utilisateur et le mot de passe dans Floppy\telephone.json (champs « utilisateur » et « mot_de_passe »)."
+                    $conseil = "`n`nAccès refusé : dans l'application du téléphone, active l'accès invité, ou note l'utilisateur et le mot de passe dans Ziskbit\telephone.json (champs « utilisateur » et « mot_de_passe »)."
                 } elseif ($detail -match 'système 1244|1272') {
-                    $conseil = "`n`nWindows refuse l'authentification : définis un utilisateur et un mot de passe dans l'application du téléphone, puis note-les dans Floppy\telephone.json (champs « utilisateur » et « mot_de_passe »)."
+                    $conseil = "`n`nWindows refuse l'authentification : définis un utilisateur et un mot de passe dans l'application du téléphone, puis note-les dans Ziskbit\telephone.json (champs « utilisateur » et « mot_de_passe »)."
                 } elseif ($detail -match 'système 67|53') {
                     $conseil = "`n`nLe serveur répond mais Windows n'a pas pu monter le lecteur.`n- Si l'application du téléphone est un serveur SMB : Windows ne sait se connecter qu'au port 445, qu'Android ne peut pas ouvrir sans root. Installe une application « WebDAV Server » à la place (QR code dans l'assistant) et note son port (souvent 8080) dans le champ « Port ».`n- Sinon, vérifie que le serveur est démarré et que le champ « Port » correspond bien au port affiché par l'application."
                 }
                 Write-Log "  -> échec connexion : $detail"
                 if ($lisible) {
-                    Show-Popup "Connexion impossible au téléphone ($ip).`n`n$lisible`n`nDétail technique : $detail$conseil" 'FloppyNexus · Téléphone' 'Error'
+                    Show-Popup "Connexion impossible au téléphone ($ip).`n`n$lisible`n`nDétail technique : $detail$conseil" 'Ziskbit · Téléphone' 'Error'
                 } else {
-                    Show-Popup "Connexion impossible au téléphone ($ip).`n`nDétail : $detail$conseil" 'FloppyNexus · Téléphone' 'Error'
+                    Show-Popup "Connexion impossible au téléphone ($ip).`n`nDétail : $detail$conseil" 'Ziskbit · Téléphone' 'Error'
                 }
                 exit 1
             }
@@ -279,7 +279,7 @@ try {
             }
             $chemin = $cfg.phototheque
             if (-not $chemin -or -not (Test-Path -LiteralPath $chemin)) {
-                Show-Popup "Indique d'abord le dossier de la Photothèque dans Floppy\telephone.json (champ « phototheque »), par exemple C:\Phototheque." 'FloppyNexus · Partage Photothèque' 'Warning'
+                Show-Popup "Indique d'abord le dossier de la Photothèque dans Ziskbit\telephone.json (champ « phototheque »), par exemple C:\Phototheque." 'Ziskbit · Partage Photothèque' 'Warning'
                 exit 1
             }
             $nom = 'Phototheque'
@@ -293,14 +293,14 @@ try {
             Show-Popup "Photothèque partagée : \\$(hostname)\$nom`n`nVisible depuis « Réseau » sur les autres appareils (lecture seule)."
         }
         'surveiller' {
-            $mutexWatch = New-Object System.Threading.Mutex($false, 'Local\FloppyNexusTelWatcher')
+            $mutexWatch = New-Object System.Threading.Mutex($false, 'Local\ZiskbitTelWatcher')
             if (-not $mutexWatch.WaitOne(0)) { exit 0 }
 
             $notify = New-Object System.Windows.Forms.NotifyIcon
             try { $notify.Icon = [System.Drawing.SystemIcons]::Information } catch {}
             $notify.Visible = $true
             function Show-Ballon {
-                param([string]$Message, [string]$Titre = 'FloppyNexus · Téléphone')
+                param([string]$Message, [string]$Titre = 'Ziskbit · Téléphone')
                 try {
                     $notify.BalloonTipTitle = $Titre
                     $notify.BalloonTipText = $Message
@@ -316,7 +316,7 @@ try {
                 }
             } catch {}
 
-            $marqueurPath = Join-Path $env:TEMP 'floppynexus-import-auto.txt'
+            $marqueurPath = Join-Path $env:TEMP 'ziskbit-import-auto.txt'
 
             while ($true) {
                 Start-Sleep -Seconds 20
@@ -381,9 +381,9 @@ catch {
     $lecteur = if ($cfg) { $cfg.lecteur } else { 'T:' }
     $lisible = Get-MessageErreurNet -Sortie $brut -Lecteur $lecteur
     if ($lisible) {
-        Show-Popup "Une erreur est survenue pendant « $Action ».`n`n$lisible`n`nDétail technique : $brut`n`nJournal complet : $logPath" 'FloppyNexus · Téléphone' 'Error'
+        Show-Popup "Une erreur est survenue pendant « $Action ».`n`n$lisible`n`nDétail technique : $brut`n`nJournal complet : $logPath" 'Ziskbit · Téléphone' 'Error'
     } else {
-        Show-Popup "Une erreur inattendue est survenue pendant « $Action ».`n`nDétail : $brut`n`nJournal complet : $logPath" 'FloppyNexus · Téléphone' 'Error'
+        Show-Popup "Une erreur inattendue est survenue pendant « $Action ».`n`nDétail : $brut`n`nJournal complet : $logPath" 'Ziskbit · Téléphone' 'Error'
     }
     exit 1
 }

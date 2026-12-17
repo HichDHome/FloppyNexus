@@ -21,15 +21,15 @@ function Erreur($msg) { Write-Host $msg -ForegroundColor Red }
 
 try {
     $inst = $null
-    try {
-        $cle = Get-ItemProperty 'HKLM:\SOFTWARE\Ziskbit' -ErrorAction SilentlyContinue
-        if (-not $cle) { $cle = Get-ItemProperty 'HKLM:\SOFTWARE\FloppyNexus' -ErrorAction SilentlyContinue }
-        if ($cle -and $cle.InstallDir -and (Test-Path $cle.InstallDir)) { $inst = $cle.InstallDir }
-    } catch {}
+    $racines = @('C:\Ziskbit', (Join-Path $env:LOCALAPPDATA 'Ziskbit'))
+    foreach ($r in $racines) { if (Test-Path $r) { $inst = $r; break } }
     if (-not $inst) {
-        $racines = @('C:\Ziskbit', 'C:\Floppy', (Join-Path $env:LOCALAPPDATA 'Ziskbit'))
-        foreach ($r in $racines) { if (Test-Path $r) { $inst = $r; break } }
+        foreach ($cle in @('HKLM:\SOFTWARE\Ziskbit', 'HKLM:\SOFTWARE\FloppyNexus')) {
+            try { $c = Get-ItemProperty $cle -ErrorAction SilentlyContinue } catch { $c = $null }
+            if ($c -and $c.InstallDir -and (Test-Path $c.InstallDir)) { $inst = $c.InstallDir; break }
+        }
     }
+    if (-not $inst -and (Test-Path 'C:\Floppy')) { $inst = 'C:\Floppy' }
     if (-not $inst) {
         Erreur "Installation Ziskbit introuvable (HKLM\Software\Ziskbit ou C:\Ziskbit)."
         Read-Host "Appuyez sur Entree pour fermer"
