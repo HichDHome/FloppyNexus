@@ -136,8 +136,17 @@ try {
             Write-Log "Connexion de $($cfg.lecteur): vers $unc"
             $resultat = net use "$($cfg.lecteur):" $unc '/persistent:yes' 2>&1
             if ($LASTEXITCODE -ne 0) {
-                Write-Log "  -> échec net use : $($resultat -join ' ')"
-                Show-Popup "Connexion impossible à $unc.`n`nDétail : $($resultat -join ' ')" 'FloppyNexus · Téléphone' 'Error'
+                $detail = ($resultat -join ' ')
+                $conseil = ''
+                if ($detail -match 'système 67') {
+                    $conseil = "`n`nErreur 67 : le partage « $($cfg.partage) » n'existe pas sur le téléphone. Ouvre l'application SMB Server sur le téléphone et note le nom exact du partage (champ « Nom du partage »), puis corrige le champ « Partage » de l'assistant et réessaie."
+                } elseif ($detail -match 'système 5|1326') {
+                    $conseil = "`n`nAccès refusé : dans l'application SMB Server, active l'accès invité/anonyme (ou note l'utilisateur et le mot de passe et ajoute-les à telephone.json)."
+                } elseif ($detail -match '1272') {
+                    $conseil = "`n`nWindows bloque l'accès invité non sécurisé : dans l'application SMB Server, définis un utilisateur et un mot de passe, puis ajoute-les à telephone.json (champs « utilisateur » et « mot_de_passe »)."
+                }
+                Write-Log "  -> échec net use : $detail"
+                Show-Popup "Connexion impossible à $unc.`n`nDétail : $detail$conseil" 'FloppyNexus · Téléphone' 'Error'
                 exit 1
             }
             Show-Popup "Téléphone connecté sur $($cfg.lecteur): → $unc`n`nLecture et écriture : tu navigues et modifies tout le stockage du téléphone depuis Ce PC, tant que l'application serveur SMB reste active."

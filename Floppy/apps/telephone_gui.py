@@ -43,6 +43,20 @@ def _round_points(x1, y1, x2, y2, radius):
             x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
 
 
+def _iconer(fenetre, fichier, identifiant):
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
+    except Exception:
+        pass
+    ico = Path(__file__).with_name(fichier)
+    if ico.is_file():
+        try:
+            fenetre.iconbitmap(default=str(ico))
+        except tk.TclError:
+            pass
+
+
 class RoundedPanel(tk.Frame):
     def __init__(self, parent, fill=PANEL, pad=16, radius=20):
         parent_bg = parent.cget("background") if "background" in parent.keys() else BG
@@ -127,6 +141,7 @@ class AssistantTelephone:
     def __init__(self, root: tk.Tk):
         self.root = root
         root.title("FloppyNexus · Assistant téléphone")
+        _iconer(root, "floppynexus-telephone.ico", "FloppyNexus.Telephone")
         root.configure(bg=BG)
         root.geometry("720x760")
         root.minsize(640, 640)
@@ -235,7 +250,7 @@ class AssistantTelephone:
     def _charger_qr(self, nom: str):
         candidats = [
             Path(__file__).resolve().parent / "qr-apps" / nom,
-            Path(__file__).resolve().parent.parent / "installateur" / "qr-apps" / nom,
+            Path(__file__).resolve().parents[2] / "installateur" / "qr-apps" / nom,
             Path(r"C:\Floppy\qr-apps") / nom,
         ]
         for chemin in candidats:
