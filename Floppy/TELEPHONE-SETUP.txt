@@ -1,0 +1,127 @@
+﻿============================================================
+ TELEPHONE COMME DISQUE RESEAU - installation (10 minutes)
+============================================================
+
+Deux fonctions independantes, activez celle(s) que vous voulez :
+
+  A) Le telephone apparait comme un disque (lecteur T:) dans Ce PC
+  B) La Phototheque du PC est partagee sur le reseau (lecture seule)
+
+------------------------------------------------------------
+A) DISQUE RESEAU : TOUT LE STOCKAGE DU TELEPHONE EN T:
+------------------------------------------------------------
+
+Objectif : tout le stockage du telephone (stockage interne
+entier), en LECTURE ET ECRITURE, sans fil.
+
+1. Sur le telephone (une seule fois) :
+   - Installez une application « serveur SMB » du Play Store
+     (ex. SMBServer, LAN drive, ou le serveur SMB integre a
+     certains gestionnaires de fichiers).
+   - Partagez le STOCKAGE INTERNE COMPLET :
+       /storage/emulated/0
+     (c'est la racine visible de l'utilisateur : DCIM, Download,
+     Music, Documents... tout y est).
+   - ACTIVEZ L'ECRITURE sur le partage (option « writable » /
+     « lecture seule » DECochee) et donnez a l'application
+     l'autorisation « Acces a tous les fichiers »
+     (Parametres -> Applications -> Serveur SMB -> Autorisations).
+   - Nom de partage conseille : Telephone
+   - Laissez l'acces « invite / sans mot de passe » pour rester
+     simple, ou notez les identifiants dans telephone.json.
+   - Lancez le serveur quand vous voulez naviguer : le lecteur
+     n'apparait que tant que l'application tourne.
+
+2. Sur le PC :
+   - Menu de l'icone de la zone de notification ->
+     « Telephone (disque reseau) » -> « Connecter le disque »
+   - Le script trouve le telephone tout seul (table ARP, puis
+     balayage du reseau), se souvient de son IP dans
+     Floppy\telephone.json et monte le lecteur T: en
+     lecture/ecriture.
+   - « Statut », « Deconnecter » et « Partager la Phototheque »
+     sont dans le meme menu.
+
+3. Lancement a la main (equivalent) :
+     powershell -File C:\Floppy\telephone-disque.ps1 -Action connecter
+   Autres actions : deconnecter, statut, partager.
+
+Configuration : Floppy\telephone.json
+  { "ip": "", "lecteur": "T:", "partage": "Telephone", "phototheque": "" }
+  - ip vide = detection automatique ; notez l'IP (ex. 192.168.1.50)
+    pour aller plus vite.
+  - partage = nom du partage defini dans l'application du telephone
+    (defaut : Telephone).
+
+IMPORTANT - securite : un acces en ecriture sur TOUT le stockage
+permet aussi d'effacer. Ne supprimez dans T: que ce que vous
+maitrisez, et gardez Syncthing + l'import « Photos » comme
+canal principal pour les photos (automatique, sans risque).
+
+Journal : %TEMP%\floppynexus-telephone.log
+
+------------------------------------------------------------
+B) PARTAGER LA PHOTOTHEQUE DU PC (lecture seule)
+------------------------------------------------------------
+
+1. Dans Floppy\telephone.json, renseignez :
+      "phototheque": "C:\\Phototheque"
+   (le dossier ou photos.py range les photos par annee/mois)
+
+2. Menu de l'icone -> « Telephone (disque reseau) » ->
+   « Partager la Phototheque (PC) »
+   Une elevation admin est demandee (creation du partage SMB).
+   Resultat : \\NOM-DU-PC\Phototheque visible depuis « Reseau »
+   sur les autres appareils, en lecture seule.
+
+------------------------------------------------------------
+IMPORT DES PHOTOS DEPUIS LE PANNEAU
+------------------------------------------------------------
+
+Plus besoin de la cle USB « Photos » pour lancer l'import :
+- Carte « Gestion reseau » du panneau Rainmeter -> bouton « Photos »
+- Ou application « Gestion reseau » -> bouton « ⇪ Photos »
+Le script importe les nouvelles photos (Syncthing), les range
+par annee/mois et ouvre l'album HTML, comme la disquette.
+
+------------------------------------------------------------
+SURVEILLANCE AUTOMATIQUE (nouveau)
+------------------------------------------------------------
+
+Des que le Lanceur tourne, une petite surveillance cachee
+s'occupe du telephone en arriere-plan (toutes les 20 s) :
+- il reconnecte tout seul le lecteur T: quand le telephone
+  revient sur le Wi-Fi (ballon de notification) ;
+- si au moins 3 nouvelles photos sont synchronisees, il lance
+  l'import automatiquement (ballon + album HTML).
+
+Pour desactiver la surveillance, mettez dans telephone.json :
+   "surveillance": false
+Pour desactiver seulement l'import auto :
+   "import_auto": false
+
+------------------------------------------------------------
+PORT ET PARTAGE (important)
+------------------------------------------------------------
+
+L'application « SMB Server » (Android) ecoute par defaut sur le
+PORT 4455 (et non le 445 standard). Le script gere ce port tout
+seul (syntaxe \\IP@4455\partage). Si votre app utilise un autre
+port, mettez-le dans telephone.json :
+   "port": 4455
+
+Pour voir TOUT le stockage du telephone (lecture + ecriture) :
+   "partage": "Internal"
+Et accordez l'autorisation « Tous les fichiers » a l'application.
+
+------------------------------------------------------------
+DEPANNAGE
+------------------------------------------------------------
+- « Telephone introuvable » : l'application serveur SMB du
+  telephone est-elle demarree ? PC et telephone sur le meme Wi-Fi ?
+  Notez l'IP du telephone dans telephone.json (champ « ip »).
+- Le lecteur T: disparait : le serveur SMB du telephone s'est
+  arrete (economie de batterie) - desactivez l'optimisation de
+  batterie pour cette application.
+- Le partage « Phototheque » refuse : il faut lancer l'action
+  une fois en tant qu'administrateur (la demande UAC est normale).
