@@ -160,7 +160,10 @@ class AssistantTelephone:
 
     def _lire_config(self) -> dict:
         try:
-            return json.loads(FICHIER_CONFIG.read_text(encoding="utf-8"))
+            # utf-8-sig : telephone-disque.ps1 a longtemps ecrit le fichier
+            # avec un BOM, qui fait echouer une lecture utf-8 stricte
+            # (champs vides a chaque ouverture de l'assistant).
+            return json.loads(FICHIER_CONFIG.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
             return {}
 
