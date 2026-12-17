@@ -149,7 +149,8 @@ class PillButton(tk.Canvas):
         if survol:
             fond = "#4350d8" if self.variant == "accent" else "#e3e8f5"
         self.delete("all")
-        w, h, r = self.button_width, self.button_height, h / 2
+        w, h = self.button_width, self.button_height
+        r = h / 2
         self.create_polygon(r,0, w-r,0, w-r/2,0, w,r/2, w,h-r/2, w-r/2,h,
                             r,h, r/2,h, 0,h-r/2, 0,r/2, 0,r/2, r/2,0,
                             smooth=True, fill=fond, outline="")
