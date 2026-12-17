@@ -130,6 +130,10 @@ class OpenRgbDevice:
         self._client = None
         self._appareil = None
         self._echec = "pas encore connecte"
+        self._allume = False
+        self._luminosite = 70
+        self._temperature = 50
+        self._derniere = (255, 255, 255)
 
     def _connecter(self):
         if self._client is not None:
@@ -160,10 +164,39 @@ class OpenRgbDevice:
                 return
 
     def status(self):
-        return {"dps": {"20": True}} if self._connecter() else {"Error": self._echec}
+        if not self._connecter():
+            return {"Error": self._echec}
+        return {"dps": {"20": self._allume, "21": "direct", "22": self._luminosite}}
 
-    def turn_on(self):
-        self._connecter()
+    def turn_on(self, nowait=False):
+        if self._connecter():
+            self._allume = True
+
+    def turn_off(self, nowait=False):
+        self._allume = False
+        self._appliquer(0, 0, 0)
+
+    def set_brightness_percentage(self, niveau, nowait=False):
+        niveau = max(0, min(100, int(niveau)))
+        self._luminosite = niveau
+        if niveau == 0:
+            self._appliquer(0, 0, 0)
+            return
+        facteur = niveau / 100.0
+        r, g, b = self._derniere
+        self._appliquer(int(r * facteur), int(g * facteur), int(b * facteur))
+
+    def get_brightness_percentage(self, state=None):
+        return self._luminosite
+
+    def get_colourtemp_percentage(self, state=None):
+        return self._temperature
+
+    def set_timer(self, minutes):
+        pass
+
+    def set_musicmode(self, mode):
+        pass
 
     def _appliquer(self, r, g, b):
         if not self._connecter():
@@ -180,9 +213,13 @@ class OpenRgbDevice:
                 led.set_color(couleur)
 
     def set_colour(self, r, g, b):
-        self._appliquer(r, g, b)
+        self._derniere = (max(0, min(255, int(r))), max(0, min(255, int(g))), max(0, min(255, int(b))))
+        self._appliquer(*self._derniere)
 
     def set_white_percentage(self, luminosite, temperature):
+        self._derniere = (255, 255, 255)
+        self._luminosite = max(0, min(100, int(luminosite)))
+        self._temperature = max(0, min(100, int(temperature)))
         n = max(15, min(255, int(255 * luminosite / 100)))
         self._appliquer(n, n, n)
 
