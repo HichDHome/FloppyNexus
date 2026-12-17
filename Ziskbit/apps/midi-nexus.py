@@ -128,6 +128,7 @@ def charger_deck() -> dict:
         for b in BANQUES:
             banques.setdefault(b, {})
         entree.setdefault("profils", {})
+        entree.setdefault("couleurs", {})
     return deck
 
 
@@ -316,6 +317,86 @@ def envoyer_raccourci(combine: str):
     )
 
 
+_VM_DLL = None
+
+
+def voicemeeter_dll():
+    """Charge VoicemeeterRemote64.dll (ou 32 bits) une seule fois, sans dépendance."""
+    global _VM_DLL
+    if _VM_DLL is not None:
+        return _VM_DLL
+    dossiers = [
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "VB" / "Voicemeeter",
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "VB" / "Voicemeeter",
+    ]
+    for dossier in dossiers:
+        for nom in ("VoicemeeterRemote64.dll", "VoicemeeterRemote.dll"):
+            chemin = dossier / nom
+            if not chemin.is_file():
+                continue
+            try:
+                dll = ctypes.WinDLL(str(chemin))
+                dll.Voicemeeter_Login.restype = ctypes.c_long
+                dll.Voicemeeter_SetParameterFloat.argtypes = [ctypes.c_char_p, ctypes.c_float]
+                dll.Voicemeeter_SetParameterFloat.restype = ctypes.c_long
+                dll.Voicemeeter_GetParameterFloat.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_float)]
+                dll.Voicemeeter_GetParameterFloat.restype = ctypes.c_long
+                if dll.Voicemeeter_Login() >= 0:
+                    _VM_DLL = dll
+                    return _VM_DLL
+            except OSError:
+                continue
+    return None
+
+
+def piloter_voicemeeter(entry, valeur=None):
+    """Pilotage Voicemeter : cible = paramètre exact (Strip[0].Gain, Strip[1].Mute...).
+
+    Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1),
+    ou vide pour piloter un Gain en continu avec la valeur MIDI (0-127 → -60/+12 dB).
+    """
+    dll = voicemeeter_dll()
+    if dll is None:
+        raise RuntimeError(
+            "VoicemeeterRemote.dll introuvable : installe Voicemeter Banana (voicemeeter.com), "
+            "lance-le une fois, puis relance le service MIDI."
+        )
+    parametre = str(entry.get("cible") or "").strip()
+    if not parametre:
+        raise RuntimeError(
+            "Paramètre Voicemeter manquant : remplis la Cible avec un paramètre exact, "
+            "ex : Strip[0].Gain, Strip[2].Mute ou Bus[0].Gain."
+        )
+    cle = parametre.encode("utf-8")
+    mode = str(entry.get("args") or "").strip().lower()
+    if mode == "toggle":
+        actuel = ctypes.c_float(0.0)
+        if dll.Voicemeeter_GetParameterFloat(cle, ctypes.byref(actuel)) < 0:
+            raise RuntimeError(
+                f"Paramètre Voicemeter inconnu : {parametre} — copie son nom exact depuis "
+                "Voicemeter (clic droit sur le contrôle → « Append requested parameter »)."
+            )
+        dll.Voicemeeter_SetParameterFloat(cle, 0.0 if actuel.value > 0.5 else 1.0)
+        return
+    if valeur is None:
+        try:
+            fixe = float(mode.replace(",", "."))
+        except ValueError:
+            raise RuntimeError(
+                "Pour Voicemeter, mets « toggle » en Arguments (bouton on/off), une valeur fixe "
+                "(ex : 1), ou laisse vide pour piloter un Gain avec le fader/knob."
+            )
+    elif ".gain" in parametre.lower():
+        fixe = -60.0 + (max(0, min(127, int(valeur))) / 127.0) * 72.0
+    else:
+        fixe = 1.0 if valeur > 0 else 0.0
+    if dll.Voicemeeter_SetParameterFloat(cle, ctypes.c_float(fixe)) < 0:
+        raise RuntimeError(
+            f"Paramètre Voicemeter refusé : {parametre} — noms valides : Strip[N].Gain, "
+            "Strip[N].Mute, Bus[N].Gain... (N commence à 0)."
+        )
+
+
 def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict, valeur=None):
     if not entry_valide(entry):
         return False
@@ -426,6 +507,9 @@ class MoteurMidi:
         self.derniere_valeur_cc = {}
         self.dernier_declenchement = {}
         self.dernier_badge = {"badge": "", "titre": "", "quand": ""}
+        self.activite = {}
+        self.sortie = None
+        self.nom_sortie = ""
         self.profil = "global"
         self.arreter = threading.Event()
 
@@ -471,6 +555,7 @@ class MoteurMidi:
         identifiant = appareil_du_port(port)
         if not identifiant:
             return
+        self.retransmettre(msg)
 
         if apprendre_actif():
             ecrire_apprentissage(signature, port)
@@ -485,8 +570,11 @@ class MoteurMidi:
             cle = (port, signature)
             avant = self.derniere_valeur_cc.get(cle, 0)
             self.derniere_valeur_cc[cle] = msg.value
+            self.activite[(identifiant, control_id)] = {"valeur": msg.value / 127.0, "quand": time.time()}
             if not (avant < SEUIL_CC <= msg.value):
                 return
+        else:
+            self.activite[(identifiant, control_id)] = {"valeur": 1.0, "quand": time.time()}
 
         maintenant = time.monotonic()
         if maintenant - self.dernier_declenchement.get((port, control_id), 0.0) < INTERVALLE_REPRISE:
@@ -495,6 +583,32 @@ class MoteurMidi:
 
         entry = resoudre(self.deck, identifiant, control_id, self.profil)
         executer_action(entry, identifiant, control_id, self.dernier_badge)
+
+    def retransmettre(self, msg):
+        """Renvoie le message vers la sortie virtuelle (loopMIDI) : FL Studio
+        continue de tout recevoir pendant que Ziskbit exécute ses mappings."""
+        cible = str(self.deck.get("port_sortie") or "").strip()
+        if not cible or mido is None:
+            return
+        if self.sortie is None or self.nom_sortie != cible:
+            try:
+                if self.sortie is not None:
+                    self.sortie.close()
+            except Exception:
+                pass
+            try:
+                self.sortie = mido.open_output(cible)
+                self.nom_sortie = cible
+                journaliser(f"sortie MIDI connectée : {cible}")
+            except Exception as exc:
+                journaliser(f"sortie MIDI injoignable {cible} : {erreurs_court(exc)}", "erreur")
+                self.sortie = None
+                self.nom_sortie = ""
+                return
+        try:
+            self.sortie.send(msg)
+        except Exception as exc:
+            journaliser(f"envoi MIDI impossible vers {cible} : {erreurs_court(exc)}", "erreur")
 
     # --- boucle ------------------------------------------------------------
 
@@ -533,6 +647,25 @@ def corps_rainmeter() -> bytes:
 
 def corps_etat() -> bytes:
     m = moteur_global
+    activite = {}
+    if m:
+        maintenant = time.time()
+        for cle in list(m.activite):
+            info = m.activite[cle]
+            if maintenant - info["quand"] > 60.0:
+                del m.activite[cle]
+                continue
+            identifiant, control_id = cle
+            activite.setdefault(identifiant, {})[control_id] = {
+                "valeur": round(info["valeur"], 3),
+                "age": round(maintenant - info["quand"], 2),
+            }
+    sorties = []
+    if mido is not None:
+        try:
+            sorties = sorted(mido.get_output_names())
+        except Exception:
+            sorties = []
     donnees = {
         "actif": m is not None,
         "mido": mido is not None,
@@ -542,6 +675,9 @@ def corps_etat() -> bytes:
         "dernier": m.dernier_badge if m else {},
         "journal": etat_journal(),
         "apprentissage": apprendre_actif(),
+        "activite": activite,
+        "sorties": sorties,
+        "sortie": (m.deck.get("port_sortie", "") if m else ""),
     }
     return json.dumps(donnees, ensure_ascii=False).encode("utf-8")
 
