@@ -139,6 +139,11 @@ Section "Demarrage automatique avec Windows" SEC_STARTUP
     ; powershell.exe) dans le Gestionnaire des taches.
     CreateShortCut "$SMSTARTUP\Ziskbit.lnk" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" \
         "" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" 0 "" "" "Demarre Ziskbit avec Windows"
+    ; Service Gestion reseau : il porte aussi l'ecran du boitier (lcd-soeyi).
+    ; Le vbs ne fait rien si le service repond deja sur son port.
+    CreateShortCut "$SMSTARTUP\Ziskbit - Gestion reseau.lnk" \
+        "$INSTDIR\apps\stockage-demarrer.vbs" "" "$INSTDIR\apps\ziskbit-reseau.ico" 0 \
+        "" "" "Service Gestion reseau et ecran du boitier"
 SectionEnd
 
 Section "Raccourcis menu Demarrer" SEC_MENU
@@ -212,6 +217,7 @@ FunctionEnd
 
 Section "un.Desinstallation"
     Delete "$SMSTARTUP\Ziskbit.lnk"
+    Delete "$SMSTARTUP\Ziskbit - Gestion reseau.lnk"
     Delete "$SMPROGRAMS\Ziskbit\Ziskbit.lnk"
     Delete "$SMPROGRAMS\Ziskbit\Desinstaller Ziskbit.lnk"
     RMDir "$SMPROGRAMS\Ziskbit"
