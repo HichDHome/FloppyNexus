@@ -166,7 +166,7 @@ Détails supplémentaires : [`Floppy/TELEPHONE-SETUP.txt`](../Floppy/TELEPHONE-S
 ## 7. Panneau Rainmeter
 
 1. **Installer** : double-clic sur `FloppyNexus-Panel.rmskin` → **Installer**. Mise à jour : retélécharge/reconstruis (`python construire-rmskin.py`) puis réinstalle — Rainmeter remplace l'ancien.
-2. Alternative script : `Mettre-a-jour-le-skin.vbs` copie les fichiers dans `Documents\Rainmeter\Skins\FloppyNexusPanel` et rafraîchit.
+2. Alternative script : `Mettre-a-jour-les-applications.vbs` (avec `mettre-a-jour-apps.ps1` à côté) met à jour le skin dans `Documents\Rainmeter\Skins\FloppyNexusPanel`, les applications de `C:\Floppy`, et rafraîchit Rainmeter.
 3. **Positionnement** : glisse le panneau où tu veux (bord magnétique actif) ; clic droit → Settings pour l'opacité, « Keep on screen », « On desktop ».
 4. Le panneau **Lanceur** est une config séparée : « Ouvrir le lanceur » ne ferme **pas** le tableau de bord ; « ‹ Retour au panneau » referme juste le Lanceur.
 5. Jauges Gestion réseau : **double-clic** ouvre le disque dans l'Explorateur ; point vert/rouge = disponibilité ; jauge rouge au-delà du **seuil 95 %**.
@@ -216,6 +216,6 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 | PC RVB noir | Serveur SDK OpenRGB démarré (port 6742) ? OpenRGB en admin ? |
 | Téléphone / `T:` | Section 1.4 ci-dessus |
 | Erreur « Pillow n'est pas installé » | `python -m pip install pillow pillow-heif` |
-| Réinstaller proprement le skin | `Mettre-a-jour-le-skin.vbs` puis clic droit Rainmeter → Actualiser tout |
+| Réinstaller proprement le skin | `Mettre-a-jour-les-applications.vbs` (ou le `.rmskin`) — l'ancien `Mettre-a-jour-le-skin.vbs` n'existe plus |
 
 Journaux : `%TEMP%\floppy-launcher.log`, `%TEMP%\floppynexus-c411-service.log`, `%TEMP%\floppynexus-stockage-service.log`, `%TEMP%\floppynexus-telephone.log`, `%TEMP%\nfc.log`.
