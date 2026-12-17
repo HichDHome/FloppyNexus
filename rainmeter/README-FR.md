@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.10
+
+- **Nouveau bouton « Écran du boîtier »** dans les outils rapides : ouvre l'outil de réglage de l'écran segmenté du boîtier (contenu de chaque zone, test « 88 », marche/arrêt, état en direct). Le panneau s'agrandit d'une rangée (874 px) et l'action `ecran-boitier` a été ajoutée à `Launch.vbs`.
+
 ## Nouveautés v1.16.9
 
 - **Réparation des débits réseau** (↓ ↑ sous la carte Gestion réseau) : les formules Calc contenaient des chaînes de texte, ce que Rainmeter refuse (`Calc: """ is unknown` — une mesure Calc est uniquement numérique). Les mesures passent en valeur numérique pure avec `AutoScale` (Ko/s, Mo/s, Go/s automatiques).
