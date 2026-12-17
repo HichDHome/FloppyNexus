@@ -4,3 +4,4 @@ installateur/Ziskbit-Setup.exe
 Ziskbit-Setup.exe
 __pycache__/
 *.pyc
+installateur/exe/build/

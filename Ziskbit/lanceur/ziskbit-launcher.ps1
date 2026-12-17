@@ -22,7 +22,17 @@ $script:busy = $false
 $script:status = "En veille"
 $script:ram_usage = "0 Mo"
 $script:lastTip = ""
-$script:Dossier = Split-Path -Parent $PSScriptRoot
+# Version compilee (Ziskbit-Lanceur.exe) : $PSScriptRoot est vide, on deduit
+# les chemins de l'executable lui-meme (place dans Ziskbit\lanceur).
+$script:Compile = -not $PSScriptRoot
+if ($script:Compile) {
+    $cheminExe = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+    $script:Dossier = Split-Path -Parent (Split-Path -Parent $cheminExe)
+    $script:Chemin  = $cheminExe
+} else {
+    $script:Dossier = Split-Path -Parent $PSScriptRoot
+    $script:Chemin  = $PSCommandPath
+}
 
 $script:Apps = Join-Path $script:Dossier 'apps'
 $script:Chemin  = $PSCommandPath
@@ -1164,7 +1174,8 @@ $itemQuit.Add_Click({
 # --- Menu : Redemarrer ---
 $itemRestart.Add_Click({
     try { Write-Log "Redemarrage demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop(); $notify.Visible = $false; try { $mutex.ReleaseMutex() } catch {} 
-        if (Test-Path "$script:Dossier\lanceur\lanceur-disquettes.vbs") { Start-Process "wscript.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur\lanceur-disquettes.vbs") }
+        if ($script:Compile) { Start-Process $script:Chemin -ArgumentList '-Restart' }
+        elseif (Test-Path "$script:Dossier\lanceur\lanceur-disquettes.vbs") { Start-Process "wscript.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur\lanceur-disquettes.vbs") }
         else { Start-Process "powershell.exe" -WindowStyle Hidden -ArgumentList ('-STA -NoProfile -ExecutionPolicy Bypass -File "{0}" -Restart' -f $script:Chemin) }
         Write-Log "Nouvelle instance lancee"
     } catch { Write-Log "  -> ERREUR au redemarrage : $($_.Exception.Message)" }

@@ -68,7 +68,12 @@ def _iconer(fenetre, fichier, identifiant):
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
     except Exception:
         pass
-    ico = Path(__file__).with_name(fichier)
+    # Exe compilé (Ziskbit.exe) : l'icône est embarquée à la racine du
+    # dossier d'extraction (_MEIPASS) ; sinon elle reste à côté du script.
+    if getattr(sys, "frozen", False):
+        ico = Path(getattr(sys, "_MEIPASS", "")) / fichier
+    else:
+        ico = Path(__file__).with_name(fichier)
     if ico.is_file():
         try:
             fenetre.iconbitmap(default=str(ico))

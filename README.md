@@ -38,7 +38,8 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
                               └─────────────────────────────┘
 ```
 
-- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre). Toutes les 2 secondes, il scanne les lecteurs amovibles **et les clés USB déclarées comme disques fixes** (fréquent sur les clés USB 3.0 / SSD externes : elles apparaissent alors en « Disque local » dans Gestion des disques). Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
+- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre — ou compilé en **`Ziskbit-Lanceur.exe`**, cf. ci-dessous). Toutes les 2 secondes, il scanne les lecteurs amovibles **et les clés USB déclarées comme disques fixes** (fréquent sur les clés USB 3.0 / SSD externes : elles apparaissent alors en « Disque local » dans Gestion des disques). Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
+- **Exécutables compilés (depuis la 1.1.0)** : `Ziskbit\lanceur\Ziskbit-Lanceur.exe` (le lanceur) et `Ziskbit\apps\Ziskbit.exe` (le volet Configuration) apparaissent dans le Gestionnaire des tâches sous leur propre nom, leur propre icône et leur consommation réelle — au lieu de `powershell.exe` / `python.exe`. Ils sont reconstruits par `installateur\construire-exe.ps1` (PyInstaller + ps2exe, voir « Reconstruire les exécutables ») ; les raccourcis de l'installateur et de `mettre-a-jour-apps.ps1` pointent dessus dès qu'ils sont présents.
 - À l'insertion d'une clé, il cherche un **`launch.cfg`** à sa racine (ou dans `CAM IP\`). Selon le `type=` déclaré, il lance le programme, l'URL, le jeu Steam/Xbox ou le flux caméra.
 - Au **retrait** de la clé, les effets liés (musique, journal de détection) s'arrêtent proprement.
 - Le **menu clic droit** de l'icône donne accès aux applications permanentes (lampe, climat, caméra) et au journal.
@@ -81,8 +82,8 @@ Pour tout retirer proprement : **`Desinstaller Ziskbit.vbs`** (méthode 2) ou l'
 ### Mise en place
 
 1. Copiez le dossier `Ziskbit/` du dépôt vers **`C:\Ziskbit`**.
-2. Démarrez le lanceur : double-clic sur `lanceur\lanceur-disquettes.vbs`. L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
-3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur\lanceur-disquettes.vbs`.
+2. Démarrez le lanceur : double-clic sur `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lanceur-disquettes.vbs` si l'exécutable n'est pas compilé). L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
+3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur\Ziskbit-Lanceur.exe` (ou vers `lanceur\lanceur-disquettes.vbs`).
 4. Copiez le `launch.cfg` de votre choix sur une clé USB, insérez-la : c'est tout.
 
 > Avec l'installation par assistant, `photos.vbs` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
@@ -342,7 +343,7 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | « Pillow n'est pas installe » | `python -m pip install pillow pillow-heif` |
 | « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `Ziskbit/docs/photos-SETUP.txt`) |
 | Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
-| L'icône a disparu de la zone de notification | Relancez `lanceur\lanceur-disquettes.vbs`, ou **Redémarrer** depuis le menu d'une autre instance |
+| L'icône a disparu de la zone de notification | Relancez `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lanceur-disquettes.vbs`), ou **Redémarrer** depuis le menu d'une autre instance |
 | HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
 | Le tap NFC / QR ne fait rien | Serveur NFC non lancé (menu → « Serveur NFC »), PC éteint, ou IP du PC changée — réécrivez le tag / réimprimez le QR |
 | « Token invalide ou manquant » en tapant l'adresse à la main | Vous avez copié un exemple de la doc — dans le volet **« Tags NFC et QR codes »**, le bouton **Copier l'URL** construit la bonne URL tout seul |
@@ -365,11 +366,12 @@ Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
 ```
 Ziskbit-Setup.exe                          # Releases : l'installeur (NSIS, tout embarqué)
-installateur/                                  # Sources NSIS + preparer-build.ps1 + qr-apps/
+installateur/                                  # Sources NSIS + preparer-build.ps1 + construire-exe.ps1 + exe/ (spec PyInstaller) + qr-apps/
 Ziskbit/                                        # Le programme installé dans C:\Ziskbit
 ├── lanceur/                                   # Le lanceur résident
-│   ├── ziskbit-launcher.ps1                    #   icône systray, scan USB, modes
-│   ├── lanceur-disquettes.vbs                 #   démarrage sans fenêtre (raccourci Start-up)
+│   ├── Ziskbit-Lanceur.exe                    #   lanceur compilé (ps2exe) : visible dans le Gestionnaire des tâches
+│   ├── ziskbit-launcher.ps1                   #   icône systray, scan USB, modes
+│   ├── lanceur-disquettes.vbs                 #   démarrage sans fenêtre (si l'exe n'est pas compilé)
 │   └── mettre-a-jour-cles-usb.ps1             #   migration des launch.cfg des clés USB
 ├── apps/                                      # Tous les modules (config JSON à côté de chaque script)
 │   ├── cours.py / cours.json                  # Mode cours + Pomodoro
@@ -382,6 +384,7 @@ Ziskbit/                                        # Le programme installé dans C:
 │   ├── lcd-soeyi.py                           # Écran du boîtier (USB HID, remplace MARS GAMING)
 │   ├── ecran-boitier_gui.py                   # Outil Écran du boîtier (zones, test, état)
 │   ├── configuration_gui.py                   # Volet Configuration (météo, réveil serveur, notifications, surveillance caméra)
+│   ├── Ziskbit.exe                            #   volet Configuration compilé (PyInstaller) : visible dans le Gestionnaire des tâches
 │   ├── camera-surveillance.py                 # Surveillance caméra IP : clips sur détection (personne/animal/véhicule arrêté)
 │   ├── camera-demarrer.vbs                    # Démarrage auto de la surveillance (shell:startup)
 │   ├── modeles/yolov8n.onnx                   # Modèle de détection (YOLO, CPU)
@@ -423,3 +426,19 @@ docs/                                          # Journal de développement (dép
 - **Conventions** : pas de dépendance obligatoire hors Python/PowerShell standards ; chaque module gère sa propre config (JSON) et son journal (`%TEMP%`) ; les chemins utilisateur passent par les variables d'environnement.
 - **Historique** : `devlog.txt`, `Devlog_v2.md` et `Devlog_v3.md` retracent les évolutions (ambilight, OpenRGB, surveillance C411, panneau Rainmeter, Gestion réseau…) ; `scripts/dashboard/journal-validations.md` consigne les validations manuelles (caméra, éclairage, climat).
 - Les fonctions pures de `cours.py` (`construire_phases`, `chercher_favori`) et de `photos.py` (`parse_date_text`, `date_from_filename`) sont testables telles quelles — les premiers tests unitaires sont les bienvenus.
+
+### Reconstruire les exécutables
+
+`Ziskbit-Lanceur.exe` (lanceur, ps2exe) et `Ziskbit.exe` (volet Configuration, PyInstaller) ne sont pas compilés à chaque commit : leurs sources restent `ziskbit-launcher.ps1` et `configuration_gui.py`, et on les recompile quand elles changent — puis on **committe les deux `.exe`** pour que `preparer-build.ps1` les embarque sans rien télécharger de plus.
+
+```powershell
+# Prérequis (une fois) :
+pip install pyinstaller
+Install-Module ps2exe -Scope CurrentUser
+
+# Depuis la racine du dépôt :
+powershell -File installateur\construire-exe.ps1
+```
+
+Le script produit `Ziskbit\lanceur\Ziskbit-Lanceur.exe` (+ son `.config`) et `Ziskbit\apps\Ziskbit.exe`, repris tels quels par `preparer-build.ps1` et le NSIS. Les infos de version affichées par le Gestionnaire des tâches (nom « Ziskbit — Configuration », éditeur) se règlent dans `installateur\exe\ziskbit-version.txt` et les paramètres `Invoke-ps2exe` du script.
+
