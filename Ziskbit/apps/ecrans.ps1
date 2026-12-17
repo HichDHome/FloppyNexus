@@ -1,4 +1,4 @@
-# =====================================================================
+﻿# =====================================================================
 #  ecrans.ps1 : bascule la disposition des ecrans
 #
 #  Mode "toggle" : chaque insertion de la disquette inverse l'etat

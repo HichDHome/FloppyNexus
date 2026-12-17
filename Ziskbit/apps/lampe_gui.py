@@ -617,18 +617,31 @@ class LightController:
             appareils_var.set("")
             zone_var.set("")
             zone_menu.configure(values=[], state="disabled")
-            appareils, probleme = self._lister_appareils_openrgb(host_var.get().strip() or "127.0.0.1",
-                                                                 port_var.get().strip() or "6742")
-            if probleme:
-                messagebox.showinfo("OpenRGB", "Serveur SDK injoignable : {}".format(probleme), parent=dialog)
-                return
-            appareils_presents[:] = appareils
-            if not appareils:
-                messagebox.showinfo("OpenRGB", "OpenRGB ne détecte aucun appareil.", parent=dialog)
-                return
-            appareil_menu.configure(values=[a["nom"] for a in appareils])
-            appareils_var.set(appareils[0]["nom"])
-            maj_zones()
+            bouton_recherche.configure(state="disabled")
+            hote = host_var.get().strip() or "127.0.0.1"
+            port = port_var.get().strip() or "6742"
+
+            def _scanner():
+                # Connexion TCP au serveur SDK hors du thread UI : sans ça,
+                # la fenêtre gèle pendant tout le timeout de connexion.
+                appareils, probleme = self._lister_appareils_openrgb(hote, port)
+
+                def _afficher():
+                    bouton_recherche.configure(state="normal")
+                    if probleme:
+                        messagebox.showinfo("OpenRGB", "Serveur SDK injoignable : {}".format(probleme), parent=dialog)
+                        return
+                    appareils_presents[:] = appareils
+                    if not appareils:
+                        messagebox.showinfo("OpenRGB", "OpenRGB ne détecte aucun appareil.", parent=dialog)
+                        return
+                    appareil_menu.configure(values=[a["nom"] for a in appareils])
+                    appareils_var.set(appareils[0]["nom"])
+                    maj_zones()
+
+                dialog.after(0, _afficher)
+
+            threading.Thread(target=_scanner, daemon=True).start()
 
         def maj_zones(*_):
             appareil = next((a for a in appareils_presents if a["nom"] == appareils_var.get()), None)
@@ -638,8 +651,9 @@ class LightController:
             zone_var.set(appareil["zones"][0][1])
 
         appareil_menu.bind("<<ComboboxSelected>>", maj_zones)
-        ttk.Button(section_rgb, text="↻  Rechercher les appareils OpenRGB",
-                   command=charger_appareils).pack(anchor="w", pady=(8, 0))
+        bouton_recherche = ttk.Button(section_rgb, text="↻  Rechercher les appareils OpenRGB",
+                                      command=charger_appareils)
+        bouton_recherche.pack(anchor="w", pady=(8, 0))
 
         # ---- Section Tuya ----------------------------------------------------
         section_tuya = tk.Frame(box, bg=PANEL)

@@ -1,4 +1,4 @@
-$ErrorActionPreference = "SilentlyContinue"
+﻿$ErrorActionPreference = "SilentlyContinue"
 
 $BasePath = Split-Path -Parent $MyInvocation.MyCommand.Path
 

@@ -50,7 +50,9 @@ foreach ($lecteur in $lecteurs) {
         }
         $contenu = $contenu -replace [regex]::Escape('C:\Floppy\'), 'C:\Ziskbit\'
         if ($contenu -ne $avant) {
-            Set-Content -LiteralPath $cfg.FullName -Value $contenu -Encoding UTF8 -NoNewline
+            # UTF-8 sans BOM : Set-Content -Encoding UTF8 (PS 5.1) ajoute un BOM
+            # qui ferait perdre la 1re clé au rechargement du cfg par le lanceur.
+            [System.IO.File]::WriteAllText($cfg.FullName, $contenu)
             Write-Host ("  mis a jour : {0}" -f $cfg.FullName)
             $total++
         } else {

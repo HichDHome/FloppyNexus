@@ -620,7 +620,7 @@ function Check-Floppies {
             $camIpPath = Join-Path $root "CAM IP\launch.cfg"
             if (Test-Path $camIpPath) {
                 $cfgPath = $camIpPath
-                Write-Log "  -> launch.cfg trouvé dans CAM IP/$($d.DeviceID)"
+                Write-Log "  -> launch.cfg trouvé dans CAM IP/$($d.Device)"
             } else {
                 Write-Log "  -> pas de launch.cfg a la racine ni dans CAM IP (verifie qu'il ne s'appelle pas launch.cfg.txt)"
                 continue
@@ -631,7 +631,8 @@ function Check-Floppies {
             # Lecture de launch.cfg
             $cfg = @{}
             Get-Content $cfgPath | ForEach-Object {
-                if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') {
+                $ligne = $_.TrimStart([char]0xFEFF)
+                if ($ligne -match '^\s*(\w+)\s*=\s*(.+?)\s*$') {
                     # Ignore un commentaire "# ..." en fin de ligne.
                     $cfg[$matches[1].ToLower()] = ($matches[2] -replace '\s+#.*$', '').Trim()
                 }
@@ -651,7 +652,9 @@ function Check-Floppies {
                 }
                 $corrige = $corrige -replace [regex]::Escape('C:\Floppy\'), 'C:\Ziskbit\'
                 if ($corrige -ne $brut -and $brut -match '(?i)C:\\Floppy') {
-                    Set-Content -LiteralPath $cfgPath -Value $corrige -Encoding UTF8 -NoNewline
+                    # UTF-8 sans BOM : Set-Content -Encoding UTF8 (PS 5.1) ajoute
+                    # un BOM qui ferait perdre la 1re clé au rechargement.
+                    [System.IO.File]::WriteAllText($cfgPath, $corrige)
                     Write-Log '  -> launch.cfg de la disquette corrige : anciens chemins C:\Floppy migres vers C:\Ziskbit'
                     $cfg = @{}
                     Get-Content $cfgPath | ForEach-Object {
@@ -1014,21 +1017,6 @@ $itemDaikin.Add_Click({
 $itemCamera.Add_Click({
     if (-not $script:cameraConfig) { return }
     try {
-        if ($script:cameraConfig.StreamUrl) {
-            $vlc = Get-Command 'vlc.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            $vlcPath = if ($vlc) { $vlc.Source } else { $null }
-            if (-not $vlcPath) {
-                $vlcCandidates = @(
-                    (Join-Path $env:ProgramFiles 'VideoLAN\VLC\vlc.exe'),
-                    (Join-Path ${env:ProgramFiles(x86)} 'VideoLAN\VLC\vlc.exe')
-                )
-                $vlcPath = $vlcCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-            }
-            if (-not $vlcPath) { throw 'VLC est introuvable.' }
-            Start-CameraVlc -VlcPath $vlcPath -StreamUrl $script:cameraConfig.StreamUrl
-            $script:cameraStarted = $true
-            return
-        }
         if (-not $script:cameraStarted) {
             if ($script:cameraConfig.App) {
                 $cameraApp = Resolve-ZiskbitPath $script:cameraConfig.App $script:cameraRoot
