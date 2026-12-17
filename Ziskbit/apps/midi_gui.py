@@ -13,6 +13,7 @@ import json
 import math
 import os
 import subprocess
+import statistics
 import sys
 import time
 import tkinter as tk
@@ -456,6 +457,63 @@ class VoletMidi:
         else:
             self._dessiner_appareil_vectoriel(canvas)
 
+    def _photo_base(self, identifiant, chemin):
+        """Photo de référence dont les pistes de faders sont effacées : le fond
+        du panneau est reconstitué par échantillonnage de part et d'autre de la
+        piste. Les curseurs visibles sont donc uniquement les curseurs animés
+        dessinés par-dessus — plus jamais le curseur fixe de la photo."""
+        cache = getattr(self, "_cache_base", None)
+        if cache is None:
+            cache = self._cache_base = {}
+        if identifiant in cache:
+            return cache[identifiant]
+        image = Image.open(chemin).convert("RGBA")
+        W, H = image.size
+        layout = charger_layouts().get(identifiant) or {}
+        px = image.load()
+        for ctrl in layout.get("controls", []):
+            if ctrl.get("kind") != "fader" or str(ctrl.get("group", "")).startswith("wheels"):
+                continue
+            r = ctrl.get("rect") or {}
+            x0 = max(3, int(r.get("x", 0) * W))
+            x1 = min(W - 4, int((r.get("x", 0) + r.get("w", 0)) * W))
+            y0 = max(0, int(r.get("y", 0) * H) - 1)
+            # +5 : emporte les petites graduations sous la piste (TFP) sans
+            # toucher aux éléments plus bas (boutons, touches du clavier...).
+            y1 = min(H - 1, int((r.get("y", 0) + r.get("h", 0)) * H) + 5)
+            # Zone d'effacement volontairement étroite : au-delà, la photo
+            # contient des lignes structurelles (couture du panneau à gauche
+            # du fader 1, liseré du bloc CONTROL BANK à droite du fader 4)
+            # qu'il faut préserver.
+            gd = max(0, x0 - 2)
+            dd = min(W, x1 + 3)
+            for yy in range(y0, y1 + 1):
+                echantillons_g = [px[max(0, x0 - 6 + i), yy] for i in range(4)]
+                echantillons_d = [px[min(W - 1, x1 + 3 + i), yy] for i in range(4)]
+                # Médiane des 4 canaux R,V,B séparément : un pixel isolé
+                # (poussière, liseré) ne fausse pas la couleur de référence.
+                gauche = tuple(int(statistics.median(c[i] for c in echantillons_g)) for i in range(3))
+                droite = tuple(int(statistics.median(c[i] for c in echantillons_d)) for i in range(3))
+                lum_g = sum(gauche) // 3
+                lum_d = sum(droite) // 3
+                for xx in range(gd, dd):
+                    if abs(lum_g - lum_d) > 20:
+                        # Un des deux côtés touche un élément sombre : on
+                        # s'appuie sur l'autre seul au lieu d'interpoler vers
+                        # une couleur fausse.
+                        c = gauche if lum_g >= lum_d else droite
+                        px[xx, yy] = (c[0], c[1], c[2], 255)
+                        continue
+                    t = (xx - gd) / max(1, dd - gd)
+                    px[xx, yy] = (
+                        int(gauche[0] * (1 - t) + droite[0] * t),
+                        int(gauche[1] * (1 - t) + droite[1] * t),
+                        int(gauche[2] * (1 - t) + droite[2] * t),
+                        255,
+                    )
+        cache[identifiant] = image
+        return image
+
     def _image_photo(self, identifiant, relatif, largeur_cible, hauteur_cible):
         """Photo mise à l'échelle de la zone (mise en cache)."""
         cle = (identifiant, largeur_cible, hauteur_cible)
@@ -463,7 +521,7 @@ class VoletMidi:
             return self._cache_photos[cle]
         chemin = DOSSIER / relatif
         try:
-            image = Image.open(chemin).convert("RGBA")
+            image = self._photo_base(identifiant, chemin)
             image = image.resize((largeur_cible, hauteur_cible), Image.LANCZOS)
             photo_tk = ImageTk.PhotoImage(image)
         except Exception as exc:
@@ -487,6 +545,7 @@ class VoletMidi:
             return
         marge = 10
         largeur_utile = largeur - 2 * marge
+        est_tfp = "m-audio" in str(canvas.identifiant)
         couleurs_appareil = self.deck["appareils"].get(canvas.identifiant, {}).get("couleurs", {})
         activite = (self.dernier_etat.get("activite") or {}).get(canvas.identifiant, {})
 
@@ -558,42 +617,59 @@ class VoletMidi:
                     canvas.create_rectangle(x, y, x + w, y + h,
                                             fill="", outline="#ffffff" if frais else TEAL, width=2)
             elif genre == "fader":
+                est_piste = not groupe.startswith("wheels")
+                if est_piste:
+                    # piste redessinée : la photo a été effacée à cet endroit
+                    piste_l = w * (0.35 if est_tfp else 0.5)
+                    piste = self._polygone_arrondi(canvas, x + w / 2 - piste_l / 2, y + 2,
+                                                   x + w / 2 + piste_l / 2, y + h - 2,
+                                                   min(4, piste_l / 2))
+                    if est_tfp:
+                        canvas.itemconfig(piste, fill="#101319", outline="#06080b")
+                        canvas.create_line(x + w / 2 - piste_l / 2 + 2, y + 5,
+                                           x + w / 2 - piste_l / 2 + 2, y + h - 5,
+                                           fill="#262b33", width=1)
+                    else:
+                        canvas.itemconfig(piste, fill="#2c2f35", outline="#1a1d22")
                 niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else None
                 couleur = couleur_perso or TEAL
                 if niveau is not None:
                     y_niveau = y + h - niveau * h
                     if frais:
                         # lueur de mouvement le long de la piste
-                        canvas.create_line(x + w * 0.15, y_niveau, x + w * 0.85, y_niveau,
+                        canvas.create_line(x + w * 0.2, y_niveau, x + w * 0.8, y_niveau,
                                            fill=couleur, width=max(2, round(largeur_utile / 300)))
-                    # curseur photoréaliste qui coulisse sur la piste
-                    cap_l = max(11.0, w * 1.7)
-                    cap_h = max(9.0, h * 0.15)
-                    cx0 = x + w / 2 - cap_l / 2
-                    cy0 = y_niveau - cap_h / 2
-                    est_tfp = "m-audio" in str(canvas.identifiant)
-                    # ombre portée sous le curseur
-                    canvas.create_line(cx0 + 2, cy0 + cap_h + 2, cx0 + cap_l - 1, cy0 + cap_h + 2,
-                                       fill="#000000", stipple="gray50", width=3)
-                    corps = self._polygone_arrondi(canvas, cx0, cy0, cx0 + cap_l, cy0 + cap_h,
-                                                   min(4, cap_h / 3))
-                    if est_tfp:
-                        canvas.itemconfig(corps, fill="#171a20", outline="#05070a")
-                        canvas.create_line(cx0 + 2, cy0 + 2, cx0 + cap_l - 2, cy0 + 2,
-                                           fill="#454b57", width=1)  # reflet haut
-                        canvas.create_line(cx0 + 2, cy0 + cap_h - 2, cx0 + cap_l - 2, cy0 + cap_h - 2,
-                                           fill="#0b0d12", width=1)  # ombre bas
-                        trait, couleur_trait = (couleur_perso or "#f2f4f8"), max(2, round(cap_h * 0.16))
+                    if est_piste:
+                        if est_tfp:
+                            cap_l = max(9.0, w * 0.5)
+                            cap_h = max(9.0, h * 0.2)
+                        else:
+                            cap_l = max(8.0, w * 1.3)
+                            cap_h = max(5.0, h * 0.16)
+                        cx0 = x + w / 2 - cap_l / 2
+                        cy0 = y_niveau - cap_h / 2
+                        # ombre portée sous le curseur
+                        canvas.create_line(cx0 + 1, cy0 + cap_h + 1, cx0 + cap_l, cy0 + cap_h + 1,
+                                           fill="#000000", stipple="gray50", width=2)
+                        corps = self._polygone_arrondi(canvas, cx0, cy0, cx0 + cap_l, cy0 + cap_h,
+                                                       min(3, cap_h / 3))
+                        if est_tfp:
+                            canvas.itemconfig(corps, fill="#1a1d24", outline="#05070a")
+                            canvas.create_line(cx0 + 1, cy0 + 1, cx0 + cap_l - 1, cy0 + 1,
+                                               fill="#3d434e", width=1)
+                            trait, ep_trait = (couleur_perso or "#f2f4f8"), max(2, round(cap_h * 0.12))
+                        else:
+                            canvas.itemconfig(corps, fill="#dfe2e7", outline="#9aa0ab")
+                            canvas.create_line(cx0 + 1, cy0 + 1, cx0 + cap_l - 1, cy0 + 1,
+                                               fill="#f6f7f9", width=1)
+                            trait, ep_trait = (couleur_perso or "#20242c"), max(2, round(cap_h * 0.16))
+                        # trait central du curseur, comme sur la photo
+                        canvas.create_line(cx0 + 1, y_niveau, cx0 + cap_l - 1, y_niveau,
+                                           fill=trait, width=ep_trait)
                     else:
-                        canvas.itemconfig(corps, fill="#e6e8ec", outline="#9aa0ab")
-                        canvas.create_line(cx0 + 2, cy0 + 2, cx0 + cap_l - 2, cy0 + 2,
-                                           fill="#f8f9fb", width=1)
-                        canvas.create_line(cx0 + 2, cy0 + cap_h - 2, cx0 + cap_l - 2, cy0 + cap_h - 2,
-                                           fill="#b8bdc6", width=1)
-                        trait, couleur_trait = (couleur_perso or "#20242c"), max(2, round(cap_h * 0.18))
-                    # trait central du curseur (la ligne blanche/noire de la photo)
-                    canvas.create_line(cx0 + 2, y_niveau, cx0 + cap_l - 2, y_niveau,
-                                       fill=trait, width=couleur_trait)
+                        # molettes : simple indicateur de niveau
+                        canvas.create_line(x + w * 0.1, y_niveau, x + w * 0.9, y_niveau,
+                                           fill=couleur, width=3)
                     if frais:
                         texte_valeur(x + w / 2, y - 9, niveau, bulle=True)
                 if frais:
@@ -648,6 +724,7 @@ class VoletMidi:
         h_controles = hauteur - canvas.hauteur_legende
         marge = 10
         largeur_utile = largeur - 2 * marge
+        est_tfp = "m-audio" in str(canvas.identifiant)
         couleurs_appareil = self.deck["appareils"].get(canvas.identifiant, {}).get("couleurs", {})
         activite = (self.dernier_etat.get("activite") or {}).get(canvas.identifiant, {})
         tfp = canvas.identifiant == "m-audio-trigger-finger-pro"
