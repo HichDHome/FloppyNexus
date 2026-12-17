@@ -97,7 +97,7 @@ Write-Host 'Telechargement des bibliotheques (wheels win_amd64 / cp312)...'
 $wheels = Join-Path $Build 'wheels'
 python -m pip download `
     --only-binary=:all: --platform win_amd64 --python-version 3.12 `
-    -d $wheels tinytuya pillow pillow-heif aiohttp qrcode openrgb-python mss
+    -d $wheels tinytuya pillow pillow-heif aiohttp qrcode openrgb-python mss mido python-rtmidi
 if ($LASTEXITCODE -ne 0) { throw 'pip download a echoue' }
 Write-Host "Wheels prets : $((Get-ChildItem $wheels -Filter *.whl).Count) fichiers"
 

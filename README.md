@@ -227,11 +227,15 @@ FloppyNexus se pilote aussi depuis un **panneau Rainmeter** (`FloppyNexusPanel`,
 | Surveillance C411 | `c411_gui.py` | Surveillances, catégories C411, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
 | Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
 | Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN) |
+| MIDI | `midi_gui.py` | Contrôleurs MIDI en lanceurs physiques : pads/faders → programme, disquette .cfg, site web ou raccourci clavier ; banques A/B/C/D, profils automatiques par fenêtre active (OBS, DAW...), MIDI Learn, journal en direct |
 
 Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
 
 - **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`.
+- **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI (M-Audio Trigger Finger Pro, Arturia KeyLab Essential 49 MK4) ; sert l'état au volet et au panneau via `/etat` et `/rainmeter`.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p` ou disques locaux `C:`) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`). Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**.
+
+Les **contrôleurs MIDI** deviennent des lanceurs physiques : le volet **MIDI** dessine chaque contrôleur d'après son layout, et un clic sur un pad (ou un MIDI Learn) ouvre l'éditeur d'action — programme (.exe), disquette (.cfg, formats exe/url/steam), site web ou raccourci clavier envoyé à la fenêtre active. Chaque contrôleur gère 4 banques, et des **profils automatiques** s'activent quand une application est au premier plan (ex : pad = scène OBS quand OBS est au premier plan). Le panneau affiche la banque active et le dernier déclenchement. L'ancien `C:\Floppy\midi-deck.json` est importé automatiquement au premier lancement.
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya, sans configuration supplémentaire.
 

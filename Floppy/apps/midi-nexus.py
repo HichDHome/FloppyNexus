@@ -1,0 +1,594 @@
+# -*- coding: utf-8 -*-
+"""FloppyNexus - MIDI Nexus : écoute résidente des contrôleurs MIDI.
+
+Transforme les pads, faders et knobs des contrôleurs branchés en lanceurs
+physiques FloppyNexus : un pad peut lancer une disquette (.cfg), un
+programme (.exe) ou un site web, avec profils par application au premier
+plan (OBS, FL Studio...), banques A/B/C/D, MIDI Learn et synchronisation
+vers le panneau Rainmeter (http://127.0.0.1:8416/rainmeter).
+
+Lancé par le volet « MIDI » (midi_gui.py), qui sert aussi d'éditeur.
+"""
+
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+DOSSIER_APPS = Path(__file__).resolve().parent
+DOSSIER_LAYOUTS = DOSSIER_APPS / "layouts"
+APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
+DOSSIER_DONNEES = APPDATA / "FloppyNexus"
+FICHIER_DECK = DOSSIER_DONNEES / "midi-deck.json"
+FICHIER_LOG = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "floppynexus-midi-nexus.log"
+FICHIER_LEARN = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "floppynexus_midi_learn.json"
+
+PORT_HTTP = 8416
+BANQUES = ("A", "B", "C", "D")
+INTERVALLE_REPRISE = 0.4
+SEUIL_CC = 64
+
+try:
+    import mido
+except ImportError:
+    mido = None
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
+
+# ---------------------------------------------------------------------------
+# Journal et notifications
+# ---------------------------------------------------------------------------
+
+_journal = deque(maxlen=60)
+_verrou = threading.Lock()
+
+
+def journaliser(message, niveau="info"):
+    ligne = f"{time.strftime('%H:%M:%S')} [{niveau}] {message}"
+    with _verrou:
+        _journal.append(ligne)
+    try:
+        with open(FICHIER_LOG, "a", encoding="utf-8") as f:
+            f.write(ligne + "\n")
+    except OSError:
+        pass
+    if niveau == "erreur":
+        try:
+            sys.path.insert(0, str(DOSSIER_APPS))
+            import notifications
+            notifications.notifier("FloppyNexus MIDI", message, erreur=True)
+        except Exception:
+            pass
+
+
+def etat_journal():
+    with _verrou:
+        return list(_journal)
+
+
+# ---------------------------------------------------------------------------
+# Deck (mappings) : %LOCALAPPDATA%\FloppyNexus\midi-deck.json
+# ---------------------------------------------------------------------------
+
+_APPAREILS = {
+    "m-audio-trigger-finger-pro": "Trigger Finger Pro",
+    "arturia-keylab-essential-49-mk4": "KeyLab Essential 49 MK4",
+}
+
+
+def deck_par_defaut() -> dict:
+    return {
+        "banque": "A",
+        "appareils": {
+            identifiant: {"banques": {b: {} for b in BANQUES}, "profils": {}}
+            for identifiant in _APPAREILS
+        },
+    }
+
+
+def charger_deck() -> dict:
+    deck = deck_par_defaut()
+    try:
+        brut = json.loads(FICHIER_DECK.read_text(encoding="utf-8-sig"))
+        if isinstance(brut, dict):
+            for cle, valeur in brut.items():
+                deck[cle] = valeur
+    except FileNotFoundError:
+        ancien_chemin = Path(r"C:\Floppy\midi-deck.json")
+        if ancien_chemin.is_file():
+            try:
+                ancien = json.loads(ancien_chemin.read_text(encoding="utf-8-sig"))
+                if importer_ancien_deck(ancien if isinstance(ancien, dict) else {}, deck):
+                    enregistrer_deck(deck)
+                    journaliser(f"ancien deck importé depuis {ancien_chemin}")
+            except Exception as exc:
+                journaliser(f"import de l'ancien deck impossible : {erreurs_court(exc)}", "erreur")
+    except Exception as exc:
+        journaliser(f"deck illisible ({erreurs_court(exc)}) : valeurs par défaut", "erreur")
+    deck.setdefault("banque", "A")
+    if deck["banque"] not in BANQUES:
+        deck["banque"] = "A"
+    appareils = deck.setdefault("appareils", {})
+    for identifiant in _APPAREILS:
+        entree = appareils.setdefault(identifiant, {})
+        banques = entree.setdefault("banques", {})
+        for b in BANQUES:
+            banques.setdefault(b, {})
+        entree.setdefault("profils", {})
+    return deck
+
+
+def enregistrer_deck(deck: dict) -> None:
+    DOSSIER_DONNEES.mkdir(parents=True, exist_ok=True)
+    temporaire = FICHIER_DECK.with_suffix(".json.tmp")
+    temporaire.write_text(json.dumps(deck, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(temporaire, FICHIER_DECK)
+
+
+_ANCIEN_TYPES = {"launch_exe": "launch_exe", "launch_cfg": "disquette",
+                 "disquette": "disquette", "url": "url", "hotkey": "hotkey", "none": "none"}
+
+
+def importer_ancien_deck(ancien: dict, deck: dict) -> bool:
+    """Reprend un midi-deck.json de l'ancien format (default + profiles)."""
+    importes = 0
+
+    def convertir(entry):
+        nonlocal importes
+        if not isinstance(entry, dict):
+            return None
+        action = entry.get("action") or {}
+        type_action = _ANCIEN_TYPES.get(str(action.get("type", "none")).lower())
+        if type_action is None:
+            return None
+        args = action.get("args", "")
+        if isinstance(args, list):
+            args = " ".join(str(a) for a in args)
+        nouveau = {
+            "mapped": bool(entry.get("mapped", True)),
+            "titre": str(entry.get("title") or ""),
+            "badge": str(entry.get("badge") or ""),
+            "type": type_action,
+            "cible": str(action.get("path") or action.get("target") or ""),
+            "args": str(args or ""),
+        }
+        if type_action == "hotkey":
+            nouveau["cible"] = " ".join(str(k) for k in (action.get("keys") or []))
+            nouveau["args"] = ""
+        importes += 1
+        return nouveau
+
+    for control_id, entry in (ancien.get("default") or {}).items():
+        converti = convertir(entry)
+        if converti:
+            deck["appareils"]["m-audio-trigger-finger-pro"]["banques"]["A"][control_id] = converti
+            deck["appareils"]["arturia-keylab-essential-49-mk4"]["banques"]["A"][control_id] = converti
+    for profil, mappings in (ancien.get("profiles") or {}).items():
+        nom_profil = Path(str(profil)).stem.lower()
+        for control_id, entry in (mappings or {}).items():
+            converti = convertir(entry)
+            if converti:
+                deck["appareils"]["m-audio-trigger-finger-pro"]["profils"].setdefault(nom_profil, {})[control_id] = converti
+                deck["appareils"]["arturia-keylab-essential-49-mk4"]["profils"].setdefault(nom_profil, {})[control_id] = converti
+    return importes > 0
+
+
+def erreurs_court(exc) -> str:
+    try:
+        import erreurs
+        return erreurs.court(exc)
+    except Exception:
+        return str(exc)
+
+
+# ---------------------------------------------------------------------------
+# Layouts des contrôleurs (dessin + signatures MIDI)
+# ---------------------------------------------------------------------------
+
+MOTS_CLES_PORTS = {
+    "m-audio-trigger-finger-pro": ("trigger", "m-audio"),
+    "arturia-keylab-essential-49-mk4": ("keylab", "arturia"),
+}
+
+
+def charger_layouts() -> dict:
+    layouts = {}
+    for identifiant in _APPAREILS:
+        chemin = DOSSIER_LAYOUTS / f"{identifiant}.json"
+        try:
+            layouts[identifiant] = json.loads(chemin.read_text(encoding="utf-8-sig"))
+        except Exception as exc:
+            journaliser(f"layout illisible {chemin.name} : {erreurs_court(exc)}", "erreur")
+            layouts[identifiant] = {"device_id": identifiant, "name": _APPAREILS[identifiant], "controls": []}
+    return layouts
+
+
+def appareil_du_port(nom_port: str) -> str | None:
+    bas = nom_port.lower()
+    for identifiant, mots in MOTS_CLES_PORTS.items():
+        if any(mot in bas for mot in mots):
+            return identifiant
+    return None
+
+
+def signatures_par_appareil(layouts: dict) -> dict:
+    """{identifiant_appareil: {signature: control_id}}, touches du clavier exclues."""
+    resultat = {}
+    for identifiant, layout in layouts.items():
+        table = {}
+        for ctrl in layout.get("controls", []):
+            groupe = str(ctrl.get("group", ""))
+            if groupe.startswith("keys"):
+                continue
+            signature = (ctrl.get("midi") or {}).get("default_message")
+            if signature:
+                table.setdefault(signature, ctrl.get("id"))
+        resultat[identifiant] = table
+    return resultat
+
+
+# ---------------------------------------------------------------------------
+# Fenêtre active (profil automatique)
+# ---------------------------------------------------------------------------
+
+_user32 = ctypes.windll.user32 if os.name == "nt" else None
+_kernel32 = ctypes.windll.kernel32 if os.name == "nt" else None
+
+
+def processus_premier_plan() -> str:
+    """Nom (sans extension) de l'exécutable de la fenêtre au premier plan."""
+    if _user32 is None or psutil is None:
+        return ""
+    try:
+        hwnd = _user32.GetForegroundWindow()
+        if not hwnd:
+            return ""
+        pid = ctypes.c_ulong()
+        _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if not pid.value:
+            return ""
+        proc = psutil.Process(pid.value)
+        return Path(proc.exe() or proc.name() or "").stem.lower()
+    except Exception:
+        return ""
+
+
+def profil_actif(deck: dict, layouts: dict) -> str:
+    exe = processus_premier_plan()
+    if not exe:
+        return "global"
+    for identifiant in layouts:
+        profils = deck["appareils"].get(identifiant, {}).get("profils", {})
+        if exe in profils:
+            return exe
+    return "global"
+
+
+# ---------------------------------------------------------------------------
+# Résolution et exécution des actions
+# ---------------------------------------------------------------------------
+
+def entry_valide(entry) -> bool:
+    return isinstance(entry, dict) and entry.get("mapped") and str(entry.get("type", "none")) != "none"
+
+
+def resoudre(deck: dict, identifiant_appareil: str, control_id: str, profil: str):
+    """Entry actif pour un contrôle : profil de la fenêtre active, sinon banque."""
+    appareil = deck["appareils"].get(identifiant_appareil, {})
+    par_profil = appareil.get("profils", {}).get(profil, {})
+    if isinstance(par_profil, dict) and control_id in par_profil:
+        return par_profil[control_id]
+    par_banque = appareil.get("banques", {}).get(deck.get("banque", "A"), {})
+    if isinstance(par_banque, dict) and control_id in par_banque:
+        return par_banque[control_id]
+    return None
+
+
+_TOUCHES_ENVOI = {"ctrl": "^", "control": "^", "shift": "+", "alt": "%", "enter": "{ENTER}",
+                  "esc": "{ESC}", "escape": "{ESC}", "tab": "{TAB}", "space": " "}
+
+
+def envoyer_raccourci(combine: str):
+    """Raccourci clavier au premier plan, via SendKeys (aucune dépendance)."""
+    sequence = ""
+    for touche in combine.lower().replace("+", " + ").split():
+        sequence += _TOUCHES_ENVOI.get(touche, touche if len(touche) == 1 else f"{{{touche.upper()}}}")
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms;"
+        "[System.Windows.Forms.SendKeys]::SendWait('" + sequence.replace("'", "''") + "')"
+    )
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+        capture_output=True, timeout=6, check=False,
+    )
+
+
+def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict):
+    if not entry_valide(entry):
+        return False
+    type_action = str(entry.get("type", "none")).strip().lower()
+    cible = str(entry.get("cible") or "").strip()
+    args = entry.get("args") or ""
+    if isinstance(args, list):
+        args = " ".join(str(a) for a in args)
+    args = str(args).strip()
+    titre = str(entry.get("titre") or control_id)
+
+    try:
+        if type_action == "launch_exe" and cible:
+            commande = [cible] + (args.split() if args else [])
+            subprocess.Popen(commande, shell=False, cwd=str(Path(cible).parent))
+        elif type_action == "url" and cible:
+            os.startfile(cible)
+        elif type_action == "disquette" and cible:
+            lancer_disquette(Path(cible))
+        elif type_action == "hotkey" and cible:
+            envoyer_raccourci(cible)
+        else:
+            return False
+    except Exception as exc:
+        journaliser(f"action « {titre} » en échec : {erreurs_court(exc)}", "erreur")
+        return False
+
+    badge = str(entry.get("badge") or titre)
+    dernier_badge.update(badge=badge, titre=titre, quand=time.strftime("%H:%M:%S"))
+    journaliser(f"{_APPAREILS.get(identifiant_appareil, identifiant_appareil)} · {control_id} → {titre}")
+    try:
+        sys.path.insert(0, str(DOSSIER_APPS))
+        import notifications
+        notifications.notifier("FloppyNexus MIDI", f"{titre} lancé depuis le contrôleur")
+    except Exception:
+        pass
+    return True
+
+
+def lancer_disquette(chemin_cfg: Path):
+    """Interprète un launch.cfg (formats exe, url et steam du Lanceur)."""
+    if chemin_cfg.is_dir():
+        chemin_cfg = chemin_cfg / "launch.cfg"
+    if not chemin_cfg.is_file():
+        raise FileNotFoundError(f"fichier .cfg introuvable : {chemin_cfg}")
+    cfg = {}
+    for ligne in chemin_cfg.read_text(encoding="utf-8", errors="replace").splitlines():
+        if "=" in ligne and not ligne.strip().startswith("#"):
+            cle, _, valeur = ligne.partition("=")
+            cfg[cle.strip().lower()] = valeur.split("#", 1)[0].strip()
+    racine = chemin_cfg.parent
+    type_cfg = cfg.get("type", "exe").lower()
+    if type_cfg == "steam":
+        appid = cfg.get("appid", "")
+        if not appid.isdigit():
+            raise ValueError("appid= manquant ou invalide dans le .cfg")
+        os.startfile(f"steam://run/{appid}")
+    elif type_cfg == "url":
+        if "://" not in cfg.get("url", ""):
+            raise ValueError("url= manquante ou invalide dans le .cfg")
+        os.startfile(cfg["url"])
+    else:
+        app = cfg.get("app") or cfg.get("path")
+        if not app:
+            raise ValueError("app= ou path= manquant dans le .cfg")
+        if not Path(app).is_absolute():
+            app = str(racine / app)
+        arguments = cfg.get("args", "")
+        subprocess.Popen([app] + (arguments.split() if arguments else []),
+                         cwd=str(Path(app).parent))
+
+
+# ---------------------------------------------------------------------------
+# MIDI Learn (passe d'armes avec la GUI via un fichier temporaire)
+# ---------------------------------------------------------------------------
+
+def apprendre_actif() -> bool:
+    try:
+        return bool(json.loads(FICHIER_LEARN.read_text(encoding="utf-8")).get("active"))
+    except Exception:
+        return False
+
+
+def ecrire_apprentissage(signature: str, port: str):
+    try:
+        FICHIER_LEARN.write_text(
+            json.dumps({"active": False, "captured_signature": signature,
+                        "captured_port": port, "captured_at": time.time()}, indent=2),
+            encoding="utf-8")
+    except OSError:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Boucle résidente
+# ---------------------------------------------------------------------------
+
+class MoteurMidi:
+    def __init__(self):
+        self.layouts = charger_layouts()
+        self.signatures = signatures_par_appareil(self.layouts)
+        self.deck = charger_deck()
+        self.ports = {}
+        self.derniere_valeur_cc = {}
+        self.dernier_declenchement = {}
+        self.dernier_badge = {"badge": "", "titre": "", "quand": ""}
+        self.profil = "global"
+        self.arreter = threading.Event()
+
+    # --- gestion des ports -------------------------------------------------
+
+    def synchro_ports(self):
+        if mido is None:
+            return
+        try:
+            disponibles = set(mido.get_input_names())
+        except Exception:
+            disponibles = set()
+        for nom in list(self.ports):
+            if nom not in disponibles:
+                try:
+                    self.ports[nom].close()
+                except Exception:
+                    pass
+                del self.ports[nom]
+                journaliser(f"port déconnecté : {nom}")
+        for nom in disponibles:
+            if nom not in self.ports and appareil_du_port(nom):
+                try:
+                    self.ports[nom] = mido.open_input(nom)
+                    journaliser(f"port connecté : {nom}")
+                except Exception as exc:
+                    journaliser(f"port injoignable {nom} : {erreurs_court(exc)}", "erreur")
+
+    # --- messages MIDI -----------------------------------------------------
+
+    @staticmethod
+    def signature(msg) -> str | None:
+        if msg.type == "note_on" and msg.velocity > 0:
+            return f"note_on:{msg.channel + 1}:{msg.note}"
+        if msg.type == "control_change":
+            return f"cc:{msg.channel + 1}:{msg.control}"
+        return None
+
+    def traiter(self, port: str, msg):
+        signature = self.signature(msg)
+        if not signature:
+            return
+        identifiant = appareil_du_port(port)
+        if not identifiant:
+            return
+
+        if apprendre_actif():
+            ecrire_apprentissage(signature, port)
+            journaliser(f"MIDI Learn : {signature} capté ({port})")
+            return
+
+        control_id = self.signatures.get(identifiant, {}).get(signature)
+        if not control_id:
+            return
+
+        if msg.type == "control_change":
+            cle = (port, signature)
+            avant = self.derniere_valeur_cc.get(cle, 0)
+            self.derniere_valeur_cc[cle] = msg.value
+            if not (avant < SEUIL_CC <= msg.value):
+                return
+
+        maintenant = time.monotonic()
+        if maintenant - self.dernier_declenchement.get((port, control_id), 0.0) < INTERVALLE_REPRISE:
+            return
+        self.dernier_declenchement[(port, control_id)] = maintenant
+
+        entry = resoudre(self.deck, identifiant, control_id, self.profil)
+        executer_action(entry, identifiant, control_id, self.dernier_badge)
+
+    # --- boucle ------------------------------------------------------------
+
+    def boucle(self):
+        journaliser("MIDI Nexus démarré" + ("" if mido else " — mido absent, mode veille"))
+        derniere_lecture = 0.0
+        while not self.arreter.is_set():
+            if time.monotonic() - derniere_lecture > 1.0:
+                self.deck = charger_deck()
+                self.profil = profil_actif(self.deck, self.layouts)
+                derniere_lecture = time.monotonic()
+            self.synchro_ports()
+            for port in list(self.ports):
+                try:
+                    for msg in self.ports[port].iter_pending():
+                        self.traiter(port, msg)
+                except Exception:
+                    pass
+            time.sleep(0.02)
+
+
+# ---------------------------------------------------------------------------
+# Service HTTP local (état pour la GUI + Rainmeter)
+# ---------------------------------------------------------------------------
+
+moteur_global: MoteurMidi | None = None
+
+
+def corps_rainmeter() -> bytes:
+    m = moteur_global
+    if m is None:
+        return b"midi=OFF;banque=;profil=;badge="
+    badge = m.dernier_badge.get("badge", "") or "prêt"
+    return (f"midi=ON;banque={m.deck.get('banque', 'A')};profil={m.profil};badge={badge}").encode("utf-8")
+
+
+def corps_etat() -> bytes:
+    m = moteur_global
+    donnees = {
+        "actif": m is not None,
+        "mido": mido is not None,
+        "banque": m.deck.get("banque", "A") if m else "",
+        "profil": m.profil if m else "",
+        "ports": sorted(m.ports) if m else [],
+        "dernier": m.dernier_badge if m else {},
+        "journal": etat_journal(),
+        "apprentissage": apprendre_actif(),
+    }
+    return json.dumps(donnees, ensure_ascii=False).encode("utf-8")
+
+
+class ServiceHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def _envoyer(self, corps: bytes, ctype="application/json; charset=utf-8"):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
+
+    def do_GET(self):
+        chemin = self.path.split("?")[0]
+        if chemin == "/etat":
+            self._envoyer(corps_etat())
+        elif chemin == "/rainmeter":
+            self._envoyer(corps_rainmeter(), "text/plain; charset=utf-8")
+        elif chemin == "/arreter":
+            if moteur_global:
+                moteur_global.arreter.set()
+            self._envoyer(b'{"ok": true}')
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+
+def main():
+    global moteur_global
+    journaliser("--- MIDI Nexus ---")
+    moteur = MoteurMidi()
+    moteur_global = moteur
+    try:
+        serveur = ThreadingHTTPServer(("127.0.0.1", PORT_HTTP), ServiceHandler)
+    except OSError as exc:
+        journaliser(f"port {PORT_HTTP} déjà utilisé (service déjà lancé ?) : {erreurs_court(exc)}", "erreur")
+        return
+    fil_http = threading.Thread(target=serveur.serve_forever, daemon=True)
+    fil_http.start()
+    try:
+        moteur.boucle()
+    finally:
+        serveur.shutdown()
+        for port in moteur.ports.values():
+            try:
+                port.close()
+            except Exception:
+                pass
+        moteur_global = None
+        journaliser("MIDI Nexus arrêté")
+
+
+if __name__ == "__main__":
+    main()

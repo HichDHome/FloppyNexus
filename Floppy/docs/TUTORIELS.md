@@ -208,7 +208,23 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 4. **Serveur NFC** : menu de l'icône → « Serveur NFC » ; première ouverture → `nfc.json` (token secret). Le menu **« Tags NFC et QR codes (volet) »** ouvre une vraie fenêtre (comme les autres volets) : carte par action avec QR, boutons **Renommer / Copier l'URL / Tester / Supprimer**, accès à la **page d'écriture** du téléphone et au générateur. La page web des tags reste dispo sur `http://127.0.0.1:48721/?t=<token>`. Détails : [`Floppy/NFC-SETUP.txt`](../Floppy/NFC-SETUP.txt).
 5. **Icône de lancement** (tray) : menu complet (caméra, éclairage, climat, téléphone, C411, gestion réseau…).
 
-## 12. Dépannage général
+## 12. Contrôleurs MIDI
+
+FloppyNexus transforme tes pads, faders et knobs en lanceurs physiques. Tout se règle dans le volet **MIDI** (menu du Lanceur → « MIDI (contrôleurs) »).
+
+1. **Brancher** : relie le contrôleur en USB. Le service démarre tout seul avec le volet et détecte les ports (Trigger Finger Pro, KeyLab Essential 49 MK4 — multi-ports géré).
+2. **Assigner une action** : clique sur un pad dans le dessin du contrôleur (ou « Apprendre un contrôle » puis touche le pad : MIDI Learn le trouve tout seul), puis choisis :
+   - **Lancer un programme** (.exe, avec arguments) ;
+   - **Lancer une disquette** (.cfg — mêmes formats que les clés USB : `type=exe|url|steam`) ;
+   - **Ouvrir un site web** ;
+   - **Raccourci clavier** envoyé à la fenêtre active (ex : `ctrl shift f1` pour une scène OBS).
+3. **Banques** : 4 banques (A à D) par contrôleur, commutables d'un clic — 4 jeux d'actions complets.
+4. **Profils automatiques** : crée un profil (ex : `obs64`, `fl64`) dans le menu « Modifier » du volet : ses mappings prennent le dessus dès que cette application est au premier plan, et la banque reprend la main sinon.
+5. **Panneau Rainmeter** : une ligne affiche la banque active et le dernier déclenchement ; le volet garde un journal en direct.
+
+Les mappings sont enregistrés dans `%LOCALAPPDATA%\FloppyNexus\midi-deck.json`. Un ancien `C:\Floppy\midi-deck.json` est repris automatiquement. Les touches du clavier maître ne déclenchent jamais d'action : seul les pads, faders et knobs (sur front montant) le peuvent.
+
+## 13. Dépannage général
 
 - **« Ce module n'est pas présent dans cette installation »** (Configuration, Préparer les appareils…) : le skin est récent mais `C:\Floppy\apps` est ancien. Lance `Mettre-a-jour-les-applications.vbs` à la racine du dépôt (double-clic) — il télécharge la dernière version des applications et les recopie dans l'installation, sans réinstaller. Relance le Lanceur (menu → **Redémarrer**) ensuite.
 - **« Erreur système 67 »** en connectant le téléphone : le nom de partage SMB de l'application Android ne correspond pas à celui configuré côté PC. Ouvre l'application SMB du téléphone, note le nom exact du partage, et corrige-le dans l'Assistant téléphone (QR codes / configuration).
