@@ -67,6 +67,34 @@ function Get-ArgumentsConnexion {
     return $arguments
 }
 
+function Invoke-NetUse {
+    # net use ecrit ses messages sur stderr : avec $ErrorActionPreference = Stop,
+    # la redirection 2>&1 transforme chaque message en erreur bloquante. On isole
+    # l'appel pour que seul le code de sortie fasse foi.
+    param([string[]]$NetArguments)
+    $precedent = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { return @(net use @NetArguments 2>&1) }
+    finally { $ErrorActionPreference = $precedent }
+}
+
+function Get-MessageErreurNet {
+    # Traduit les codes d'erreur reseau de net use en phrases comprehensibles.
+    param([string]$Sortie, [string]$Lecteur)
+    if ($Sortie -match 'syst[èe]me (\d+)') { $code = $Matches[1] } else { return '' }
+    switch ($code) {
+        '85'   { return "Le lecteur $Lecteur est déjà occupé par un ancien montage. FloppyNexus le libère et réessaie automatiquement ; si l'erreur revient, clic droit sur le lecteur dans Ce PC → Déconnecter, puis relance la connexion." }
+        '67'   { return "Le partage demandé n'existe pas (ou pas sous ce nom) sur le téléphone. Vérifie le nom du partage affiché par l'application serveur du téléphone." }
+        '53'   { return "Le téléphone n'a pas répondu à cette adresse. Vérifie que l'application serveur est démarrée sur le téléphone et que l'IP est correcte." }
+        '51'   { return "Le PC n'arrive plus à joindre le réseau. Vérifie la connexion Wi-Fi des deux appareils." }
+        '86'   { return "Le mot de passe du téléphone est incorrect. Corrige le champ « mot_de_passe » de telephone.json (ou vide les champs utilisateur et mot_de_passe pour l'accès invité)." }
+        '1326' { return "Identifiants refusés par le téléphone : active l'accès invité dans l'application, ou note l'utilisateur et le mot de passe dans telephone.json." }
+        '1219' { return "Windows refuse une deuxième session vers le même appareil avec d'autres identifiants. Le lecteur va être libéré puis le montage réessayé." }
+        '1244' { return "Authentification refusée par le téléphone : définis un utilisateur et un mot de passe dans l'application serveur, puis note-les dans telephone.json." }
+        default { return "Erreur réseau $code signalée par Windows." }
+    }
+}
+
 function Connect-Telephone {
     # Essaie toutes les formes possibles (WebDAV http://, \\IP@port\, SMB
     # standard \\IP\ sur le port 445) et renvoie la premiere qui fonctionne.
@@ -92,15 +120,22 @@ function Connect-Telephone {
     # chaine et @arguments passe chaque caractere a net use ("option / inconnue").
     $arguments = @(Get-ArgumentsConnexion -Cfg $Cfg)
     $lecteurNet = $Cfg.lecteur.TrimEnd(':') + ':'
+    # Un montage orphelin (invisible via Get-PSDrive) fait echouer tout nouvel
+    # essai par « erreur systeme 85 » : on libere le lecteur d'abord.
+    Invoke-NetUse @($lecteurNet) | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Log "  -> ancien montage $lecteurNet détecté, libération..."
+        Invoke-NetUse @($lecteurNet, '/delete', '/y') | Out-Null
+    }
     $detail = ''
     foreach ($cible in $cibles) {
         Write-Log "  -> essai $cible"
-        $sortie = net use $lecteurNet $cible @arguments 2>&1
+        $sortie = Invoke-NetUse (@($lecteurNet, $cible) + $arguments)
         if ($LASTEXITCODE -eq 0) { return @{ Ok = $true; Cible = $cible; Detail = '' } }
         $detail = ($sortie -join ' ')
-        if ($detail -match 'système 1219') {
-            net use $lecteurNet /delete /y 2>&1 | Out-Null
-            $sortie = net use $lecteurNet $cible @arguments 2>&1
+        if ($detail -match 'système 1219|système 85') {
+            Invoke-NetUse @($lecteurNet, '/delete', '/y') | Out-Null
+            $sortie = Invoke-NetUse (@($lecteurNet, $cible) + $arguments)
             if ($LASTEXITCODE -eq 0) { return @{ Ok = $true; Cible = $cible; Detail = '' } }
             $detail = ($sortie -join ' ')
         }
@@ -199,6 +234,7 @@ try {
             $essai = Connect-Telephone -Cfg $cfg -Ip $ip
             if (-not $essai.Ok) {
                 $detail = $essai.Detail
+                $lisible = Get-MessageErreurNet -Sortie $detail -Lecteur $cfg.lecteur
                 $conseil = ''
                 if ($detail -match 'système 5|1326') {
                     $conseil = "`n`nAccès refusé : dans l'application du téléphone, active l'accès invité, ou note l'utilisateur et le mot de passe dans Floppy\telephone.json (champs « utilisateur » et « mot_de_passe »)."
@@ -208,7 +244,11 @@ try {
                     $conseil = "`n`nLe serveur répond mais Windows n'a pas pu monter le lecteur.`n- Si l'application du téléphone est un serveur SMB : Windows ne sait se connecter qu'au port 445, qu'Android ne peut pas ouvrir sans root. Installe une application « WebDAV Server » à la place (QR code dans l'assistant) et note son port (souvent 8080) dans le champ « Port ».`n- Sinon, vérifie que le serveur est démarré et que le champ « Port » correspond bien au port affiché par l'application."
                 }
                 Write-Log "  -> échec connexion : $detail"
-                Show-Popup "Connexion impossible au téléphone ($ip).`n`nDétail : $detail$conseil" 'FloppyNexus · Téléphone' 'Error'
+                if ($lisible) {
+                    Show-Popup "Connexion impossible au téléphone ($ip).`n`n$lisible`n`nDétail technique : $detail$conseil" 'FloppyNexus · Téléphone' 'Error'
+                } else {
+                    Show-Popup "Connexion impossible au téléphone ($ip).`n`nDétail : $detail$conseil" 'FloppyNexus · Téléphone' 'Error'
+                }
                 exit 1
             }
             Show-Popup "Téléphone connecté sur $($cfg.lecteur): → $($essai.Cible)`n`nLecture et écriture : tu navigues et modifies le stockage du téléphone depuis Ce PC, tant que l'application serveur reste active."
@@ -216,7 +256,7 @@ try {
 
         'deconnecter' {
             $lecteurNet = $cfg.lecteur.TrimEnd(':') + ':'
-            net use $lecteurNet /delete /y 2>&1 | Out-Null
+            Invoke-NetUse @($lecteurNet, '/delete', '/y') | Out-Null
             Write-Log "Lecteur $lecteurNet déconnecté."
             Show-Popup "Lecteur $lecteurNet déconnecté."
         }
@@ -336,7 +376,14 @@ try {
     }
 }
 catch {
-    Write-Log "ERREUR ($Action) : $($_.Exception.Message)"
-    Show-Popup "Une erreur inattendue est survenue pendant « $Action ».`n`nDétail : $($_.Exception.Message)`n`nJournal complet : $logPath" 'FloppyNexus · Téléphone' 'Error'
+    $brut = $_.Exception.Message
+    Write-Log "ERREUR ($Action) : $brut"
+    $lecteur = if ($cfg) { $cfg.lecteur } else { 'T:' }
+    $lisible = Get-MessageErreurNet -Sortie $brut -Lecteur $lecteur
+    if ($lisible) {
+        Show-Popup "Une erreur est survenue pendant « $Action ».`n`n$lisible`n`nDétail technique : $brut`n`nJournal complet : $logPath" 'FloppyNexus · Téléphone' 'Error'
+    } else {
+        Show-Popup "Une erreur inattendue est survenue pendant « $Action ».`n`nDétail : $brut`n`nJournal complet : $logPath" 'FloppyNexus · Téléphone' 'Error'
+    }
     exit 1
 }
