@@ -70,21 +70,6 @@ def read_config() -> dict:
     return {"root": root.resolve(), "token": token, "port": port}
 
 
-def infos_disque(lettre: str) -> tuple[str, int]:
-    """(texte, pourcentageutilise) pour un lecteur reseau mappe, via shutil."""
-    import shutil
-    try:
-        usage = shutil.disk_usage(lettre + ":\\")
-    except OSError:
-        return "Non connecté", 0
-    if not usage.total:
-        return "Non connecté", 0
-    total_go = usage.total / (1024 ** 3)
-    libre_go = usage.free / (1024 ** 3)
-    texte = f"{libre_go:.1f} Go libres / {total_go:.0f} Go".replace(".", ",")
-    return texte, int(round(100 - 100 * usage.free / usage.total))
-
-
 def snapshot() -> dict:
     if ENGINE is None:
         return {
@@ -733,10 +718,7 @@ class Handler(BaseHTTPRequestHandler):
             state = str(s.get("state", "hors_ligne")).replace(";", " ")
             ratio = "—" if s.get("ratio") is None else f"{float(s['ratio']):.2f}"
             last = "—" if not s.get("last_pass_at") else time.strftime("%d/%m %H:%M", time.localtime(s["last_pass_at"]))
-            jtxt, jcalc = infos_disque("J")
-            ptxt, pcalc = infos_disque("P")
-            body = (f"state={state};ratio={ratio};last={last}"
-                    f";jtxt={jtxt};jcalc={jcalc};ptxt={ptxt};pcalc={pcalc}").encode("utf-8")
+            body = f"state={state};ratio={ratio};last={last}".encode("utf-8")
             self._send(200, body, "text/plain; charset=utf-8")
         else:
             self._json(404, {"ok": False, "error": "Introuvable."})
