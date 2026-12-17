@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.8
+
+- **Picto Éclairage redessiné** : l'ovale bleu qui tenant lieu d'icône (une `Ellipse` Rainmeter de 20×32 px) devient une vraie **ampoule** (verre + culot) dans la charte bleue de la carte, centrée dans sa pastille.
+
 ## Nouveautés v1.16.7
 
 - **Pictos MIDI redessinés en boutons** : mêmes chips arrondies 40×40 que les boutons téléphone/appareil photo de la carte Gestion réseau, en violet. Pads 2×2 pour le M-Audio Trigger Finger Pro, clavier pour l'Arturia KeyLab — violet = actif, gris = désactivé, un clic bascule l'appareil.
