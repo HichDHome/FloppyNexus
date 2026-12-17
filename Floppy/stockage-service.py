@@ -1,0 +1,238 @@
+# -*- coding: utf-8 -*-
+"""Service autonome « Gestion réseau » de FloppyNexus.
+
+Petit serveur HTTP local (aucune dépendance, bibliothèque standard seule) qui
+surveille les disques configurés (partages réseau ou disques locaux) et
+alimente le panneau Rainmeter. La gestion des disques se fait dans stockage_gui.py. Il n'a aucun lien avec le service C411 : il
+tourne seul, sur son propre port.
+
+Points d'accès (127.0.0.1 uniquement) :
+    GET  /            → page d'information (la gestion se fait dans stockage_gui.py)
+    GET  /donnees     → JSON : disques configurés + valeurs en direct
+    GET  /stockage    → format Rainmeter : n=..;d1nom=..;d1txt=..;d1calc=..;…
+    GET  /status      → JSON d'état
+    POST /api/disques → enregistre la liste des disques (JSON) et l'applique à chaud
+    POST /arret       → arrête le service
+
+Configuration : %LOCALAPPDATA%\\FloppyNexus\\stockage.json
+    {"port": 8415, "disques": [{"nom": "Cloud (J)", "chemin": "\\\\SERVEUR\\j"}, …]}
+"""
+
+import html
+import json
+import os
+import re
+import shutil
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+PORT = 8415
+DISQUES = [
+    {"nom": "Cloud (J)", "chemin": "\\\\SERVEUR\\j"},
+    {"nom": "Plex (P)", "chemin": "\\\\SERVEUR\\p"},
+]
+SLOTS_SKIN = 4
+INTERVALLE_CACHE = 10.0
+
+FICHIER_CONFIG = os.path.join(
+    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "FloppyNexus", "stockage.json"
+)
+FICHIER_LOG = os.path.join(os.environ.get("TEMP", os.path.expanduser("~")), "floppynexus-stockage-service.log")
+
+_verrou = threading.Lock()
+_derniere_lecture = 0.0
+_dernieres_mesures = []
+
+
+def normaliser_disque(entree) -> dict | None:
+    if isinstance(entree, dict):
+        nom = str(entree.get("nom", "")).strip()
+        chemin = str(entree.get("chemin", "")).strip()
+    else:
+        nom, chemin = "", str(entree).strip()
+    if not chemin:
+        return None
+    if not nom:
+        nom = chemin
+    return {"nom": re.sub(r"[;=]", " ", nom), "chemin": chemin}
+
+
+def charger_config() -> dict:
+    port, disques = PORT, [dict(d) for d in DISQUES]
+    try:
+        with open(FICHIER_CONFIG, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        port = int(data.get("port", PORT))
+        brut = data.get("disques")
+        if isinstance(brut, dict):
+            brut = [{"nom": f"{lettre}", "chemin": chemin} for lettre, chemin in brut.items()]
+        if isinstance(brut, list):
+            propres = [d for d in (normaliser_disque(e) for e in brut) if d]
+            if propres:
+                disques = propres
+    except (OSError, ValueError):
+        pass
+    return {"port": port, "disques": disques}
+
+
+def enregistrer_config(config: dict) -> None:
+    os.makedirs(os.path.dirname(FICHIER_CONFIG), exist_ok=True)
+    with open(FICHIER_CONFIG, "w", encoding="utf-8") as f:
+        json.dump({"port": config["port"], "disques": config["disques"]}, f, ensure_ascii=False, indent=2)
+
+
+def ecrire_log(message: str) -> None:
+    ligne = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n"
+    try:
+        with open(FICHIER_LOG, "a", encoding="utf-8") as f:
+            f.write(ligne)
+    except OSError:
+        pass
+
+
+def infos_disque(chemin: str) -> tuple[str, int]:
+    """(texte, pourcentage utilisé) pour un chemin réseau ou local, via shutil."""
+    try:
+        usage = shutil.disk_usage(chemin)
+    except OSError:
+        return "Non connecté", 0
+    if not usage.total:
+        return "Non connecté", 0
+    total_go = usage.total / (1024 ** 3)
+    libre_go = usage.free / (1024 ** 3)
+    texte = f"{libre_go:.1f} Go libres / {total_go:.0f} Go".replace(".", ",")
+    return texte, int(round(100 - 100 * usage.free / usage.total))
+
+
+def mesures(disques: list) -> list:
+    """Lecture (avec cache de INTERVALLE_CACHE secondes) de tous les disques."""
+    global _derniere_lecture, _dernieres_mesures
+    with _verrou:
+        if time.monotonic() - _derniere_lecture < INTERVALLE_CACHE and _dernieres_mesures:
+            return [dict(m) for m in _dernieres_mesures]
+        resultats = []
+        for disque in disques:
+            texte, calc = infos_disque(disque["chemin"])
+            resultats.append({"nom": disque["nom"], "chemin": disque["chemin"], "txt": texte, "calc": calc})
+        _derniere_lecture = time.monotonic()
+        _dernieres_mesures = [dict(m) for m in resultats]
+        return resultats
+
+
+def corps_stockage(disques: list) -> bytes:
+    """Format Rainmeter : n=<configurés>;d1nom=..;d1txt=..;d1calc=..;… (SLOTS_SKIN slots)."""
+    resultats = mesures(disques)
+    morceaux = [f"n={min(len(resultats), SLOTS_SKIN)}"]
+    for i in range(SLOTS_SKIN):
+        if i < len(resultats):
+            m = resultats[i]
+            morceaux.append(f"d{i + 1}nom={m['nom']};d{i + 1}txt={m['txt']};d{i + 1}calc={m['calc']}")
+        else:
+            morceaux.append(f"d{i + 1}nom=;d{i + 1}txt=;d{i + 1}calc=0")
+    return ";".join(morceaux).encode("utf-8")
+
+
+PAGE_ADMIN = """<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>FloppyNexus · Gestion réseau</title></head>
+<body style="font-family:'Segoe UI',sans-serif;background:#f8faff;color:#1c2438;padding:40px">
+<div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #dde4f0;border-radius:16px;padding:28px">
+<h1 style="font-size:20px">Gestion réseau</h1>
+<p style="color:#7c86a2;font-size:13px">Ce service alimente les jauges de disques du panneau Rainmeter.
+Pour ajouter, renommer, réordonner ou supprimer des disques, ouvre l'application
+<strong>Gestion réseau</strong> de FloppyNexus (carte du panneau ou <code>stockage_gui.py</code>).</p>
+</div></body></html>
+"""
+
+
+class ServiceHandler(BaseHTTPRequestHandler):
+    config = {"port": PORT, "disques": [dict(d) for d in DISQUES]}
+    serveur = None
+
+    def log_message(self, format, *args):
+        pass
+
+    def _local_only(self) -> bool:
+        return self.client_address[0] in ("127.0.0.1", "::1")
+
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, code: int, data: dict) -> None:
+        self._send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def do_GET(self):
+        if not self._local_only():
+            self._json(403, {"ok": False, "error": "Accès local uniquement."})
+            return
+        path = urlparse(self.path).path
+        if path == "/":
+            self._send(200, PAGE_ADMIN.encode("utf-8"), "text/html; charset=utf-8")
+        elif path == "/donnees":
+            resultats = mesures(self.config["disques"])
+            self._json(200, {"ok": True, "disques": resultats, "slots": SLOTS_SKIN})
+        elif path == "/stockage":
+            self._send(200, corps_stockage(self.config["disques"]), "text/plain; charset=utf-8")
+        elif path == "/status":
+            self._json(200, {"service": "stockage", "ok": True, "disques": len(self.config["disques"])})
+        else:
+            self._json(404, {"ok": False, "error": "Introuvable."})
+
+    def do_POST(self):
+        if not self._local_only():
+            self._json(403, {"ok": False, "error": "Accès local uniquement."})
+            return
+        path = urlparse(self.path).path
+        if path == "/api/disques":
+            try:
+                taille = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(taille).decode("utf-8"))
+                propres = [d for d in (normaliser_disque(e) for e in data.get("disques", [])) if d]
+                if len(propres) > 12:
+                    self._json(400, {"ok": False, "error": "12 disques maximum."})
+                    return
+                self.config["disques"] = propres
+                enregistrer_config(self.config)
+                reinitialiser_cache()
+                ecrire_log(f"Disques mis à jour : {[d['nom'] for d in propres]}")
+                self._json(200, {"ok": True, "disques": len(propres), "slots": SLOTS_SKIN})
+            except (ValueError, KeyError) as exc:
+                self._json(400, {"ok": False, "error": f"Requête invalide : {exc}"})
+        elif path == "/arret":
+            self._json(200, {"ok": True, "arret": True})
+            ecrire_log("Arrêt demandé via /arret.")
+            threading.Thread(target=self.serveur.shutdown, daemon=True).start()
+        else:
+            self._json(404, {"ok": False, "error": "Introuvable."})
+
+
+def reinitialiser_cache() -> None:
+    global _derniere_lecture, _dernieres_mesures
+    with _verrou:
+        _derniere_lecture = 0.0
+        _dernieres_mesures = []
+
+
+def main() -> None:
+    config = charger_config()
+    ServiceHandler.config = config
+    serveur = ThreadingHTTPServer(("127.0.0.1", config["port"]), ServiceHandler)
+    ServiceHandler.serveur = serveur
+    ecrire_log(f"Service stockage démarré sur le port {config['port']} : {[d['nom'] for d in config['disques']]}")
+    try:
+        serveur.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        serveur.server_close()
+        ecrire_log("Service stockage arrêté.")
+
+
+if __name__ == "__main__":
+    main()
