@@ -512,6 +512,83 @@ def obs_liste(commande: str, cle: str, champ: str) -> dict:
     reponse = _obs_requete(commande, {}, obs_config())
     return [str(e.get(champ, "")) for e in reponse.get(cle, []) if e.get(champ)]
 
+
+# --------------------------------------------------------------------------
+#  Lampes (type d'action « lampe ») : luminosité de TOUTES les lampes au
+#  knob/fader. Une lampe Tuya met 100-300 ms à répondre : impossible de
+#  l'envoyer depuis la boucle MIDI (20 ms). Les demandes atterrissent sur un
+#  fil dédié qui n'envoie au réseau qu'au plus toutes les 0.5 s, dernière
+#  valeur gagnante, avec des connexions réutilisées d'un mouvement au suivant.
+# --------------------------------------------------------------------------
+
+INTERVALLE_LAMPE = 0.5
+_LAMPE_CIBLE = None            # dernier (paramètre, valeur) demandé ; None = rien
+_LAMPE_APPLIQUEE = None        # dernier (paramètre, valeur) réellement envoyé
+_LAMPE_CONNEXIONS = {}         # {ip ou nom : appareil} — réutilisés
+_LAMPE_VERROU = threading.Lock()
+_LAMPE_REVEIL = threading.Event()
+_LAMPE_THREAD = None
+
+# Cible du champ « Cible » du mapping → paramètre lampe. Cible vide ou
+# inconnue = luminosité (comportement par défaut).
+PARAMETRES_LAMPE = ("luminosite", "temperature", "couleur", "saturation")
+
+
+def parametre_lampe(entry) -> str:
+    cible = str(entry.get("cible") or "").strip().lower()
+    for p in PARAMETRES_LAMPE:
+        if p in cible:
+            return p
+    return "luminosite"
+
+
+def _fil_lampe():
+    global _LAMPE_APPLIQUEE
+    import lampe
+    while True:
+        _LAMPE_REVEIL.wait()
+        _LAMPE_REVEIL.clear()
+        while True:
+            with _LAMPE_VERROU:
+                demande = _LAMPE_CIBLE
+            if demande is None or demande == _LAMPE_APPLIQUEE:
+                break
+            parametre, valeur = demande
+            try:
+                lampe.appliquer_lumiere(parametre, valeur, connections=_LAMPE_CONNEXIONS)
+            except Exception as exc:
+                journaliser(f"lampes : {parametre} {valeur} en échec : {erreurs_court(exc)}", "erreur")
+            _LAMPE_APPLIQUEE = demande
+            time.sleep(INTERVALLE_LAMPE)
+
+
+def piloter_lampe(entry, valeur=None):
+    """Éclairage de la pièce depuis un knob/fader. Cible = luminosite,
+    temperature, couleur (teinte 0-360) ou saturation (vide = luminosite).
+    La valeur MIDI 0-127 est ramenée à la plage du paramètre. Les envois
+    passent par un fil dédié (une lampe Tuya répond en 100-300 ms : hors de
+    question de bloquer la boucle MIDI) avec connexions réutilisées."""
+    global _LAMPE_CIBLE, _LAMPE_THREAD
+    args = str(entry.get("args") or "").strip().lower().replace(",", ".")
+    parametre = parametre_lampe(entry)
+    plafond = 360.0 if parametre == "couleur" else 100.0
+    if valeur is None:
+        try:
+            niveau = max(0, min(int(plafond), int(float(args) * plafond)))
+        except ValueError:
+            raise RuntimeError(
+                f"Pour les lampes : laisse Arguments vide pour piloter « {parametre} » "
+                "avec un knob/fader, ou mets une valeur fixe (0-100, teinte 0-360)."
+            )
+    else:
+        niveau = int(round(max(0, min(127, int(valeur))) * plafond / 127.0))
+    with _LAMPE_VERROU:
+        _LAMPE_CIBLE = (parametre, niveau)
+    if _LAMPE_THREAD is None:
+        _LAMPE_THREAD = threading.Thread(target=_fil_lampe, daemon=True, name="lampe-knob")
+        _LAMPE_THREAD.start()
+    _LAMPE_REVEIL.set()
+
 OBS_PAR_DEFAUT = {"hote": "127.0.0.1", "port": 4455, "mot_de_passe": ""}
 FICHIER_OBS = DOSSIER_DONNEES / "obs-websocket.json"
 
@@ -771,6 +848,13 @@ def action_continue(entry) -> bool:
             return True
     if type_action == "obs":
         return "volume" in cible
+    if type_action == "lampe":
+        # valeur fixe en Arguments = bouton ; vide = knob/fader continu
+        try:
+            float(str(args).replace(",", "."))
+            return False
+        except ValueError:
+            return True
     return False
 
 
@@ -806,6 +890,8 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         elif type_action == "voicemeeter":
             piloter_voicemeeter(entry, valeur)
+        elif type_action == "lampe":
+            piloter_lampe(entry, valeur)
         elif type_action == "obs":
             piloter_obs(entry, valeur)
         else:

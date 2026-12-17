@@ -301,6 +301,16 @@ class OpenRgbDevice:
         n = max(15, min(255, int(255 * luminosite / 100)))
         self._appliquer(n, n, n)
 
+    def set_hsv(self, h, s, v, nowait=False):
+        """Même convention que tinytuya.BulbDevice.set_hsv : h, s, v flottants 0-1.
+        La luminosité mémorisée module la couleur (comme pour le blanc)."""
+        facteur = max(0, min(100, self._luminosite)) / 100.0
+        import colorsys
+        r, g, b = colorsys.hsv_to_rgb(max(0.0, min(1.0, float(h))),
+                                      max(0.0, min(1.0, float(s))),
+                                      max(0.0, min(1.0, float(v))))
+        self.set_colour(int(r * 255 * facteur), int(g * 255 * facteur), int(b * 255 * facteur))
+
 
 def new_device(lamp, version, dev_type):
     if dev_type == "openrgb":
@@ -431,7 +441,87 @@ def do_action(d, action, args):
     elif action == "couleur":
         d.turn_on()
         d.set_colour(*args)
+    elif action == "luminosite":
+        d.turn_on()
+        d.set_brightness_percentage(args)
     return None
+
+
+def toute_luminosite(niveau, connections=None):
+    """Luminosité 0-100 % sur TOUTES les lampes (allume les éteintes).
+    (Conservée pour compatibilité : passe par appliquer_lumiere.)"""
+    return appliquer_lumiere("luminosite", niveau, connections)
+
+
+# Derniers réglages connus, pour combiner les paramètres entre eux (la
+# saturation s'applique à la teinte choisie au knob « couleur », etc.).
+ETAT_LUMIERE = {"luminosite": 70, "temperature": 50, "hue": 0, "sat": 100}
+
+
+def appliquer_lumiere(parametre, valeur, connections=None):
+    """Règle UN paramètre d'éclairage sur TOUTES les lampes.
+
+    parametre : « luminosite » ou « temperature » ou « saturation » (0-100)
+                ou « couleur » (teinte 0-360).
+    connections (facultatif) : dict {ip ou nom : appareil déjà connecté}.
+    Le volet MIDI le réutilise d'un mouvement de knob au suivant pour ne pas
+    retaper la détection de protocole et la reconnexion à chaque message."""
+    if connections is None:
+        connections = {}
+    parametre = str(parametre or "luminosite").strip().lower()
+    if parametre not in ("luminosite", "temperature", "couleur", "saturation"):
+        raise RuntimeError("paramètre lampe inconnu : {} (luminosite/temperature/couleur/saturation)".format(parametre))
+    lamps = load_lamps()
+    protocols = load_protocols()
+    tasks = []
+    for lamp in lamps:
+        cle = lamp.get("ip") or lamp.get("name")
+        d = connections.get(cle)
+        if d is None:
+            if lamp.get("type") == "openrgb":
+                d = new_device(lamp, 0, "openrgb")
+            else:
+                p = protocols.get(lamp.get("ip"))
+                if p:
+                    d = new_device(lamp, p["version"], p["dev_type"])
+                else:
+                    d, proto = find_protocol(lamp)
+                    if proto:
+                        protocols[lamp["ip"]] = proto
+                        save_protocols(protocols)
+            if d:
+                connections[cle] = d
+        if d:
+            tasks.append((lamp, d))
+    if not tasks:
+        raise RuntimeError("aucune lampe prête (vérifie le volet Éclairage et lance « python lampe.py detect »)")
+
+    if parametre == "couleur":
+        ETAT_LUMIERE["hue"] = max(0, min(360, int(valeur)))
+    elif parametre == "saturation":
+        ETAT_LUMIERE["sat"] = max(0, min(100, int(valeur)))
+    elif parametre == "luminosite":
+        ETAT_LUMIERE["luminosite"] = max(0, min(100, int(valeur)))
+    else:
+        ETAT_LUMIERE["temperature"] = max(0, min(100, int(valeur)))
+
+    etat = dict(ETAT_LUMIERE)
+
+    def pour_lampe(lamp, d):
+        d.turn_on()
+        if parametre == "luminosite":
+            d.set_brightness_percentage(etat["luminosite"])
+        elif parametre == "temperature":
+            # repasse en blanc : brightness + température combinées
+            d.set_white_percentage(etat["luminosite"], etat["temperature"])
+        elif parametre == "couleur":
+            d.set_hsv(etat["hue"] / 360.0, etat["sat"] / 100.0, 1.0)
+        else:
+            d.set_hsv(etat["hue"] / 360.0, etat["sat"] / 100.0, 1.0)
+        return etat[parametre]
+
+    run_parallel(tasks, pour_lampe)
+    return etat[parametre]
 
 
 def is_on(d):
@@ -460,11 +550,11 @@ def run_parallel(connections, func):
 # ---------------------------------------------------------------------
 def main():
     if len(sys.argv) < 2:
-        print("Usage : lampe.py [detect | status | on | off | toggle | travail | normal | pause | couleur R G B]")
+        print("Usage : lampe.py [detect | status | on | off | toggle | travail | normal | pause | couleur R G B | luminosite 0-100]")
         return
 
     action = sys.argv[1].lower()
-    known = {"detect", "status", "on", "off", "toggle", "pause", "couleur"} | set(WHITES)
+    known = {"detect", "status", "on", "off", "toggle", "pause", "couleur", "luminosite"} | set(WHITES)
     if action not in known:
         print("Action inconnue :", action)
         return
@@ -478,6 +568,12 @@ def main():
                 raise ValueError
         except ValueError:
             print("Usage : lampe.py couleur R G B")
+            return
+    if action == "luminosite":
+        try:
+            args = max(0, min(100, int(sys.argv[2])))
+        except (IndexError, ValueError):
+            print("Usage : lampe.py luminosite 0-100")
             return
 
     lamps = load_lamps()
