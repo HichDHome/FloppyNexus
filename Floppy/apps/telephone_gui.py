@@ -18,7 +18,7 @@ import threading
 import erreurs
 import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 
 BG = "#eff1f7"
 PANEL = "#ffffff"
@@ -29,6 +29,8 @@ DANGER = "#d65e7c"
 LINE = "#e1e5ef"
 
 FICHIER_CONFIG = Path(__file__).resolve().parent / "telephone.json"
+FICHIER_PHOTOS = Path(__file__).resolve().parent / "photos.json"
+SCRIPT_PHOTOS = Path(__file__).resolve().parent / "photos.vbs"
 SCRIPT_TELEPHONE = Path(__file__).resolve().parent / "telephone-disque.ps1"
 QR_PAR_DEFAUT = {
     "webdav-server.png": ("WebDAV Server", "Sert le stockage du téléphone en disque réseau (T:)."),
@@ -240,14 +242,42 @@ class AssistantTelephone:
         self.statut = tk.Label(panneau_cfg.content, text=" ", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
         self.statut.pack(anchor="w", pady=(8, 0))
 
+        panneau_dossiers = RoundedPanel(self.root)
+        panneau_dossiers.pack(fill="x", padx=18, pady=8)
+        tk.Label(panneau_dossiers.content, text="3 · DOSSIERS À IMPORTER — directement depuis le téléphone (T:)",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI Semibold", 9)).pack(anchor="w")
+        tk.Label(panneau_dossiers.content,
+                 text="Aucune configuration sur le téléphone : tant que T: est connecté, les nouveaux fichiers "
+                      "de ces dossiers sont copiés dans la Photothèque, sans doublon.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=660, justify="left").pack(anchor="w")
+        self.liste_dossiers = tk.Listbox(panneau_dossiers.content, height=4, relief="flat",
+                                         highlightthickness=1, highlightbackground=LINE,
+                                         highlightcolor=ACCENT, font=("Segoe UI", 9),
+                                         selectbackground=ACCENT, activestyle="none")
+        self.liste_dossiers.pack(fill="x", pady=(8, 0))
+        ligne_dossiers = tk.Frame(panneau_dossiers.content, bg=PANEL)
+        ligne_dossiers.pack(fill="x", pady=(8, 0))
+        self.champ_dossier = tk.Entry(ligne_dossiers, font=("Segoe UI", 10), relief="flat",
+                                      highlightthickness=1, highlightbackground=LINE,
+                                      highlightcolor=ACCENT)
+        self.champ_dossier.insert(0, r"T:\Pictures\Screenshots")
+        self.champ_dossier.pack(side="left", fill="x", expand=True)
+        actions_dossiers = tk.Frame(panneau_dossiers.content, bg=PANEL)
+        actions_dossiers.pack(anchor="w", pady=(8, 0))
+        PillButton(actions_dossiers, "Parcourir…", self.parcourir_dossier).pack(side="left")
+        PillButton(actions_dossiers, "Ajouter", self.ajouter_dossier, variant="primary").pack(side="left", padx=(8, 0))
+        PillButton(actions_dossiers, "Retirer la sélection", self.retirer_dossier).pack(side="left", padx=(8, 0))
+        PillButton(actions_dossiers, "Importer maintenant", self.importer_maintenant, variant="accent").pack(side="left", padx=(8, 0))
+        self._rafraichir_dossiers()
+
         panneau_aide = RoundedPanel(self.root)
         panneau_aide.pack(fill="x", padx=18, pady=(8, 18))
-        tk.Label(panneau_aide.content, text="3 · ENSUITE, C'EST AUTOMATIQUE",
+        tk.Label(panneau_aide.content, text="4 · ENSUITE, C'EST AUTOMATIQUE",
                  bg=PANEL, fg=MUTED, font=("Segoe UI Semibold", 9)).pack(anchor="w")
         tk.Label(panneau_aide.content,
                  text="Dès que le Lanceur tourne, le lecteur T: se reconnecte tout seul quand le téléphone "
                       "revient sur le Wi-Fi (ballon de notification), et les photos synchronisées par Syncthing "
-                      "sont importées dans la Photothèque sans que tu y touches.",
+                      "ainsi que les dossiers du panneau 3 sont importés dans la Photothèque sans que tu y touches.",
                  bg=PANEL, fg=TEXT, font=("Segoe UI", 9), wraplength=660, justify="left").pack(anchor="w", pady=(4, 0))
 
     def _charger_qr(self, nom: str):
@@ -306,6 +336,75 @@ class AssistantTelephone:
             subprocess.Popen(["notepad.exe", str(cible)])
         except OSError:
             self._statut(f"Guide introuvable : {cible}", erreur=True)
+
+    # ---------- dossiers a importer ----------
+
+    def _rafraichir_dossiers(self):
+        self.liste_dossiers.delete(0, "end")
+        self._chemins_sources = []
+        try:
+            import photos
+            data = photos.lire_config_brute(FICHIER_PHOTOS)
+        except Exception as exc:
+            self._statut("photos.json illisible : " + erreurs.court(exc), erreur=True)
+            return
+        for source in data.get("sources", []):
+            if isinstance(source, dict):
+                chemin = str(source.get("path", ""))
+                sub = str(source.get("subfolder", "")).strip()
+                affiche = f"{chemin}   →   Photothèque\\{sub}" if sub else chemin
+            else:
+                chemin = str(source)
+                affiche = chemin
+            self._chemins_sources.append(chemin)
+            self.liste_dossiers.insert("end", affiche)
+
+    def parcourir_dossier(self):
+        lecteur = self.champ_lecteur.get().strip().rstrip(":\\") or "T"
+        try:
+            chemin = filedialog.askdirectory(title="Choisir un dossier du téléphone",
+                                             initialdir=f"{lecteur}:/")
+        except Exception:
+            chemin = ""
+        if chemin:
+            self.champ_dossier.delete(0, "end")
+            self.champ_dossier.insert(0, chemin.replace("/", "\\"))
+
+    def ajouter_dossier(self):
+        chemin = self.champ_dossier.get().strip()
+        if not chemin:
+            self._statut("Indique un chemin (ex : T:\\Pictures\\Screenshots) ou clique « Parcourir… ».", erreur=True)
+            return
+        try:
+            import photos
+            message = photos.ajouter_source(chemin, Path(chemin.rstrip("\\/")).name, path=FICHIER_PHOTOS)
+        except Exception as exc:
+            self._statut("Ajout impossible : " + erreurs.court(exc), erreur=True)
+            return
+        self._rafraichir_dossiers()
+        self._statut(message + (" ✓" if "ajouté" in message else ""))
+
+    def retirer_dossier(self):
+        selection = self.liste_dossiers.curselection()
+        if not selection:
+            self._statut("Sélectionne d'abord un dossier dans la liste.", erreur=True)
+            return
+        chemin = self._chemins_sources[selection[0]]
+        try:
+            import photos
+            message = photos.retirer_source(chemin, path=FICHIER_PHOTOS)
+        except Exception as exc:
+            self._statut("Retrait impossible : " + erreurs.court(exc), erreur=True)
+            return
+        self._rafraichir_dossiers()
+        self._statut(message + (" ✓" if "retiré" in message else ""))
+
+    def importer_maintenant(self):
+        if not SCRIPT_PHOTOS.is_file():
+            self._statut(f"photos.vbs introuvable : {SCRIPT_PHOTOS}", erreur=True)
+            return
+        subprocess.Popen(["wscript.exe", str(SCRIPT_PHOTOS)])
+        self._statut("Import lancé — l'album s'ouvrira s'il y a de nouvelles photos.")
 
 
 def main():

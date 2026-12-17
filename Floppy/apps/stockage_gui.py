@@ -177,14 +177,24 @@ def api_post(base: str, chemin: str, donnees: dict, timeout: float = 8.0) -> dic
 
 def mesurer_local(disques: list) -> list:
     """Valeurs de secours calculées sur place quand le service ne répond pas."""
+    try:
+        infos = service_voisin().infos_disque
+    except Exception:
+        infos = None
     resultats = []
     for disque in disques:
-        try:
-            usage = shutil.disk_usage(disque["chemin"])
-            texte = f"{usage.free / 1024**3:.1f} Go libres / {usage.total / 1024**3:.0f} Go".replace(".", ",")
-            calc = int(round(100 - 100 * usage.free / usage.total)) if usage.total else 0
-        except OSError:
-            texte, calc = "Non connecté", 0
+        if infos is not None:
+            try:
+                texte, calc = infos(disque["chemin"])
+            except Exception:
+                texte, calc = "Non connecté", 0
+        else:
+            try:
+                usage = shutil.disk_usage(disque["chemin"])
+                texte = f"{usage.free / 1024**3:.1f} Go libres / {usage.total / 1024**3:.0f} Go".replace(".", ",")
+                calc = int(round(100 - 100 * usage.free / usage.total)) if usage.total else 0
+            except OSError:
+                texte, calc = "Non connecté", 0
         ok = texte != "Non connecté"
         resultats.append({"nom": disque["nom"], "chemin": disque["chemin"], "txt": texte, "calc": calc, "ok": ok})
     return resultats

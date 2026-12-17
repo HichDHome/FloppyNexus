@@ -85,6 +85,8 @@ Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout pl
    }
    ```
 
+   > **Sans configurer Syncthing** : les captures d'écran sont aussi lues **directement sur le téléphone** via le lecteur `T:` — `T:\Pictures\Screenshots` est déjà déclaré par défaut dans `photos.json`. Dans l'**assistant téléphone**, le panneau **« 3 · Dossiers à importer »** permet d'ajouter ou retirer des dossiers en un clic (WhatsApp, Telegram…), de parcourir `T:` et de lancer un import immédiat — aucune manipulation sur le téléphone, tant que `T:` est connecté.
+
 ### 1.4 Dépannage téléphone
 
 | Symptôme | Cause probable / solution |
@@ -92,7 +94,9 @@ Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout pl
 | « Téléphone introuvable » | Serveur WebDAV arrêté ? PC et téléphone sur le même Wi-Fi ? L'IP dans `telephone.json` est-elle bonne ? |
 | `T:` disparaît après un moment | Android a tué l'app : désactive l'optimisation de batterie (étape 6) |
 | `T:` visible mais lecture seule | Autorisation « Tous les fichiers » non accordée dans l'application du téléphone |
-| L'import ne part jamais | Syncthing en pause côté téléphone, ou dossier non partagé ; vérifie `%USERPROFILE%\Pictures\PhoneSync` |
+| « Lecteur T: non connecté — source ignorée » | Le téléphone est hors ligne : relie-le (assistant téléphone → « Connecter T: maintenant »). L'import passera dès qu'il est branché |
+| Jauge téléphone absente ou « espace non communiqué » | Beaucoup d'applis WebDAV Android ne communiquent pas leur espace libre : la jauge affiche alors « Connecté — espace non communiqué » plutôt que des chiffres faux (c'est voulu) |
+| L'import ne part jamais | Syncthing en pause côté téléphone, ou dossier non partagé ; vérifie `%USERPROFILE%\Pictures\PhoneSync`. Pour les dossiers `T:`, le téléphone doit simplement être connecté |
 | « Erreur système 67 » | Si l'application du téléphone est un serveur **SMB**, c'est normal : Windows ne peut pas s'y connecter sur un port autre que 445 (impossible sans root). Installe une application **WebDAV Server** à la place (QR code de l'assistant) et note son port |
 
 Détails supplémentaires : [`Floppy/TELEPHONE-SETUP.txt`](../Floppy/TELEPHONE-SETUP.txt).
