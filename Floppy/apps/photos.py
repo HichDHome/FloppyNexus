@@ -455,6 +455,9 @@ def run_import(config: dict, gui: bool = True) -> int:
     skipped = 0
 
     for source, sub in existing_sources:
+        scans_source = 0
+        if not source.exists():
+            log(f"  ? source absente ou non synchronisee : {source}")
         for root, dirs, files in os.walk(source):
             # Ne pas parcourir les dossiers de travail de la phototheque
             dirs[:] = [d for d in dirs if d not in {".thumbs", "Albums", "_albums"}]
@@ -463,6 +466,7 @@ def run_import(config: dict, gui: bool = True) -> int:
                 if not is_media(path, extensions):
                     continue
                 scanned += 1
+                scans_source += 1
 
                 try:
                     stat = path.stat()
@@ -514,6 +518,8 @@ def run_import(config: dict, gui: bool = True) -> int:
                     save_index(index_path, index)
                 except Exception as exc:
                     log(f"  ! erreur sur {path} : {exc}")
+
+        log(f"  Source {source.name}{(' -> ' + sub) if sub else ''} : {scans_source} fichier(s) media")
 
     save_index(index_path, index)
     log(f"Termine : {scanned} fichier(s) examine(s), {len(imported)} importe(s), {skipped} deja connu(s).")
