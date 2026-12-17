@@ -240,3 +240,14 @@ Les mappings sont enregistrés dans `%LOCALAPPDATA%\FloppyNexus\midi-deck.json`.
 | Réinstaller proprement le skin | `Mettre-a-jour-les-applications.vbs` (ou le `.rmskin`) — l'ancien `Mettre-a-jour-le-skin.vbs` n'existe plus |
 
 Journaux : `%TEMP%\floppy-launcher.log`, `%TEMP%\floppynexus-c411-service.log`, `%TEMP%\floppynexus-stockage-service.log`, `%TEMP%\floppynexus-telephone.log`, `%TEMP%\nfc.log`.
+
+## 14. Températures CPU/GPU dans le panneau Rainmeter
+
+Le panneau affiche en haut, à côté de CPU et RAM : l'**utilisation GPU** (native Windows, fonctionne sans rien installer) et les **températures CPU et GPU**. Windows ne donne pas les températures sans un outil dédié : installe **LibreHardwareMonitor** (gratuit et open source).
+
+1. Télécharge LibreHardwareMonitor sur `https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases` (zip portable, pas d'installation).
+2. Dézippe où tu veux (par exemple `C:\Outils\LibreHardwareMonitor`) et lance `LibreHardwareMonitor.exe` — accepte la demande admin.
+3. C'est tout : dans les 30 secondes, le panneau affiche `CPU 45°C · GPU 38°C`. Sans l'outil, il affiche `CPU — · GPU —`.
+4. Pour un lancement automatique : dans LibreHardwareMonitor, Options → **Start minimized** ; puis copie un raccourci dans `shell:startup` (Win+R → `shell:startup`).
+
+Le service Gestion réseau (port 8415) interroge LibreHardwareMonitor toutes les 30 s (`/systeme`) et le skin lit cette valeur. OpenHardwareMonitor (ancêtre) est aussi reconnu.

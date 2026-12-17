@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -340,6 +341,53 @@ Pour ajouter, renommer, réordonner ou supprimer des disques, ouvre l'applicatio
 """
 
 
+_cache_temperatures = {"t": 0.0, "cpu": -1, "gpu": -1}
+_verrou_temperatures = threading.Lock()
+
+
+def temperatures() -> tuple[int, int]:
+    """Températures CPU/GPU via WMI (LibreHardwareMonitor ou OpenHardwareMonitor).
+
+    Renvoie (-1, -1) quand aucun des deux outils ne tourne : le skin Rainmeter
+    affiche alors un repli « — ». Résultat mis en cache 30 s.
+    """
+    with _verrou_temperatures:
+        if time.time() - _cache_temperatures["t"] < 30:
+            return _cache_temperatures["cpu"], _cache_temperatures["gpu"]
+        _cache_temperatures["t"] = time.time()
+        cpu = gpu = -1
+        for espace in ("root\\LibreHardwareMonitor", "root\\OpenHardwareMonitor"):
+            requete = (
+                "Get-CimInstance -Namespace %s -ClassName Sensor "
+                "-Filter \"SensorType='Temperature'\" | "
+                "ForEach-Object { \"$($_.Name)|$([math]::Round($_.Value,0))\" }" % espace
+            )
+            try:
+                sortie = subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", requete],
+                    capture_output=True, text=True, timeout=8,
+                ).stdout
+            except Exception:
+                continue
+            for ligne in sortie.splitlines():
+                if "|" not in ligne:
+                    continue
+                nom, _, val = ligne.partition("|")
+                try:
+                    valeur = int(val.strip())
+                except ValueError:
+                    continue
+                n = nom.lower()
+                if cpu < 0 and "cpu" in n and not n.startswith("gpu"):
+                    cpu = valeur
+                elif gpu < 0 and n.startswith("gpu") and "memory" not in n:
+                    gpu = valeur
+            if cpu >= 0 and gpu >= 0:
+                break
+        _cache_temperatures["cpu"], _cache_temperatures["gpu"] = cpu, gpu
+        return cpu, gpu
+
+
 class ServiceHandler(BaseHTTPRequestHandler):
     config = {"port": PORT, "disques": [dict(d) for d in DISQUES]}
     serveur = None
@@ -382,6 +430,9 @@ class ServiceHandler(BaseHTTPRequestHandler):
             )
         elif path == "/meteo":
             self._send(200, corps_meteo(), "text/plain; charset=utf-8")
+        elif path == "/systeme":
+            cpu, gpu = temperatures()
+            self._send(200, f"cpu_temp={cpu};gpu_temp={gpu}".encode("utf-8"), "text/plain; charset=utf-8")
         elif path == "/status":
             self._json(200, {"service": "stockage", "ok": True, "disques": len(self.config["disques"])})
         else:
