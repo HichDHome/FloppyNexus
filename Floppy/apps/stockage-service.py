@@ -163,7 +163,7 @@ def ecrire_log(message: str) -> None:
 
 
 def nom_universel_lecteur(lettre: str) -> str:
-    """Destination réelle d'un lecteur mappé (ex : \\IP@8080\dav), via WNetGetConnection."""
+    r"""Destination réelle d'un lecteur mappé (ex : \\IP@8080\dav), via WNetGetConnection."""
     import ctypes
     taille = ctypes.c_uint(1024)
     buf = ctypes.create_unicode_buffer(taille.value)
@@ -175,15 +175,26 @@ def nom_universel_lecteur(lettre: str) -> str:
     return buf.value or ""
 
 
+def config_telephone() -> dict:
+    """telephone.json du dossier apps (ip, port, partage, lecteur), ou {}."""
+    chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "telephone.json")
+    try:
+        with open(chemin, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def webdav_vers_url(remote: str) -> str:
-    """\\IP@8080\dav (ou http://IP:8080/dav) -> http://IP:8080/dav/"""
+    r"""\\IP@8080\dav (ou http://IP:8080/dav) -> http://IP:8080/dav/"""
     if remote.lower().startswith("http"):
         return remote if remote.endswith("/") else remote + "/"
     m = re.match(r"^\\\\([^\\@]+)@(\d+)(?:\\(.*))?$", remote)
     if not m:
         return ""
     hote, port, chemin = m.group(1), m.group(2), (m.group(3) or "").strip("\\")
-    return f"http://{hote}:{port}/{chemin}/"
+    return f"http://{hote}:{port}/" + (f"{chemin}/" if chemin else "")
 
 
 def quota_webdav(url: str):
@@ -226,7 +237,17 @@ def infos_disque(chemin: str) -> tuple[str, int]:
     else:
         m_lettre = re.match(r"^([A-Za-z]):", chemin)
         if m_lettre:
+            lettre = m_lettre.group(1).upper()
             remote = nom_universel_lecteur(m_lettre.group(1) + ":")
+            if not (remote and ("@" in remote or remote.lower().startswith("http"))):
+                # WNetGetConnection n'a pas repondu : le lecteur du telephone
+                # (telephone.json) est reconnu quand meme, sinon Windows
+                # rapporterait les chiffres du disque LOCAL.
+                cfg_tel = config_telephone()
+                if cfg_tel.get("ip") and str(cfg_tel.get("lecteur", "T:")).strip().rstrip(":\\").upper() == lettre:
+                    port = str(cfg_tel.get("port", "8080")).strip() or "8080"
+                    partage = str(cfg_tel.get("partage", "")).strip("\\/").strip()
+                    remote = f"\\\\{cfg_tel['ip']}@{port}" + (f"\\{partage}" if partage else "")
     if remote and ("@" in remote or remote.lower().startswith("http")):
         url = webdav_vers_url(remote)
         quota = quota_webdav(url) if url else None

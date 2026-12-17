@@ -283,6 +283,14 @@ try {
                 try {
                     $cfg = Read-Config
                     if ($cfg.surveillance -eq $false) { exit 0 }
+                    # Recharger photos.json a chaque cycle : les dossiers ajoutes
+                    # dans l'assistant telephone sont pris en compte tout de suite.
+                    try {
+                        $photosPath = Join-Path $PSScriptRoot 'photos.json'
+                        if (Test-Path -LiteralPath $photosPath) {
+                            $photosCfg = Get-Content -LiteralPath $photosPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                        }
+                    } catch {}
                     $ip = $cfg.ip
                     if (-not $ip -or -not (Test-PortSmb -Adresse $ip -Port $cfg.port)) {
                         $ip = Find-Telephone -Port $cfg.port

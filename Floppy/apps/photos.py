@@ -55,10 +55,15 @@ DEFAULT_CONFIG_DATA = {
     "sources": [
         r"%USERPROFILE%\Pictures\PhoneSync",
         {"path": r"%USERPROFILE%\Pictures\PhoneSync-Captures", "subfolder": "Captures"},
+        {"path": r"T:\Pictures\Screenshots", "subfolder": "Captures"},
     ],
     "destination": r"%USERPROFILE%\Pictures\Phototheque",
     "open_album": True,
 }
+
+# Source WebDAV par defaut : les captures d'ecran lues DIRECTEMENT sur le
+# telephone via le lecteur T:, sans aucune configuration cote telephone.
+SOURCE_WEBDAV_DEFAUT = {"path": r"T:\Pictures\Screenshots", "subfolder": "Captures"}
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
 VIDEO_EXTS = {".mp4", ".mov", ".3gp", ".mkv", ".avi", ".m4v", ".webm"}
@@ -137,10 +142,20 @@ def load_config(path: Path) -> dict:
             user = json.load(fh)
         if isinstance(user, dict):
             data.update(user)
+        # Migration : ajoute la source WebDAV par defaut (captures via T:)
+        # une seule fois, sans jamais ecraser les sources de l'utilisateur.
+        if data.get("webdav_ajoute") is not True and data.get("webdav_defaut") is not False:
+            if not _meme_chemin_present(data.get("sources", []), SOURCE_WEBDAV_DEFAUT["path"]):
+                data["sources"] = list(data.get("sources", [])) + [dict(SOURCE_WEBDAV_DEFAUT)]
+                log(f"Source captures du telephone ajoutee : {SOURCE_WEBDAV_DEFAUT['path']}")
+            data["webdav_ajoute"] = True
+            try:
+                sauver_config(path, data)
+            except OSError:
+                pass
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2, ensure_ascii=False)
+        sauver_config(path, data)
         log(f"Configuration creee : {path}")
 
     sources = []
@@ -161,6 +176,78 @@ def chemin_etendu(texte) -> str:
     texte = os.path.expanduser(str(texte))
     return re.sub(r"%([A-Za-z_][A-Za-z0-9_]*)%",
                   lambda m: os.environ.get(m.group(1), m.group(0)), texte)
+
+
+# ---------------------------------------------------------------------
+#  Gestion des sources (utilisee par l'assistant telephone)
+# ---------------------------------------------------------------------
+def sauver_config(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+
+
+def _chemin_source(source) -> str:
+    return str(source.get("path", "")) if isinstance(source, dict) else str(source)
+
+
+def _meme_chemin(a: str, b: str) -> bool:
+    normalise = lambda t: os.path.normcase(os.path.normpath(os.path.expandvars(str(t).strip().strip('"'))))
+    return normalise(a) == normalise(b)
+
+
+def _meme_chemin_present(sources: list, chemin: str) -> bool:
+    return any(_meme_chemin(_chemin_source(s), chemin) for s in sources or [])
+
+
+def lire_config_brute(path: Path | None = None) -> dict:
+    """photos.json tel quel (sans developper les %VAR%), pour l'interface."""
+    fichier = Path(path or DEFAULT_CONFIG)
+    data = json.loads(json.dumps(DEFAULT_CONFIG_DATA))
+    if fichier.exists():
+        try:
+            with fichier.open("r", encoding="utf-8-sig") as fh:
+                user = json.load(fh)
+            if isinstance(user, dict):
+                data.update(user)
+        except (OSError, ValueError):
+            pass
+    return data
+
+
+def ajouter_source(chemin: str, sous_dossier: str = "", path: Path | None = None) -> str:
+    """Ajoute un dossier d'import (ex : T:\\Pictures\\Screenshots) dans photos.json.
+
+    Le dossier est lu directement sur le lecteur du telephone (T:) ou sur le
+    PC (Syncthing) : aucune configuration n'est necessaire cote telephone.
+    """
+    fichier = Path(path or DEFAULT_CONFIG)
+    chemin = str(chemin).strip().strip('"')
+    if not chemin:
+        raise ValueError("Le chemin du dossier est vide.")
+    sous_dossier = str(sous_dossier or "").strip().strip("\\/").strip()
+    data = lire_config_brute(fichier)
+    if _meme_chemin_present(data.get("sources", []), chemin):
+        return "Ce dossier est déjà dans la liste."
+    data["sources"] = list(data.get("sources", [])) + (
+        [{"path": chemin, "subfolder": sous_dossier}] if sous_dossier else [chemin]
+    )
+    sauver_config(fichier, data)
+    return f"Dossier ajouté : {chemin}"
+
+
+def retirer_source(chemin: str, path: Path | None = None) -> str:
+    """Retire un dossier d'import de photos.json."""
+    fichier = Path(path or DEFAULT_CONFIG)
+    chemin = str(chemin).strip().strip('"')
+    data = lire_config_brute(fichier)
+    reste = [s for s in data.get("sources", []) if not _meme_chemin(_chemin_source(s), chemin)]
+    if len(reste) == len(data.get("sources", [])):
+        return "Ce dossier n'est pas dans la liste."
+    data["sources"] = reste
+    sauver_config(fichier, data)
+    return f"Dossier retiré : {chemin}"
 
 
 # ---------------------------------------------------------------------
@@ -423,7 +510,12 @@ def run_import(config: dict, gui: bool = True) -> int:
     for source in config.get("sources", []):
         chemin, sub = info_source(source)
         if not chemin.exists():
-            log(f"Source introuvable (ignoree) : {chemin}")
+            m_lettre = re.match(r"^([A-Za-z]):", str(chemin))
+            if m_lettre and not os.path.exists(f"{m_lettre.group(1).upper()}:\\"):
+                log(f"Lecteur {m_lettre.group(1).upper()}: non connecté (téléphone hors ligne ?) "
+                    f"— source ignorée : {chemin}")
+            else:
+                log(f"Source introuvable (ignoree) : {chemin}")
             continue
         try:
             chemin.resolve().relative_to(destination.resolve())
@@ -436,10 +528,11 @@ def run_import(config: dict, gui: bool = True) -> int:
     if not existing_sources:
         premier = info_source(config.get("sources", [])[0])[0] if config.get("sources") else Path(r"%USERPROFILE%\Pictures\PhoneSync")
         message = (
-            "Aucun dossier photo synchronise n'a ete trouve.\n\n"
-            "Cree le dossier :\n"
-            f"{premier}\n\n"
-            "puis configure Syncthing (ou OneDrive) pour y envoyer les photos du telephone.\n"
+            "Aucun dossier photo accessible.\n\n"
+            f"- Dossier Syncthing : {premier}\n"
+            "  (Syncthing le remplit quand le téléphone partage ses photos)\n"
+            "- Dossiers du téléphone (T:) : connecte le téléphone d'abord\n"
+            "  (assistant téléphone → « Connecter T: maintenant »).\n\n"
             "Tu peux aussi modifier photos.json a cote du script."
         )
         log(message.replace("\n", " "))
