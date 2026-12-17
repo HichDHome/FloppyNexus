@@ -9,14 +9,16 @@ la GUI lui parle via son API quand il tourne, et écrit sinon sa configuration.
 
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import threading
 import tkinter as tk
 import urllib.error
 import urllib.request
 from pathlib import Path
-from tkinter import ttk
+from tkinter import ttk, messagebox, simpledialog
 
 import importlib.util
 
@@ -167,7 +169,8 @@ def mesurer_local(disques: list) -> list:
             calc = int(round(100 - 100 * usage.free / usage.total)) if usage.total else 0
         except OSError:
             texte, calc = "Non connecté", 0
-        resultats.append({"nom": disque["nom"], "chemin": disque["chemin"], "txt": texte, "calc": calc})
+        ok = texte != "Non connecté"
+        resultats.append({"nom": disque["nom"], "chemin": disque["chemin"], "txt": texte, "calc": calc, "ok": ok})
     return resultats
 
 
@@ -176,12 +179,14 @@ class GestionReseau:
         self.root = root
         root.title("FloppyNexus · Gestion réseau")
         root.configure(bg=BG)
-        root.geometry("720x720")
-        root.minsize(640, 560)
+        root.geometry("760x880")
+        root.minsize(660, 720)
 
         self.base = f"http://127.0.0.1:{lire_port()}"
         self.disques = []
         self.editee = -1
+        self.seuil = 95
+        self.alertes = set()
         try:
             self.service = service_voisin()
         except Exception:
@@ -217,6 +222,7 @@ class GestionReseau:
         PillButton(boutons, "Actualiser", self.charger_disques).pack(side="left", padx=(8, 0))
         PillButton(boutons, "📱 Téléphone", self.connecter_telephone).pack(side="left", padx=(8, 0))
         PillButton(boutons, "⇪ Photos", self.importer_photos, variant="retro").pack(side="left", padx=(8, 0))
+        PillButton(boutons, "⚡ Réveil serveur", self.reveiller_serveur).pack(side="left", padx=(8, 0))
         self.statut = tk.Label(entete.content, text=" ", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
         self.statut.pack(anchor="w", pady=(8, 0))
 
@@ -248,6 +254,22 @@ class GestionReseau:
         self.liste = tk.Frame(self.panneau_liste.content, bg=PANEL)
         self.liste.pack(fill="both", expand=True, pady=(8, 0))
 
+        sante = RoundedPanel(self.root, pad=14)
+        sante.pack(fill="x", padx=18, pady=(0, 18))
+        tk.Label(sante.content, text="SANTÉ DU RÉSEAU", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
+        self.sante_lignes = {}
+        for cle, libelle in [("serveur", "Serveur SERVEUR"), ("c411", "Service C411 (8412)"),
+                             ("stockage", "Service stockage (8415)"), ("nfc", "Service NFC (48721)")]:
+            ligne = tk.Frame(sante.content, bg=PANEL)
+            ligne.pack(fill="x", pady=(6, 0))
+            point = tk.Canvas(ligne, width=12, height=12, bg=PANEL, bd=0, highlightthickness=0)
+            point.pack(side="left")
+            tk.Label(ligne, text=libelle, bg=PANEL, fg=TEXT, font=("Segoe UI", 9)).pack(side="left", padx=(8, 0))
+            etat = tk.Label(ligne, text="…", bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
+            etat.pack(side="right")
+            self.sante_lignes[cle] = (point, etat)
+
     def _statut(self, message: str, erreur: bool = False):
         self.statut.configure(text=message, fg=DANGER if erreur else MUTED)
 
@@ -256,12 +278,14 @@ class GestionReseau:
             try:
                 data = api_get(self.base, "/donnees")
                 resultats = data.get("disques", [])
+                seuil = int(data.get("seuil", 95))
                 source = "service"
             except (urllib.error.URLError, OSError, ValueError):
                 disques = self._config_locale()
                 resultats = mesurer_local(disques)
+                seuil = 95
                 source = "local"
-            self.root.after(0, lambda: self._appliquer(resultats, source))
+            self.root.after(0, lambda: self._appliquer(resultats, source, seuil))
         threading.Thread(target=travail, daemon=True).start()
 
     def _config_locale(self) -> list:
@@ -276,13 +300,15 @@ class GestionReseau:
             brut = [{"nom": cle, "chemin": valeur} for cle, valeur in brut.items()]
         return brut
 
-    def _appliquer(self, resultats: list, source: str):
+    def _appliquer(self, resultats: list, source: str, seuil: int = 95):
         self.disques = [dict(d) for d in resultats]
+        self.seuil = seuil
         if source == "local":
             self._statut("Service non lancé — aperçu local. Clique « Démarrer le service » pour le skin.")
         else:
             self._statut("Connecté au service ✓")
         self._rendre_liste()
+        self._verifier_alertes()
 
     def _rendre_liste(self):
         for enfant in self.liste.winfo_children():
@@ -307,12 +333,20 @@ class GestionReseau:
             couleur = COULEURS_BARRE[i % len(COULEURS_BARRE)]
             piste.create_rectangle(0, 0, max(1, 280 * int(disque.get("calc", 0)) / 100), 8,
                                    fill=couleur, width=0)
+            infos.bind("<Double-Button-1>", lambda _e, i=i: self.ouvrir_disque(i))
+            for enfant in infos.winfo_children():
+                enfant.bind("<Double-Button-1>", lambda _e, i=i: self.ouvrir_disque(i))
+            piste.bind("<Double-Button-1>", lambda _e, i=i: self.ouvrir_disque(i))
             actions = tk.Frame(ligne, bg=PANEL)
             actions.pack(side="right", anchor="n")
             PillButton(actions, "▲", lambda i=i: self.monter(i), width=34, height=28).pack(side="left", padx=(0, 4))
             PillButton(actions, "▼", lambda i=i: self.descendre(i), width=34, height=28).pack(side="left", padx=(0, 4))
             PillButton(actions, "Modifier", lambda i=i: self.modifier(i), height=28).pack(side="left", padx=(0, 4))
             PillButton(actions, "Supprimer", lambda i=i: self.supprimer(i), variant="danger", height=28).pack(side="left")
+            if disque["chemin"].startswith("\\\\"):
+                PillButton(actions, "⏏", lambda i=i: self.ejecter(i), width=34, height=28).pack(side="left", padx=(0, 4))
+                PillButton(actions, "🔗", lambda i=i: self.monter_lecteur(i), width=36, height=28).pack(side="left", padx=(0, 4))
+            PillButton(actions, "🔍", lambda i=i: self.gros_fichiers(i), width=36, height=28).pack(side="left")
 
     def _liste_propre(self) -> list:
         norm = self.service.normaliser_disque if self.service else (lambda d: d if d.get("chemin") else None)
@@ -423,6 +457,172 @@ class GestionReseau:
         subprocess.Popen(["wscript.exe", str(vbs)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self._statut("Import des photos lancé — l'album HTML s'ouvrira à la fin.")
 
+    def ouvrir_disque(self, index: int):
+        if not (0 <= index < len(self.disques)):
+            return
+        chemin = self.disques[index]["chemin"]
+        try:
+            os.startfile(chemin)
+        except OSError:
+            self._statut(f"Illisible ou hors ligne : {chemin}", erreur=True)
+
+    def ejecter(self, index: int):
+        if not (0 <= index < len(self.disques)):
+            return
+        chemin = self.disques[index]["chemin"]
+        subprocess.Popen(["net", "use", chemin, "/delete"],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._statut(f"Déconnexion de {chemin} demandée.")
+
+    def monter_lecteur(self, index: int):
+        if not (0 <= index < len(self.disques)):
+            return
+        chemin = self.disques[index]["chemin"]
+        lettre = simpledialog.askstring("Monter un lecteur",
+                                        f"Lettre de lecteur pour {chemin} (ex : T) :",
+                                        parent=self.root)
+        if not lettre:
+            return
+        lettre = lettre.strip().rstrip(":").upper()
+        if not lettre.isalpha() or len(lettre) != 1:
+            self._statut("Lettre invalide (une seule lettre, ex : T).", erreur=True)
+            return
+        subprocess.Popen(["net", "use", f"{lettre}:", chemin, "/persistent:yes"],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self._statut(f"Montage de {chemin} sur {lettre}: demandé (persistant).")
+
+    def gros_fichiers(self, index: int):
+        if not (0 <= index < len(self.disques)):
+            return
+        chemin = self.disques[index]["chemin"]
+        fenetre = tk.Toplevel(self.root)
+        fenetre.title(f"Plus gros dossiers — {self.disques[index]['nom']}")
+        fenetre.geometry("520x440")
+        fenetre.configure(bg=PANEL)
+        tk.Label(fenetre, text=f"Taille des éléments de {chemin} (top 20)…", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w", padx=16, pady=(12, 4))
+        liste = tk.Listbox(fenetre, bg=PANEL, fg=TEXT, font=("Consolas", 9), bd=0, highlightthickness=0)
+        liste.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        liste.insert("end", "  calcul en cours…")
+
+        def taille_totale(entree):
+            if entree.is_file():
+                try:
+                    return entree.stat().st_size
+                except OSError:
+                    return 0
+            total = 0
+            try:
+                for racine, _dossiers, fichiers in os.walk(entree.path):
+                    for nom in fichiers:
+                        try:
+                            total += os.path.getsize(os.path.join(racine, nom))
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+            return total
+
+        def travail():
+            resultats = []
+            try:
+                for entree in os.scandir(chemin):
+                    resultats.append((taille_totale(entree), entree.name))
+            except OSError as exc:
+                fenetre.after(0, lambda e=exc: liste.delete(0, "end") or liste.insert("end", f"  illisible : {e}"))
+                return
+            resultats.sort(reverse=True)
+            def afficher():
+                liste.delete(0, "end")
+                if not resultats:
+                    liste.insert("end", "  vide")
+                for taille, nom in resultats[:20]:
+                    go = taille / 1024 ** 3
+                    texte = f"{go:8.2f} Go  {nom}" if go >= 0.01 else f"{taille / 1024:8.1f} Mo  {nom}"
+                    liste.insert("end", texte)
+            fenetre.after(0, afficher)
+
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _config_json(self) -> dict:
+        try:
+            return json.loads(FICHIER_CONFIG.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _ecrire_config_json(self, data: dict) -> None:
+        FICHIER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+        FICHIER_CONFIG.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def reveiller_serveur(self):
+        config = self._config_json()
+        mac = str(config.get("wol_mac", "")).strip()
+        if not mac:
+            mac = simpledialog.askstring(
+                "Réveil serveur (Wake-on-LAN)",
+                "Adresse MAC de la carte réseau du serveur\n(ex : AA-BB-CC-DD-EE-FF, voir ipconfig /all) :",
+                parent=self.root)
+            if not mac:
+                return
+            mac = mac.strip()
+            if not re.fullmatch(r"[0-9a-fA-F]{2}([-:][0-9a-fA-F]{2}){5}", mac):
+                self._statut("Adresse MAC invalide.", erreur=True)
+                return
+            config["wol_mac"] = mac
+            self._ecrire_config_json(config)
+        diffusion = str(config.get("wol_broadcast", "255.255.255.255")).strip() or "255.255.255.255"
+        try:
+            octets = bytes.fromhex(mac.replace(":", "").replace("-", ""))
+            paquet = b"\xff" * 6 + octets * 16
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                sock.sendto(paquet, (diffusion, 9))
+            self._statut("Paquet magique envoyé — le serveur démarre dans quelques secondes.")
+        except OSError as exc:
+            self._statut(f"Envoi WOL impossible : {exc}", erreur=True)
+
+    def verifier_sante(self):
+        def tester(hote, port):
+            try:
+                with socket.create_connection((hote, port), timeout=1.5):
+                    return True
+            except OSError:
+                return False
+
+        def travail():
+            host = "SERVEUR"
+            for disque in self.disques:
+                m = re.match(r"^\\\\([^\\]+)", disque.get("chemin", ""))
+                if m:
+                    host = m.group(1)
+                    break
+            etats = {
+                "serveur": tester(host, 445),
+                "c411": tester("127.0.0.1", 8412),
+                "stockage": tester("127.0.0.1", 8415),
+                "nfc": tester("127.0.0.1", 48721),
+            }
+            def afficher():
+                for cle, (point, etat) in self.sante_lignes.items():
+                    ok = etats.get(cle, False)
+                    point.delete("all")
+                    point.create_oval(1, 1, 11, 11, fill="#22a06b" if ok else "#d65e7c", width=0)
+                    etat.configure(text="en ligne ✓" if ok else "hors ligne ✕",
+                                   fg="#22a06b" if ok else DANGER)
+            self.root.after(0, afficher)
+
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _verifier_alertes(self):
+        for disque in self.disques:
+            chemin = disque.get("chemin", "")
+            if chemin and int(disque.get("calc", 0)) >= self.seuil and chemin not in self.alertes:
+                self.alertes.add(chemin)
+                messagebox.showwarning(
+                    "Disque presque plein",
+                    f"{disque.get('nom', chemin)} est à {disque.get('calc', 0)} % (seuil {self.seuil} %) :\n{disque.get('txt', '')}",
+                    parent=self.root)
+
     def demarrer_service(self):
         candidats = [
             Path(r"C:\Floppy\runtime\Python\pythonw.exe"),
@@ -440,6 +640,7 @@ class GestionReseau:
 
     def _surveiller(self):
         self.charger_disques()
+        self.verifier_sante()
         self.root.after(10000, self._surveiller)
 
 

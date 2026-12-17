@@ -599,6 +599,7 @@ $itemC411Pause = $menuC411.DropDownItems.Add("Suspendre la surveillance")
 $itemC411Resume = $menuC411.DropDownItems.Add("Reprendre la surveillance")
 $itemC411Restart = $menuC411.DropDownItems.Add("Redémarrer le service")
 [void]$menuC411.DropDownItems.Add("-")
+$itemC411Gui = $menuC411.DropDownItems.Add("Fenêtre de bureau")
 $itemC411Config = $menuC411.DropDownItems.Add("Configurer C411")
 $itemC411Dashboard = $menuC411.DropDownItems.Add("Tableau de bord")
 $itemC411Logs = $menuC411.DropDownItems.Add("Journaux")
@@ -608,6 +609,8 @@ $itemCamera.Enabled = $false  # visible toujours, sera désactivé si pas de dis
 $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
+$itemStockage = [System.Windows.Forms.ToolStripMenuItem]::new("Gestion réseau (disques)")
+[void]$menu.Items.Add($itemStockage)
 # Toute la partie NFC / QR code est regroupee dans un sous-menu
 $menuNfc = [System.Windows.Forms.ToolStripMenuItem]::new("NFC et QR code")
 [void]$menu.Items.Add($menuNfc)
@@ -635,6 +638,10 @@ $notify.Text = "Lanceur de disquettes"
 $notify.ContextMenuStrip = $menu
 
 # --- Menu C411 ---
+$itemC411Gui.Add_Click({
+ try { $guiPath = Join-Path $script:Dossier 'c411_gui.py'; if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }; Start-FloppyGui -Fichier $guiPath -Titre 'C411' }
+ catch { Show-C411Error -Action 'fenêtre de bureau' -Message $_.Exception.Message }
+})
 $itemC411Start.Add_Click({ try { Start-C411Service } catch { Show-C411Error -Action 'démarrage' -Message $_.Exception.Message } })
 $itemC411Stop.Add_Click({ try { Stop-C411Service } catch { Show-C411Error -Action 'arrêt' -Message $_.Exception.Message } })
 $itemC411Pause.Add_Click({ try { [void](Invoke-C411Action -Action 'pause'); Write-Log 'Surveillance C411 suspendue.' } catch { Show-C411Error -Action 'pause' -Message $_.Exception.Message } })
@@ -662,6 +669,16 @@ $itemLights.Add_Click({
     } catch {
         Write-Log "  -> ERREUR interface lumiere : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Eclairage', 'OK', 'Error') | Out-Null
+    }
+})
+$itemStockage.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Dossier 'stockage_gui.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
+        Start-FloppyGui -Fichier $guiPath -Titre 'Gestion réseau'
+    } catch {
+        Write-Log "  -> ERREUR interface gestion reseau : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Gestion réseau', 'OK', 'Error') | Out-Null
     }
 })
 $itemDaikin.Add_Click({
@@ -810,14 +827,14 @@ $itemTelPartage.Add_Click({ Invoke-TelephoneDisque -Action 'partager' })
 
 # --- Menu : Quitter ---
 $itemQuit.Add_Click({
-    try { Write-Log "Arret demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $notify.Visible = $false }
+    try { Write-Log "Arret demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop(); $notify.Visible = $false }
     catch { Write-Log "  -> ERREUR a l'arret : $($_.Exception.Message)" }
     finally { [System.Windows.Forms.Application]::Exit() }
 })
 
 # --- Menu : Redemarrer ---
 $itemRestart.Add_Click({
-    try { Write-Log "Redemarrage demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $notify.Visible = $false; try { $mutex.ReleaseMutex() } catch {} 
+    try { Write-Log "Redemarrage demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop(); $notify.Visible = $false; try { $mutex.ReleaseMutex() } catch {} 
         if (Test-Path "$script:Dossier\lanceur-disquettes.vbs") { Start-Process "wscript.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur-disquettes.vbs") }
         else { Start-Process "powershell.exe" -WindowStyle Hidden -ArgumentList ('-STA -NoProfile -ExecutionPolicy Bypass -File "{0}" -Restart' -f $script:Chemin) }
         Write-Log "Nouvelle instance lancee"
@@ -897,10 +914,48 @@ try {
     $notify.Visible = $true
     Check-Floppies
     $timer.Start(); $uiTimer.Start(); $logTimer.Start()
+
+# --- Telephone : surveillance d'auto-montage et import (si le module est present) ---
+try {
+    $telScript = Join-Path $script:Dossier 'telephone-disque.ps1'
+    $telConfig = Join-Path $script:Dossier 'telephone.json'
+    $surveillerTel = Test-Path -LiteralPath $telScript
+    if ($surveillerTel -and (Test-Path -LiteralPath $telConfig)) {
+        try {
+            $telData = Get-Content -LiteralPath $telConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -ne $telData.surveillance) { $surveillerTel = [bool]$telData.surveillance }
+        } catch {}
+    }
+    if ($surveillerTel) {
+        Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Action surveiller' -f $telScript)
+        Write-Log 'Surveillance du telephone lancee (auto-montage + import auto).'
+    }
+} catch { Write-Log "Surveillance telephone : $($_.Exception.Message)" }
+
+# --- Alertes disques (service stockage, seuil configurable) ---
+$script:alertesDisques = @{}
+$alertTimer = New-Object System.Windows.Forms.Timer
+$alertTimer.Interval = 300000
+$alertTimer.Add_Tick({
+    try {
+        $data = Invoke-RestMethod -Uri 'http://127.0.0.1:8415/donnees' -TimeoutSec 5
+        $seuilAlerte = 95
+        if ($data.seuil) { $seuilAlerte = [int]$data.seuil }
+        foreach ($d in $data.disques) {
+            if ([int]$d.calc -ge $seuilAlerte -and -not $script:alertesDisques.ContainsKey($d.chemin)) {
+                $script:alertesDisques[$d.chemin] = $true
+                $notify.BalloonTipTitle = 'FloppyNexus - Disque presque plein'
+                $notify.BalloonTipText = ('{0} est a {1} % ({2})' -f $d.nom, $d.calc, $d.txt)
+                $notify.ShowBalloonTip(5000)
+            }
+        }
+    } catch {}
+})
+$alertTimer.Start()
     [System.Windows.Forms.Application]::Run()
 } finally {
     $script:quit = $true
-    $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop()
+    $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop()
     $notify.Visible = $false
     $notify.Dispose(); $menu.Dispose()
     try { $script:scanRunspace.Close(); $script:scanRunspace.Dispose() } catch {}
