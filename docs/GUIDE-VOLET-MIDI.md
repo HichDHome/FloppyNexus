@@ -11,13 +11,13 @@ Bienvenue ! Ce guide explique **tout** ce que le volet **MIDI** de Ziskbit sait 
 1. Ouvre le **Lanceur Ziskbit**.
 2. Menu → **« MIDI (contrôleurs) »**.
 
-La fenêtre **« Ziskbit · MIDI »** s'ouvre. Le service d'écoute démarre tout seul (bouton **Arrêter le service / Démarrer le service** permet de le mettre en pause).
+**Deux fenêtres s'ouvrent, une par contrôleur** : « Ziskbit · MIDI — M-Audio Trigger Finger Pro » et « Ziskbit · MIDI — Arturia KeyLab Essential 49 MK4 ». Tu peux les placer côte à côte ou sur deux écrans ; chaque fenêtre contient la réplique de son contrôleur, son éditeur d'action et son journal. Le service d'écoute démarre tout seul (le bouton **Arrêter le service / Démarrer le service**, présent sur chaque fenêtre, le met en pause pour les deux).
 
 ---
 
 ## 2. Tour du propriétaire
 
-Voici le volet complet avec le M-Audio Trigger Finger Pro affiché. Chaque zone numérotée est expliquée juste en dessous.
+Chaque fenêtre a la même structure ; voici celle du M-Audio Trigger Finger Pro. Chaque zone numérotée est expliquée juste en dessous.
 
 ![Vue annotée du volet MIDI](midi-guide/captures/volet-annote.png)
 
@@ -25,26 +25,25 @@ Voici le volet complet avec le M-Audio Trigger Finger Pro affiché. Chaque zone 
 |---|---|---|
 | 1 | **Entête** | État du service + bouton **Apprendre un contrôle (MIDI Learn)** |
 | 2 | **Banques & sortie MIDI** | 4 banques A/B/C/D de mappings + choix du port loopMIDI pour la retransmission |
-| 3 | **Onglets contrôleurs** | Bascule entre **M-Audio Trigger Finger Pro** et **Arturia KeyLab Essential 49** |
-| 4 | **Réplique photo-réaliste** | Ton contrôleur dessiné sur sa photo officielle : **chaque contrôle est cliquable** |
+| 4 | **Réplique photo-réaliste** | Ton contrôleur dessiné sur sa photo officielle : **chaque contrôle est cliquable** (clic gauche) et ouvre un **menu clic droit** (mapper, couleur, effacer) |
 | 6 | **Éditeur d'action** | Le mapping du contrôle sélectionné : type d'action, cible, couleur… |
 | 7 | **Journal en direct** | Toutes les activités : déclenchements, profils activés, erreurs |
 
-Le contrôleur affiché réagit en permanence : à chaque appui physique sur un pad, le pad **s'illumine en blanc** sur la photo ; les faders montrent leur niveau, les knobs dessinent un arc.
+Le contrôleur affiché réagit en permanence : à chaque appui physique sur un pad, le pad **s'illumine en blanc** sur la photo ; les faders montrent leur niveau avec **leur valeur 0-127 affichée pendant le mouvement**, les knobs dessinent un arc. Les contrôles **mappés** portent un **point turquoise** et leur **libellé d'action** (ex : « Scène 1 », « VM ») écrit sous eux sur la photo.
 
 ![Pad frappé : il s'illumine en blanc](midi-guide/captures/flash-pad.png)
 
 ---
 
-## 3. Choisir son contrôleur (les onglets)
+## 3. Deux fenêtres, deux contrôleurs
 
-Un seul contrôleur est affiché à la fois, pour lui laisser tout l'espace :
+Chaque contrôleur a **sa propre fenêtre** :
 
 ![Barre d'onglets avec le KeyLab affiché](midi-guide/captures/volet-keylab.png)
 
-- Clique sur **« M-Audio Trigger Finger Pro »** ou **« Arturia KeyLab Essential 49 MK4 »** dans la barre *Contrôleur affiché*.
-- L'onglet actif est en **bleu**.
-- Si tu utilises le **MIDI Learn** pendant que le mauvais onglet est affiché, Ziskbit **bascule tout seul** sur le contrôleur qui a parlé.
+- La fenêtre **M-Audio** et la fenêtre **Arturia** sont indépendantes : place-les côte à côte ou sur deux écrans, selon ton setup.
+- Les banques et la sortie MIDI sont **partagées** : changer de banque dans une fenêtre s'applique aux deux.
+- Si tu utilises le **MIDI Learn**, Ziskbit fait apparaître **la fenêtre du contrôleur qui a parlé** et y sélectionne le contrôle capté.
 
 La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur le matériel, 4 knobs + 4 faders, transport, 16 pas-à-pas, clavier 49 touches du KeyLab… Clique n'importe où : la zone cliquable est calibrée sur la photo.
 
@@ -54,7 +53,7 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 
 ### Pas à pas
 
-1. **Clique sur le contrôle** à assigner dans la réplique (un pad, un fader, un knob, un bouton de transport…). Il est entouré de turquoise et l'**Éditeur d'action** s'ouvre en bas.
+1. **Clique sur le contrôle** à assigner dans la réplique (un pad, un fader, un knob, un bouton de transport…), avec le **clic gauche** ou le **clic droit → « Mapper ce contrôle… »**. Il est entouré de turquoise et l'**Éditeur d'action** se remplit en bas.
 2. Renseigne :
    - **Nom affiché** : le nom qui apparaîtra dans le journal et les notifications (ex : « Lancer OBS »).
    - **Type d'action** (voir le tableau ci-dessous).
@@ -99,7 +98,7 @@ Plutôt que de cliquer sur la réplique, appuie **physiquement** sur le contrôl
 
 ![MIDI Learn en attente d'un appui](midi-guide/captures/midi-learn.png)
 
-Le Learn fonctionne même si le contrôle est sur l'**autre** contrôleur : l'onglet bascule automatiquement.
+Le Learn fonctionne même s'il a été lancé depuis l'autre fenêtre : **la fenêtre du contrôleur qui a parlé** s'avance toute seule et y sélectionne le contrôle capté.
 
 ---
 
@@ -131,7 +130,11 @@ Exemple : pad 13 = « Démarrer l'enregistrement » **seulement quand OBS est au
 
 ## 8. Personnaliser les couleurs des pads
 
-Pour que la réplique ressemble à ton matériel (pads RVB du Trigger Finger Pro) :
+Pour que la réplique ressemble à ton matériel (pads RVB du Trigger Finger Pro), deux façons :
+
+**Le plus rapide — clic droit :** **clic droit directement sur le pad** dans la réplique → **« Changer la couleur… »** (ou **« Retirer la couleur »** si le pad a déjà une couleur personnalisée).
+
+**Via l'éditeur :**
 
 1. Sélectionne le contrôle (clic ou MIDI Learn).
 2. Dans l'éditeur, ligne **Couleur du contrôle** → **Choisir…** :
@@ -188,12 +191,12 @@ Si une action ne marche pas, **regarde d'abord le journal** : il dit ce qui a é
 
 ## 12. Mémo ultra-court
 
-1. Ouvrir le volet **MIDI** depuis le Lanceur.
-2. Choisir l'onglet du contrôleur.
-3. Cliquer un pad (ou **MIDI Learn** + appui physique).
-4. Choisir le **type d'action**, la **cible**, **Enregistrer**.
-5. Frapper le pad → ça se lance, le pad s'illumine, le journal trace.
-6. Envie de 4 usages différents ? **Banques A-D**. Par application ? **Profils**.
+1. Ouvrir **MIDI** depuis le Lanceur : **deux fenêtres** s'ouvrent (M-Audio et Arturia).
+2. **Clic gauche** sur un contrôle (ou **clic droit → Mapper ce contrôle…**, ou **MIDI Learn** + appui physique).
+3. Choisir le **type d'action**, la **cible**, **Enregistrer**.
+4. Frapper le pad → ça se lance, le pad s'illumine, le journal trace.
+5. Envie de 4 usages différents ? **Banques A-D**. Par application ? **Profils**.
+6. Couleurs de pads : **clic droit sur le pad → Changer la couleur…**.
 7. Pour FL Studio en parallèle : **loopMIDI** (port créé = retransmission automatique).
 
 Bons lancements ! 🎛️
