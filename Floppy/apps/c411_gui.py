@@ -12,6 +12,7 @@ import urllib.request
 import webbrowser
 
 import erreurs
+import interface
 from pathlib import Path
 from tkinter import ttk
 
@@ -264,7 +265,7 @@ class SurveillanceC411:
         _iconer(root, "floppynexus-c411.ico", "FloppyNexus.C411")
         root.configure(bg=BG)
         root.geometry("760x820")
-        root.minsize(680, 640)
+        root.minsize(460, 380)
 
         cfg = lire_config()
         self.base = f"http://127.0.0.1:{int(cfg.get('port') or 8412)}"
@@ -293,12 +294,14 @@ class SurveillanceC411:
     def _construire(self):
         titre = tk.Frame(self.root, bg=BG)
         titre.pack(fill="x", padx=24, pady=(20, 8))
+
+        parent = interface.volet_defilant(self.root, fond=BG)
         tk.Label(titre, text="FloppyNexus / C411", bg=BG, fg=TEXT,
                  font=("Segoe UI Semibold", 18)).pack(side="left")
         tk.Label(titre, text="SURVEILLANCE LOCALE", bg=BG, fg=MUTED,
                  font=("Consolas", 8, "bold")).pack(side="right")
 
-        etat = RoundedPanel(self.root, pad=16)
+        etat = RoundedPanel(parent, pad=16)
         etat.pack(fill="x", padx=24, pady=6)
         ligne = etat.content
         self.etat_var = tk.StringVar(value="Connexion…")
@@ -315,11 +318,11 @@ class SurveillanceC411:
                      font=("Segoe UI Semibold", 13)).pack(anchor="w")
 
         self.statut_var = tk.StringVar(value="")
-        tk.Label(self.root, textvariable=self.statut_var, bg=BG, fg=MUTED,
+        tk.Label(parent, textvariable=self.statut_var, bg=BG, fg=MUTED,
                  font=("Segoe UI", 9), wraplength=640, justify="left").pack(fill="x", padx=28)
 
-        panneau = RoundedPanel(self.root, pad=16)
-        panneau.pack(fill="both", expand=True, padx=24, pady=(6, 20))
+        panneau = RoundedPanel(parent, pad=16)
+        panneau.pack(fill="x", padx=24, pady=(6, 20))
         contenu = panneau.content
 
         tk.Label(contenu, text="SURVEILLANCES", bg=PANEL, fg=MUTED,
@@ -364,7 +367,7 @@ class SurveillanceC411:
         self._construire_telechargements()
 
     def _construire_telechargements(self):
-        panneau = RoundedPanel(self.root, pad=16)
+        panneau = RoundedPanel(parent, pad=16)
         panneau.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         contenu = panneau.content
         entete = tk.Frame(contenu, bg=PANEL)

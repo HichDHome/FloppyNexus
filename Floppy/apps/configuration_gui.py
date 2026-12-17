@@ -11,6 +11,7 @@ section lit et écrit directement les fichiers de configuration dans
 import json
 
 import erreurs
+import interface
 import os
 import re
 import socket
@@ -166,7 +167,7 @@ class Configuration:
         _iconer(root, "floppynexus-config.ico", "FloppyNexus.Configuration")
         root.configure(bg=BG)
         root.geometry("720x820")
-        root.minsize(620, 680)
+        root.minsize(440, 360)
 
         self._style()
         self._construire()
@@ -183,7 +184,8 @@ class Configuration:
                         padding=6)
 
     def _construire(self):
-        entete = RoundedPanel(self.root, pad=16)
+        parent = interface.volet_defilant(self.root)
+        entete = RoundedPanel(parent, pad=16)
         entete.pack(fill="x", padx=18, pady=(18, 8))
         tk.Label(entete.content, text="Configuration", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 17)).pack(anchor="w")
@@ -191,7 +193,7 @@ class Configuration:
                                       "sur le skin, et le réveil réseau du PC serveur.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(2, 0))
 
-        meteo = RoundedPanel(self.root, pad=16)
+        meteo = RoundedPanel(parent, pad=16)
         meteo.pack(fill="x", padx=18, pady=8)
         tk.Label(meteo.content, text="MÉTÉO DU SKIN", bg=PANEL, fg=MUTED,
                  font=("Segoe UI Semibold", 9)).pack(anchor="w")
@@ -221,7 +223,7 @@ class Configuration:
         self.statut_meteo.pack(anchor="w", pady=(8, 0))
         self.communes_trouvees = []
 
-        reveil = RoundedPanel(self.root, pad=16)
+        reveil = RoundedPanel(parent, pad=16)
         reveil.pack(fill="x", padx=18, pady=8)
         tk.Label(reveil.content, text="RÉVEIL SERVEUR (WAKE-ON-LAN)", bg=PANEL, fg=MUTED,
                  font=("Segoe UI Semibold", 9)).pack(anchor="w")
