@@ -737,8 +737,13 @@ class Handler(BaseHTTPRequestHandler):
                     upspeed = sum(int(t.get("vitesse_up", 0) or 0) for t in torrents.get("torrents", []))
             except Exception:
                 pass
+            if dlspeed or upspeed:
+                vitetxt = f"\u2193 {_fmt_vitesse(dlspeed)}  \u2191 {_fmt_vitesse(upspeed)}"
+            else:
+                vitetxt = "Au repos \u2014 aucun transfert en cours"
             body = (f"state={state};ratio={ratio};last={last};dlspeed={dlspeed};upspeed={upspeed}"
-                    f";dltxt={_fmt_vitesse(dlspeed)};uptxt={_fmt_vitesse(upspeed)}").encode("utf-8")
+                    f";dltxt={_fmt_vitesse(dlspeed)};uptxt={_fmt_vitesse(upspeed)}"
+                    f";vitetxt={vitetxt}").encode("utf-8")
             self._send(200, body, "text/plain; charset=utf-8")
         else:
             self._json(404, {"ok": False, "error": "Introuvable."})
