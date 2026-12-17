@@ -205,6 +205,9 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 
 ## 12. Dépannage général
 
+- **« Ce module n'est pas présent dans cette installation »** (Configuration, Préparer les appareils…) : le skin est récent mais `C:\Floppy\apps` est ancien. Lance `rainmeter\Mettre-a-jour-les-applications.vbs` du dépôt (double-clic) — il télécharge la dernière version des applications et les recopie dans l'installation, sans réinstaller. Relance le Lanceur (menu → **Redémarrer**) ensuite.
+- **« Erreur système 67 »** en connectant le téléphone : le nom de partage SMB de l'application Android ne correspond pas à celui configuré côté PC. Ouvre l'application SMB du téléphone, note le nom exact du partage, et corrige-le dans l'Assistant téléphone (QR codes / configuration).
+
 | Problème | Où regarder |
 |---|---|
 | Un panneau GUI ne s'ouvre pas | Journal du Lanceur (`%TEMP%\floppy-launcher.log`) ou menu → « Ouvrir le journal » |
