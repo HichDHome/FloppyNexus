@@ -22,7 +22,8 @@ $script:busy = $false
 $script:status = "En veille"
 $script:ram_usage = "0 Mo"
 $script:lastTip = ""
-$script:Dossier = $PSScriptRoot
+$script:Dossier = Split-Path -Parent $PSScriptRoot
+$script:Apps = Join-Path $script:Dossier 'apps'
 $script:Chemin  = $PSCommandPath
 $script:cameraWindow = $null
 $script:cameraConfig = $null
@@ -134,7 +135,7 @@ function Start-CameraVlc {
 
 function Read-NfcConfig {
     # Lit nfc.json du dossier ; renvoie une hashtable ou $null.
-    $nfcPath = Join-Path $script:Dossier 'nfc.json'
+    $nfcPath = Join-Path $script:Apps 'nfc.json'
     if (-not (Test-Path -LiteralPath $nfcPath)) { return $null }
     try { $cfg = Get-Content -LiteralPath $nfcPath -Raw | ConvertFrom-Json } catch { return $null }
     $port = 48721
@@ -232,12 +233,12 @@ function Start-NfcServeur {
     if (Test-PortLocal $port) { return }
     $pythonw = Get-PythonW
     if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
-    Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Dossier 'nfc-serveur.py')) -WorkingDirectory $script:Dossier
+    Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Apps 'nfc-serveur.py')) -WorkingDirectory $script:Apps
 }
 
 # --- Contrôle du service C411 local ---
 $script:c411ConfigPath = Join-Path $env:LOCALAPPDATA 'FloppyNexus\c411-service.json'
-$script:c411ServicePath = Join-Path $script:Dossier 'c411-service.py'
+$script:c411ServicePath = Join-Path $script:Apps 'c411-service.py'
 $script:c411ServiceLog = Join-Path $env:TEMP 'floppynexus-c411-service.log'
 function Get-C411Config {
  if (-not (Test-Path -LiteralPath $script:c411ConfigPath)) { throw "C411 n'est pas configuré. Utilise Configurer C411." }
@@ -473,7 +474,7 @@ function Check-Floppies {
             #    height=600 (optionnel, défaut 600)
             # ===========================================================
             if ($type -eq 'ipcamera') {
-                $cameraFunctions = Join-Path $script:Dossier 'ipcamera_funcs.ipcamera_funcs.ps1'
+                $cameraFunctions = Join-Path $script:Apps 'ipcamera_funcs.ipcamera_funcs.ps1'
                 if (-not (Test-Path -LiteralPath $cameraFunctions)) {
                     throw "Fonctions IP camera introuvables : $cameraFunctions"
                 }
@@ -640,7 +641,7 @@ $notify.ContextMenuStrip = $menu
 
 # --- Menu C411 ---
 $itemC411Gui.Add_Click({
- try { $guiPath = Join-Path $script:Dossier 'c411_gui.py'; if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }; Start-FloppyGui -Fichier $guiPath -Titre 'C411' }
+ try { $guiPath = Join-Path $script:Apps 'c411_gui.py'; if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }; Start-FloppyGui -Fichier $guiPath -Titre 'C411' }
  catch { Show-C411Error -Action 'fenêtre de bureau' -Message $_.Exception.Message }
 })
 $itemC411Start.Add_Click({ try { Start-C411Service } catch { Show-C411Error -Action 'démarrage' -Message $_.Exception.Message } })
@@ -649,7 +650,7 @@ $itemC411Pause.Add_Click({ try { [void](Invoke-C411Action -Action 'pause'); Writ
 $itemC411Resume.Add_Click({ try { [void](Invoke-C411Action -Action 'reprise'); Write-Log 'Surveillance C411 reprise.' } catch { Show-C411Error -Action 'reprise' -Message $_.Exception.Message } })
 $itemC411Restart.Add_Click({ try { Stop-C411Service; Start-Sleep -Seconds 2; Start-C411Service } catch { Show-C411Error -Action 'redémarrage' -Message $_.Exception.Message } })
 $itemC411Config.Add_Click({
- try { $configScript = Join-Path $script:Dossier 'c411-configurer.ps1'; if (-not (Test-Path -LiteralPath $configScript)) { throw "Configurateur introuvable : $configScript" }; Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "{0}"' -f $configScript) }
+ try { $configScript = Join-Path $script:Apps 'c411-configurer.ps1'; if (-not (Test-Path -LiteralPath $configScript)) { throw "Configurateur introuvable : $configScript" }; Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -File "{0}"' -f $configScript) }
  catch { Show-C411Error -Action 'configuration' -Message $_.Exception.Message }
 })
 $itemC411Dashboard.Add_Click({
@@ -664,7 +665,7 @@ $itemC411Logs.Add_Click({
 $itemJournal.Add_Click({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f $logFile) })
 $itemLights.Add_Click({
     try {
-        $guiPath = Join-Path $script:Dossier 'lampe_gui.py'
+        $guiPath = Join-Path $script:Apps 'lampe_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
         Start-FloppyGui -Fichier $guiPath -Titre 'Eclairage'
     } catch {
@@ -674,7 +675,7 @@ $itemLights.Add_Click({
 })
 $itemStockage.Add_Click({
     try {
-        $guiPath = Join-Path $script:Dossier 'stockage_gui.py'
+        $guiPath = Join-Path $script:Apps 'stockage_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
         Start-FloppyGui -Fichier $guiPath -Titre 'Gestion réseau'
     } catch {
@@ -736,7 +737,7 @@ $itemCamera.Add_Click({
             }
         }
         if (-not (Get-Command Start-IPCameraWindow -ErrorAction SilentlyContinue)) {
-            . (Join-Path $script:Dossier 'ipcamera_funcs.ipcamera_funcs.ps1')
+            . (Join-Path $script:Apps 'ipcamera_funcs.ipcamera_funcs.ps1')
         }
         if ($script:cameraWindow -and -not $script:cameraWindow.IsDisposed) {
             $script:cameraWindow.WindowState = [System.Windows.Forms.FormWindowState]::Normal
@@ -801,7 +802,7 @@ $itemNfc.Add_Click({
 
 $itemGenerateur.Add_Click({
     try {
-        $guiPath = Join-Path $script:Dossier 'nfc-generateur.py'
+        $guiPath = Join-Path $script:Apps 'nfc-generateur.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw ("G" + [char]233 + "n" + [char]233 + "rateur introuvable : $guiPath") }
         Start-FloppyGui -Fichier $guiPath -Titre 'Générateur de lancements'
     } catch {
@@ -813,7 +814,7 @@ $itemGenerateur.Add_Click({
 # --- Menu : Telephone (disque reseau) ---
 function Invoke-TelephoneDisque {
     param([string]$Action)
-    $script = Join-Path $script:Dossier 'telephone-disque.ps1'
+    $script = Join-Path $script:Apps 'telephone-disque.ps1'
     if (-not (Test-Path -LiteralPath $script)) {
         [System.Windows.Forms.MessageBox]::Show("telephone-disque.ps1 introuvable : $script", 'FloppyNexus - Telephone', 'OK', 'Error') | Out-Null
         return
@@ -824,7 +825,7 @@ function Invoke-TelephoneDisque {
 $itemTelConnecter.Add_Click({ Invoke-TelephoneDisque -Action 'connecter' })
 $itemTelAssistant.Add_Click({
     try {
-        $guiPath = Join-Path $script:Dossier 'telephone_gui.py'
+        $guiPath = Join-Path $script:Apps 'telephone_gui.py'
         if (-not (Test-Path -LiteralPath $guiPath)) { throw "Assistant introuvable : $guiPath" }
         Start-FloppyGui -Fichier $guiPath -Titre 'Assistant telephone'
     } catch { [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'FloppyNexus - Telephone', 'OK', 'Error') | Out-Null }
@@ -843,7 +844,7 @@ $itemQuit.Add_Click({
 # --- Menu : Redemarrer ---
 $itemRestart.Add_Click({
     try { Write-Log "Redemarrage demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop(); $notify.Visible = $false; try { $mutex.ReleaseMutex() } catch {} 
-        if (Test-Path "$script:Dossier\lanceur-disquettes.vbs") { Start-Process "wscript.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur-disquettes.vbs") }
+        if (Test-Path "$script:Dossier\lanceur\lanceur-disquettes.vbs") { Start-Process "wscript.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur\lanceur-disquettes.vbs") }
         else { Start-Process "powershell.exe" -WindowStyle Hidden -ArgumentList ('-STA -NoProfile -ExecutionPolicy Bypass -File "{0}" -Restart' -f $script:Chemin) }
         Write-Log "Nouvelle instance lancee"
     } catch { Write-Log "  -> ERREUR au redemarrage : $($_.Exception.Message)" }
@@ -925,8 +926,8 @@ try {
 
 # --- Telephone : surveillance d'auto-montage et import (si le module est present) ---
 try {
-    $telScript = Join-Path $script:Dossier 'telephone-disque.ps1'
-    $telConfig = Join-Path $script:Dossier 'telephone.json'
+    $telScript = Join-Path $script:Apps 'telephone-disque.ps1'
+    $telConfig = Join-Path $script:Apps 'telephone.json'
     $surveillerTel = Test-Path -LiteralPath $telScript
     if ($surveillerTel -and (Test-Path -LiteralPath $telConfig)) {
         try {

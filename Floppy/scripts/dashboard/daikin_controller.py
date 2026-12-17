@@ -95,7 +95,7 @@ class DaikinDashboard:
         self.root.geometry("1100x820")
         self.root.minsize(820, 620)
         self.root.configure(bg=BG)
-        icon = ROOT / "daikin-climat.ico"
+        icon = Path(__file__).with_name("daikin-climat.ico")
         if icon.is_file():
             try: self.root.iconbitmap(default=str(icon))
             except tk.TclError: pass

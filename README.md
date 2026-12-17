@@ -56,7 +56,7 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 2. Double-cliquez sur **`FloppyNexus-Setup.exe`** : assistant classique Windows avec **cases à cocher** (éclairage Tuya, photos, climat Daikin, NFC/QR, démarrage automatique, pare-feu, **Rainmeter**), dossier d'installation au choix (défaut `C:\Floppy`), et **désinstalleur** intégré (menu Démarrer + Paramètres Windows).
 3. **Tout est embarqué dans l'exe** : Python 3.12 officiel « embarqué » (inversible, sans PATH, sans entrée « Programmes »), toutes les bibliothèques et Rainmeter → **aucune connexion internet requise pendant l'installation**, aucun terminal, aucun Python à installer.
 
-**Méthode 2 — l'assistant `.vbs`** (sans compilation, depuis le ZIP du dépôt) : double-cliquez sur **`Installer FloppyNexus.vbs`** — même assistant graphique, mais il télécharge Python et les bibliothèques pendant l'installation (connexion internet requise).
+L'ancien assistant `.vbs` (qui téléchargeait Python et les bibliothèques en ligne) est conservé pour référence dans [`installateur/ancien/`](installateur/ancien/) — le **Setup** ci-dessus le remplace.
 
 > La version `.exe` est construite **en local** depuis le script NSIS [`installateur/FloppyNexus.nsi`](installateur/FloppyNexus.nsi) (la compilation par GitHub Actions a été retirée, trop peu fiable sur les runners) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Floppy`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
 
@@ -70,7 +70,7 @@ Pour tout retirer proprement : **`Desinstaller FloppyNexus.vbs`** (méthode 2) o
 |---|---|---|
 | Windows 10/11 | Système hôte | Oui |
 | PowerShell 5.1 (inclus à Windows) | Lanceur et scripts `.ps1` | Oui |
-| Python 3.12 (installé à la main, ou fourni par l'assistant) | `cours.py`, `photos.py`, `lampe.py`, `lampe_gui.py`, dashboard Daikin | Pour ces disquettes |
+| Python 3.12 (installé à la main, ou fourni par l'assistant) | `apps/cours.py`, `apps/photos.py`, `apps/lampe.py`, `apps/lampe_gui.py`, dashboard Daikin | Pour ces disquettes |
 | `pip install tinytuya` | Pilotage des lampes Tuya | Disquettes lampe |
 | `pip install pillow pillow-heif` | Import photos (JPEG/HEIC) | Disquette Photos |
 | `pip install aiohttp` | Client API Daikin Onecta (`requirements-daikin.txt`) | Panneau Climat |
@@ -81,13 +81,13 @@ Pour tout retirer proprement : **`Desinstaller FloppyNexus.vbs`** (méthode 2) o
 ### Mise en place
 
 1. Copiez le dossier `Floppy/` du dépôt vers **`C:\Floppy`**.
-2. Démarrez le lanceur : double-clic sur `lanceur-disquettes.vbs`. L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
-3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur-disquettes.vbs`.
+2. Démarrez le lanceur : double-clic sur `lanceur\lanceur-disquettes.vbs`. L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
+3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur\lanceur-disquettes.vbs`.
 4. Copiez le `launch.cfg` de votre choix sur une clé USB, insérez-la : c'est tout.
 
 > Avec l'installation par assistant, `photos.vbs` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
 
-Chaque module a sa fiche d'installation détaillée : [`photos-SETUP.txt`](Floppy/photos-SETUP.txt) (Syncthing sans fil), [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md) (Daikin Onecta).
+Chaque module a sa fiche d'installation détaillée : [`photos-SETUP.txt`](Floppy/docs/photos-SETUP.txt) (Syncthing sans fil), [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md) (Daikin Onecta).
 
 ---
 
@@ -171,8 +171,8 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 ### Ce que font les modules derrière
 
 - **`cours.py` — Mode cours.** Ouvre les sites ENT/Moodle/Zimbra (retrouvés **automatiquement dans les favoris** Brave/Chrome/Edge par nom de favori), le dossier de cours, Zotero et Joplin, puis affiche un **minuteur Pomodoro** (25/5, longue pause, cycles réglables) qui colore la lampe selon la phase. Configuration : `cours.json`.
-- **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Floppy/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`). L'import se lance sans la clé USB : bouton **« Photos »** de la carte **Gestion réseau** du panneau (ou de l'application Gestion réseau).
-- **`telephone-disque.ps1` — Le téléphone comme disque réseau.** Via une application serveur SMB sur le téléphone (stockage complet, lecture/écriture), le script détecte le téléphone sur le Wi-Fi (table ARP puis balayage), mémorise son IP et monte un lecteur persistant (`T:` par défaut) visible dans Ce PC. La **Photothèque du PC** peut aussi être partagée en lecture seule sur le réseau. Guide : [`TELEPHONE-SETUP.txt`](Floppy/TELEPHONE-SETUP.txt).
+- **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Floppy/docs/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`). L'import se lance sans la clé USB : bouton **« Photos »** de la carte **Gestion réseau** du panneau (ou de l'application Gestion réseau).
+- **`telephone-disque.ps1` — Le téléphone comme disque réseau.** Via une application serveur SMB sur le téléphone (stockage complet, lecture/écriture), le script détecte le téléphone sur le Wi-Fi (table ARP puis balayage), mémorise son IP et monte un lecteur persistant (`T:` par défaut) visible dans Ce PC. La **Photothèque du PC** peut aussi être partagée en lecture seule sur le réseau. Guide : [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt).
 - **`lampe.py` / `lampe_gui.py` — Éclairage Tuya.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu). Identifiants dans `~\tuya\devices.json` (hors dépôt).
 - **`scripts/dashboard/` — Panneau Climat Daikin Onecta.** Client OAuth maison (`lib/integration.py`) : jetons chiffrés **DPAPI**, renouvellement automatique, gestion du quota (200 appels/jour). Commandes cloud et **programmation hebdomadaire** avec validation stricte des plannings (`lib/automation.py`). Voir [`scripts/dashboard/INSTALLATION.md`](Floppy/scripts/dashboard/INSTALLATION.md).
 - **`ecrans.ps1` — Écrans.** Bascule les profils d'affichage (3 écrans ↔ WQHD seul) via le module `DisplayConfig`, profils dans `ecrans/*.xml`.
@@ -197,7 +197,7 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 - **Types de lancements** : comme les disquettes — **jeu Steam** (`steam://run/`), **jeu Xbox/Store** (`shell:AppsFolder`), **programme** quelconque, **URL/protocole** (`zaap://`, `https://`…). Scanner le QR ou coller le NFC lance le jeu sur le PC, sans aucun câble.
 - **Générateur de lancements** (menu → « Générateur de lancements ») : une seule définition (nom + type + champs) produit ce que vous cochez — **Launcher disquette** (`disquettes/<nom>/launch.cfg`), **Launcher NFC** (URL à écrire) et/ou **Launcher QR code** (PNG imprimable) — les trois à la fois si vous voulez ; vos choix sont mémorisés d'une session à l'autre. **Boutons « Parcourir »** : fichier pour les programmes, liste des **jeux Steam installés** et des **applis Xbox/Store du PC** pour les autres. L'action est ajoutée à `nfc.json` et fonctionne immédiatement (le serveur relit sa config à chaque requête).
 - **Garde-fous** : token obligatoire, seules les actions déclarées sont lançaibles, anti double-tap (2 s), journal `%TEMP%\nfc.log`, écoute **réseau local uniquement**.
-- Prérequis : IP fixe du PC (réservation DHCP dans la box) et PC allumé. Détails dans [`NFC-SETUP.txt`](Floppy/NFC-SETUP.txt).
+- Prérequis : IP fixe du PC (réservation DHCP dans la box) et PC allumé. Détails dans [`NFC-SETUP.txt`](Floppy/docs/NFC-SETUP.txt).
 
 ---
 
@@ -210,7 +210,7 @@ Le PC peut aussi monter **tout le stockage du téléphone** comme un disque rés
 - **Côté PC** : icône du Lanceur → menu **Téléphone** → **Connecter**, ou carte **Gestion réseau** → bouton **📱 Téléphone**. Le PC balaie le réseau, trouve le serveur SMB et monte `T:` (lecteur persistant).
 - **Surveillance automatique** : dès que le Lanceur tourne, un petit process caché reconnecte tout seul `T:` quand le téléphone revient sur le Wi-Fi (ballon de notification) et lance l'**import des photos** dès que Syncthing a synchronisé quelques nouveaux fichiers. Désactivable dans `telephone.json` (`"surveillance": false` ou `"import_auto": false`).
 - **Port non standard** : Windows comprend la syntaxe `\\IP@4455\Internal` — gérée automatiquement ; le port se règle dans `telephone.json` (`"port": 4455`).
-- Détails et dépannage : [`TELEPHONE-SETUP.txt`](Floppy/TELEPHONE-SETUP.txt).
+- Détails et dépannage : [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt).
 
 ---
 
@@ -233,7 +233,7 @@ Deux **services locaux** alimentent les jauges du panneau (processus Python cach
 - **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\HICHEM\j`, `\\HICHEM\p` ou disques locaux `C:`) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`).
 
-L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya, sans configuration supplémentaire.
+L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya, sans configuration supplémentaire.
 
 ---
 
@@ -251,7 +251,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Musique | arguments du `launch.cfg` | `%TEMP%\musique.log` |
 | Serveur NFC | `nfc.json` | `%TEMP%\nfc.log` |
 | Générateur de lancements | écrit dans `nfc.json` + `disquettes/` | `%TEMP%\nfc-generateur.log` |
-| Ambilight | `Floppy/ambilight.json` | journal de la lampe |
+| Ambilight | `Floppy/apps/ambilight.json` | journal de la lampe |
 | Surveillance C411 | `%LOCALAPPDATA%\FloppyNexus\c411-service.json` | `%TEMP%\floppynexus-c411-service.log` |
 | Gestion réseau | `%LOCALAPPDATA%\FloppyNexus\stockage.json` | `%TEMP%\floppynexus-stockage-service.log` |
 | Téléphone (disque réseau) | `Floppy\telephone.json` | `%TEMP%\floppynexus-telephone.log` |
@@ -283,18 +283,18 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Le chemin avec accents n'est pas trouvé (ex. `Pokémon`) | Enregistrez le `.cfg` en **UTF-8 avec BOM** (Notepad : encodage « UTF-8 avec BOM ») |
 | La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez l'IP dans `LAMPS` de `lampe.py` |
 | « Pillow n'est pas installe » | `python -m pip install pillow pillow-heif` |
-| « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `photos-SETUP.txt`) |
+| « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `Floppy/docs/photos-SETUP.txt`) |
 | Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
-| L'icône a disparu de la zone de notification | Relancez `lanceur-disquettes.vbs`, ou **Redémarrer** depuis le menu d'une autre instance |
+| L'icône a disparu de la zone de notification | Relancez `lanceur\lanceur-disquettes.vbs`, ou **Redémarrer** depuis le menu d'une autre instance |
 | HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
 | Le tap NFC / QR ne fait rien | Serveur NFC non lancé (menu → « Serveur NFC »), PC éteint, ou IP du PC changée — réécrivez le tag / réimprimez le QR |
 | « Token invalide ou manquant » en tapant l'adresse à la main | Vous avez copié un exemple de la doc — utilisez le menu **« Page des tags NFC »**, qui construit la bonne URL tout seul |
 | « nfc.json introuvable » dans le générateur | Réglé : le générateur crée `nfc.json` lui-même (token neuf) si le serveur n'a jamais tourné |
 | « Token invalide » sur le téléphone | L'URL du tag ne correspond plus au token de `nfc.json` (fichier recréé) : régénérez les tags depuis la page des tags |
-| Les jauges de disques du skin affichent « Non connecté » | Partage inaccessible (serveur éteint, session non ouverte) ou service arrêté : cliquez la carte **Gestion réseau** → « Démarrer le service », ou relancez `stockage-demarrer.vbs` |
-| La carte Surveillance C411 affiche « service non lancé » | Démarrez le service depuis la fenêtre C411 (bouton dédié) ou via `c411-control.ps1 -Action start` |
-| L'ambilight ne suit pas le bon écran | Choisissez l'écran dans le panneau lumière (section AMBILIGHT) ; testez avec `python ambilight.py --test` |
-| Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur SMB du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Floppy/TELEPHONE-SETUP.txt) |
+| Les jauges de disques du skin affichent « Non connecté » | Partage inaccessible (serveur éteint, session non ouverte) ou service arrêté : cliquez la carte **Gestion réseau** → « Démarrer le service », ou relancez `apps\stockage-demarrer.vbs` |
+| La carte Surveillance C411 affiche « service non lancé » | Démarrez le service depuis la fenêtre C411 (bouton dédié) ou via `apps\c411-control.ps1 -Action start` |
+| L'ambilight ne suit pas le bon écran | Choisissez l'écran dans le panneau lumière (section AMBILIGHT) ; testez avec `python apps\ambilight.py --test` |
+| Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur SMB du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt) |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
@@ -303,48 +303,42 @@ Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 ## Structure du dépôt
 
 ```
-Installer FloppyNexus.vbs / installateur.ps1        # Assistant d'installation graphique (Python embarque, composants)
-Desinstaller FloppyNexus.vbs / desinstalleur.ps1    # Desinstallation propre
-Floppy/
-├── floppy-launcher.ps1        # Le lanceur résident (icône systray, scan USB, modes)
-├── lanceur-disquettes.vbs     # Démarrage sans fenêtre (raccourci Start-up)
-├── launch.cfg                 # Config caméra locale (menu Caméra IP sans disquette)
-│
-├── cours.py / cours.json      # Mode cours + Pomodoro
-├── photos.py / photos.json / photos.vbs / photos-SETUP.txt
-├── lampe.py / lampe_gui.py    # Éclairage Tuya : CLI + interface
-├── lib/                       # Client OAuth Daikin + validation des plannings
+FloppyNexus-Setup.exe                          # Releases : l'installeur (NSIS, tout embarqué)
+installateur/                                  # Sources NSIS + preparer-build.ps1 + qr-apps/
+installateur/ancien/                           # Ancien assistant .vbs (remplacé par le Setup)
+Floppy/                                        # Le programme installé dans C:\Floppy
+├── lanceur/                                   # Le lanceur résident
+│   ├── floppy-launcher.ps1                    #   icône systray, scan USB, modes
+│   ├── lanceur-disquettes.vbs                 #   démarrage sans fenêtre (raccourci Start-up)
+│   └── mettre-a-jour-cles-usb.ps1             #   migration des launch.cfg des clés USB
+├── apps/                                      # Tous les modules (config JSON à côté de chaque script)
+│   ├── cours.py / cours.json                  # Mode cours + Pomodoro
+│   ├── photos.py / photos.json / photos.vbs   # Import photos sans fil (Syncthing)
+│   ├── lampe.py / lampe_gui.py                # Éclairage Tuya : CLI + interface
+│   ├── ambilight.py / ambilight.json          # Ambilight (mss) : lampes suivent l'écran
+│   ├── c411-service.py / c411_gui.py          # Surveillance C411 : service local + fenêtre
+│   ├── c411-control.ps1 / c411-configurer.ps1
+│   ├── stockage-service.py / stockage_gui.py  # Gestion réseau (port 8415)
+│   ├── stockage-demarrer.vbs                  # Démarrage auto du service gestion réseau
+│   ├── telephone-disque.ps1 / telephone_gui.py  # Téléphone en disque réseau (T:)
+│   ├── nfc-serveur.py / nfc-generateur.py     # Tags NFC & QR codes
+│   ├── ecrans.ps1 / ecrans.vbs / ecrans/*.xml # Bascule 3 écrans ↔ WQHD
+│   ├── musique.ps1 / musique.vbs              # Jukebox WMP
+│   ├── GameRoulette.ps1 / PsychoData.ps1
+│   ├── ipcamera_funcs*.ps1 / enregistrer-identifiants-camera.ps1
+│   └── floppynexus-lightbulb.ico
+├── docs/                                      # Guides embarqués avec l'application
+│   ├── TUTORIELS.md                           # Tutoriels (Android, OpenRGB, Rainmeter…)
+│   └── NFC-SETUP.txt / photos-SETUP.txt / TELEPHONE-SETUP.txt
+├── lib/                                       # Client OAuth Daikin + validation des plannings
 ├── scripts/
-│   ├── program_manager.py     # Point d'entrée compatible du dashboard
-│   └── dashboard/             # Panneau Climat Daikin Onecta (tkinter)
-│
-├── ecrans.ps1 / ecrans.vbs / ecrans/*.xml     # Bascule 3 écrans ↔ WQHD
-├── musique.ps1 / musique.vbs                  # Jukebox WMP
-├── PsychoData.ps1                             # Terminal Wikipedia
-├── GameRoulette.ps1                           # Jeu aléatoire Playnite
-├── ipcamera_funcs*.ps1                        # Fenêtre de contrôle caméra
-├── nfc-serveur.py / requirements-nfc.txt      # Tags NFC & QR codes → actions
-├── nfc-generateur.py                          # Générateur disquette + NFC + QR
-├── NFC-SETUP.txt                              # Installation des tags et QR
-├── enregistrer-identifiants-camera.ps1        # Identifiants RTSP chiffrés
-├── ambilight.py / ambilight.json              # Ambilight (mss) : lampes suivent l'écran
-├── c411-service.py / c411_gui.py              # Surveillance C411 : service local + fenêtre bureau
-├── c411-control.ps1 / c411-configurer.ps1     # Contrôle et configuration du service C411
-├── stockage-service.py / stockage_gui.py      # Gestion réseau : disques du skin (port 8415)
-├── stockage-demarrer.vbs                      # Démarrage auto du service de stockage
-├── telephone-disque.ps1 / telephone.json      # Le téléphone comme disque réseau (T:, lecture/écriture)
-├── TELEPHONE-SETUP.txt                        # Guide téléphone en disque réseau + partage Photothèque
+│   ├── program_manager.py                     # Point d'entrée compatible du dashboard
+│   └── dashboard/                             # Panneau Climat Daikin Onecta (tkinter)
 ├── disquettes/<nom>/launch.cfg                # Un dossier = une disquette
-├── INSTALLATION.md                            # Installation du module Climat
-├── devlog.txt / Devlog_v2.md / Devlog_v3.md   # Journal de développement
-└── requirements-daikin.txt                    # aiohttp
-
-rainmeter/                                      # Panneau Rainmeter (.rmskin v1.7.0)
-├── FloppyNexusPanel.ini                       # Le panneau (cartes + jauges C411 / Gestion réseau)
-├── FloppyNexus-Panel.rmskin                   # Paquet installable (double-clic)
-├── Launch.vbs                                 # Ouvre les applications depuis le skin
-├── Lanceur.ini                                # Panneau Lanceur (générateur, NFC, journal)
-└── construire-rmskin.py                       # Reconstruit le .rmskin (format vérifié)
+└── requirements-*.txt                         # Dépendances Python par module
+docs/                                          # Journal de développement (dépôt)
+├── devlog.txt / Devlog_v2.md / Devlog_v3.md
+└── INSTALLATION.md / README.txt
 ```
 
 > **Note sur `ipcamera_funcs.ps1` et `ipcamera_funcs.ipcamera_funcs.ps1`** : ce ne sont pas des
