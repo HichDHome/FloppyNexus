@@ -371,16 +371,29 @@ def voicemeeter_dll():
                 continue
             try:
                 dll = ctypes.WinDLL(str(chemin))
-                dll.Voicemeeter_Login.restype = ctypes.c_long
-                dll.Voicemeeter_SetParameterFloat.argtypes = [ctypes.c_char_p, ctypes.c_float]
-                dll.Voicemeeter_SetParameterFloat.restype = ctypes.c_long
-                dll.Voicemeeter_GetParameterFloat.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_float)]
-                dll.Voicemeeter_GetParameterFloat.restype = ctypes.c_long
-                if dll.Voicemeeter_Login() >= 0:
-                    _VM_DLL = dll
-                    return _VM_DLL
             except OSError:
                 continue
+            # Les DLL récentes (install. 2024+) exportent VBVMR_* ; les
+            # anciennes gardaient l'alias Voicemeeter_*.
+            for prefixe in ("VBVMR", "Voicemeeter"):
+                try:
+                    login = getattr(dll, prefixe + "_Login")
+                    setf = getattr(dll, prefixe + "_SetParameterFloat")
+                    getf = getattr(dll, prefixe + "_GetParameterFloat")
+                except AttributeError:
+                    continue
+                login.restype = ctypes.c_long
+                setf.argtypes = [ctypes.c_char_p, ctypes.c_float]
+                setf.restype = ctypes.c_long
+                getf.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_float)]
+                getf.restype = ctypes.c_long
+                if login() >= 0:
+                    # Exposées sous les noms historiques pour le reste du code.
+                    dll.Voicemeeter_Login = login
+                    dll.Voicemeeter_SetParameterFloat = setf
+                    dll.Voicemeeter_GetParameterFloat = getf
+                    _VM_DLL = dll
+                    return _VM_DLL
     return None
 
 
