@@ -440,6 +440,7 @@ def _bulle_nouveaux_torrents(nouveaux: list[dict]) -> None:
         notifications.notifier(
             "Ziskbit · C411 — Nouveau téléchargement",
             f"{t.get('nom', '')}\n{taille}" if taille else str(t.get("nom", "")),
+            service="c411",
         )
         return
     noms = [str(t.get("nom", "")) for t in nouveaux]
@@ -451,6 +452,7 @@ def _bulle_nouveaux_torrents(nouveaux: list[dict]) -> None:
     notifications.notifier(
         "Ziskbit · C411 — Nouveaux téléchargements",
         f"{len(nouveaux)} nouveaux téléchargements\n{message}",
+        service="c411",
     )
 
 

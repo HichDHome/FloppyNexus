@@ -633,7 +633,7 @@ def run_import(config: dict, gui: bool = True) -> int:
             notifications.notifier(
                 "Ziskbit - Photos",
                 f"Import terminé : {len(imported)} nouveau(x) fichier(s) "
-                f"dans {destination.name}.")
+                f"dans {destination.name}.", service="photos")
         except Exception:
             pass
         return 0

@@ -25,6 +25,22 @@ from tkinter import ttk
 DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
 FICHIER_METEO = DOSSIER_CONFIG / "meteo.json"
 FICHIER_STOCKAGE = DOSSIER_CONFIG / "stockage.json"
+FICHIER_NOTIFS = DOSSIER_CONFIG / "notifications.json"
+
+try:
+    import notifications as _module_notifs
+    services_notifs = _module_notifs.services_disponibles
+except Exception:
+    def services_notifs():
+        return {
+            "lanceur": "Lanceur — disquette insérée ou enregistrée",
+            "stockage": "Gestion réseau — disque presque plein",
+            "telephone": "Téléphone — reconnexion du disque T:",
+            "photos": "Import des photos",
+            "midi": "Contrôleurs MIDI — action lancée",
+            "c411": "Surveillance C411",
+            "nfc": "Serveur NFC",
+        }
 
 BG = "#eff1f7"
 PANEL = "#ffffff"
@@ -252,6 +268,47 @@ class Configuration:
         self.statut_reveil = tk.Label(reveil.content, text=" ", bg=PANEL, fg=MUTED,
                                       font=("Segoe UI", 9), wraplength=600, justify="left")
         self.statut_reveil.pack(anchor="w", pady=(8, 0))
+
+        notifs = RoundedPanel(parent, pad=16)
+        notifs.pack(fill="x", padx=18, pady=8)
+        tk.Label(notifs.content, text="BULLES DE NOTIFICATION WINDOWS", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
+        tk.Label(notifs.content, text="Choisis quels services ont le droit d'afficher un ballon en bas à droite. "
+                                      "Décoché = service silencieux (le service continue de fonctionner).",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(4, 8))
+        self.coches_notifs = {}
+        config_notifs = lire_json(FICHIER_NOTIFS)
+        for cle, libelle in services_notifs().items():
+            var = tk.BooleanVar(value=bool(config_notifs.get(cle, True)))
+            case = ttk.Checkbutton(notifs.content, text=libelle, variable=var)
+            case.pack(anchor="w", pady=1)
+            self.coches_notifs[cle] = var
+        actions_notifs = tk.Frame(notifs.content, bg=PANEL)
+        actions_notifs.pack(anchor="w", pady=(8, 0))
+        PillButton(actions_notifs, "Enregistrer", self.enregistrer_notifs, variant="primary").pack(side="left")
+        PillButton(actions_notifs, "Tester une bulle", self.tester_notifs, variant="retro").pack(side="left", padx=(8, 0))
+        self.statut_notifs = tk.Label(notifs.content, text=" ", bg=PANEL, fg=MUTED,
+                                      font=("Segoe UI", 9), wraplength=600, justify="left")
+        self.statut_notifs.pack(anchor="w", pady=(8, 0))
+
+    def _statut_notifs(self, message, erreur=False):
+        self.statut_notifs.configure(text=message, fg=DANGER if erreur else MUTED)
+
+    def enregistrer_notifs(self):
+        toggles = {cle: var.get() for cle, var in self.coches_notifs.items()}
+        if ecrire_json(FICHIER_NOTIFS, toggles):
+            self._statut_notifs("Préférences enregistrées ✓ — appliquées immédiatement, sans redémarrage.")
+        else:
+            self._statut_notifs("Écriture du fichier notifications.json impossible.", erreur=True)
+
+    def tester_notifs(self):
+        self.enregistrer_notifs()
+        import notifications
+        if notifications.notifier("Ziskbit · Configuration",
+                                  "Voici à quoi ressemble une bulle de Ziskbit."):
+            self._statut_notifs("Bulle envoyée — si tu ne l'as pas vue, vérifie les notifications Windows.")
+        else:
+            self._statut_notifs("Bulle non envoyée (hors Windows ou service indisponible).", erreur=True)
 
     def _statut_meteo(self, message, erreur=False):
         self.statut_meteo.configure(text=message, fg=DANGER if erreur else MUTED)
