@@ -170,7 +170,7 @@ Détails supplémentaires : [`Floppy/TELEPHONE-SETUP.txt`](../Floppy/TELEPHONE-S
 ## 7. Panneau Rainmeter
 
 1. **Installer** : double-clic sur `FloppyNexus-Panel.rmskin` → **Installer**. Mise à jour : retélécharge/reconstruis (`python construire-rmskin.py`) puis réinstalle — Rainmeter remplace l'ancien.
-2. Alternative script : `Mettre-a-jour-les-applications.vbs` (avec `mettre-a-jour-apps.ps1` à côté) met à jour le skin dans `Documents\Rainmeter\Skins\FloppyNexusPanel`, les applications de `C:\Floppy`, et rafraîchit Rainmeter.
+2. Alternative script : `Mettre-a-jour-les-applications.vbs` (avec `mettre-a-jour-apps.ps1` à côté — les deux existent à la racine du dépôt **et dans `Floppy/`**, donc ta copie habituelle du dossier `Floppy` les livre dans `C:\Floppy`) met à jour le skin dans `Documents\Rainmeter\Skins\FloppyNexusPanel`, les applications de `C:\Floppy`, et rafraîchit Rainmeter.
 3. **Positionnement** : glisse le panneau où tu veux (bord magnétique actif) ; clic droit → Settings pour l'opacité, « Keep on screen », « On desktop ».
 4. Le panneau **Lanceur** est une config séparée : « Ouvrir le lanceur » ne ferme **pas** le tableau de bord ; « ‹ Retour au panneau » referme juste le Lanceur.
 5. Jauges Gestion réseau : **double-clic** ouvre le disque dans l'Explorateur ; point vert/rouge = disponibilité ; jauge rouge au-delà du **seuil 95 %**.

@@ -1,0 +1,138 @@
+﻿# =====================================================================
+#  mettre-a-jour-apps.ps1 - Met a jour les applications de C:\Floppy
+#  sans reinstaller le setup.
+#
+#  Telecharge l'archive du depot GitHub (branche au choix, main par
+#  defaut) et recopie Floppy\apps, Floppy\lanceur, Floppy\docs et
+#  Floppy\disquettes dans
+#  le dossier d'installation (registre HKLM\Software\FloppyNexus, sinon
+#  C:\Floppy). Ne touche ni au runtime Python, ni aux configurateurs,
+#  ni aux cles USB.
+#
+#  Usage : powershell -File mettre-a-jour-apps.ps1 [-Branche main]
+# =====================================================================
+param([string]$Branche = 'main')
+
+$ErrorActionPreference = 'Stop'
+
+function Info($msg)  { Write-Host $msg -ForegroundColor Cyan }
+function Ok($msg)    { Write-Host $msg -ForegroundColor Green }
+function Erreur($msg) { Write-Host $msg -ForegroundColor Red }
+
+try {
+    $inst = $null
+    try {
+        $cle = Get-ItemProperty 'HKLM:\SOFTWARE\FloppyNexus' -ErrorAction SilentlyContinue
+        if ($cle -and $cle.InstallDir -and (Test-Path $cle.InstallDir)) { $inst = $cle.InstallDir }
+    } catch {}
+    if (-not $inst) {
+        $racines = @('C:\Floppy', (Join-Path $env:LOCALAPPDATA 'FloppyNexus'))
+        foreach ($r in $racines) { if (Test-Path $r) { $inst = $r; break } }
+    }
+    if (-not $inst) {
+        Erreur "Installation FloppyNexus introuvable (HKLM\Software\FloppyNexus ou C:\Floppy)."
+        Read-Host "Appuyez sur Entree pour fermer"
+        exit 1
+    }
+    Info "Installation trouvee : $inst"
+
+    $zip = Join-Path $env:TEMP "FloppyNexus-$Branche.zip"
+    $tmp = Join-Path $env:TEMP 'FloppyNexus-maj'
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    Info "Telechargement de la branche $Branche..."
+    Invoke-WebRequest -Uri "https://github.com/HichDHome/FloppyNexus/archive/refs/heads/$Branche.zip" `
+        -OutFile $zip -UseBasicParsing
+    Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+    $racine = Get-ChildItem $tmp -Directory | Select-Object -First 1
+
+    if (-not (Test-Path (Join-Path $inst 'apps'))) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $inst 'apps') | Out-Null
+    }
+    Info "Copie des applications..."
+    Copy-Item (Join-Path $racine.FullName 'Floppy\apps\*') (Join-Path $inst 'apps') -Recurse -Force
+    if (Test-Path (Join-Path $racine.FullName 'Floppy\lanceur')) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $inst 'lanceur') | Out-Null
+        Copy-Item (Join-Path $racine.FullName 'Floppy\lanceur\*') (Join-Path $inst 'lanceur') -Recurse -Force
+    }
+    if (Test-Path (Join-Path $racine.FullName 'Floppy\docs')) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $inst 'docs') | Out-Null
+        Copy-Item (Join-Path $racine.FullName 'Floppy\docs\*') (Join-Path $inst 'docs') -Recurse -Force
+    }
+    if (Test-Path (Join-Path $racine.FullName 'Floppy\disquettes')) {
+        Info "Copie des disquettes..."
+        New-Item -ItemType Directory -Force -Path (Join-Path $inst 'disquettes') | Out-Null
+        Copy-Item (Join-Path $racine.FullName 'Floppy\disquettes\*') (Join-Path $inst 'disquettes') -Recurse -Force
+    }
+
+    Info "Reparation de l'installation (anciens fichiers a la racine)..."
+    $dossierApps = Join-Path $inst 'apps'
+    foreach ($nom in @(
+        'photos.vbs', 'musique.vbs', 'musique.ps1', 'ecrans.vbs', 'ecrans.ps1',
+        'lampe.py', 'lampe_gui.py', 'GameRoulette.ps1', 'PsychoData.ps1',
+        'ipcamera_funcs.ps1', 'ipcamera.exe', 'nfc-generateur.py', 'nfc-serveur.py',
+        'floppy-launcher.ps1', 'lanceur-disquettes.vbs', 'floppy-launcher-daikin-snippet.ps1',
+        'enregistrer-identifiants-camera.ps1'
+    )) {
+        $ancien = Join-Path $inst $nom
+        $nouveau = Join-Path $dossierApps $nom
+        if ((Test-Path -LiteralPath $ancien) -and (Test-Path -LiteralPath $nouveau)) {
+            Remove-Item -LiteralPath $ancien -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    Info "Verification du demarrage automatique..."
+    $wsShell = New-Object -ComObject WScript.Shell
+    $lnk = $wsShell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'FloppyNexus.lnk'))
+    $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    $lnk.Arguments = '"' + (Join-Path (Join-Path $inst 'lanceur') 'lanceur-disquettes.vbs') + '"'
+    $lnk.Save()
+
+    Info "Redemarrage du service Gestion reseau (sinon l'ancien code tourne encore en memoire)..."
+    try {
+        Get-CimInstance Win32_Process -Filter "Name like 'python%'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -match 'stockage-service\.py' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        $demarrer = Join-Path (Join-Path $inst 'apps') 'stockage-demarrer.vbs'
+        if (Test-Path -LiteralPath $demarrer) {
+            Start-Process -FilePath "$env:SystemRoot\System32\wscript.exe" -ArgumentList ('"{0}"' -f $demarrer) -WindowStyle Hidden
+            Ok "Service Gestion reseau redemarre avec le nouveau code."
+        } else {
+            Info "stockage-demarrer.vbs introuvable : il redemarrera au prochain lancement de la Gestion reseau."
+        }
+    } catch {
+        Info "Redemarrage du service impossible ($($_.Exception.Message)) : redemarre le PC ou relance la Gestion reseau."
+    }
+
+    Info "Mise a jour du skin Rainmeter..."
+    $dossierRain = Join-Path $racine.FullName 'rainmeter'
+    $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\FloppyNexusPanel'
+    if (Test-Path (Join-Path $dossierRain 'FloppyNexusPanel.ini')) {
+        New-Item -ItemType Directory -Force -Path $skins | Out-Null
+        foreach ($f in @('FloppyNexusPanel.ini', 'Launch.vbs', 'Camera.ps1')) {
+            Copy-Item (Join-Path $dossierRain $f) (Join-Path $skins $f) -Force
+        }
+        New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Lanceur') | Out-Null
+        Copy-Item (Join-Path $dossierRain 'Lanceur\Lanceur.ini') (Join-Path $skins 'Lanceur\Lanceur.ini') -Force
+        $rainmeter = 'C:\Program Files\Rainmeter\Rainmeter.exe'
+        if (-not (Test-Path $rainmeter)) { $rainmeter = 'C:\Program Files (x86)\Rainmeter\Rainmeter.exe' }
+        if (Test-Path $rainmeter) {
+            Start-Process $rainmeter -ArgumentList '!RefreshApp' -WindowStyle Hidden
+            Ok "Skin mis a jour dans $skins et Rainmeter rafraichi."
+        } else {
+            Ok "Skin mis a jour dans $skins (Rainmeter introuvable : il se rafraichira au lancement)."
+        }
+    } else {
+        Info "Dossier rainmeter absent de l'archive : skin non touche."
+    }
+
+    Remove-Item $zip -Force
+    Remove-Item $tmp -Recurse -Force
+    Ok "Mise a jour terminee dans $inst"
+    Ok "Les nouveaux modules (Configuration, Preparation des appareils, meteo...) sont disponibles."
+    Ok "Si le Lanceur tournait : icone de la zone de notification -> Redemarrer."
+}
+catch {
+    Erreur "Echec de la mise a jour : $($_.Exception.Message)"
+    Erreur "Verifie ta connexion internet, ou telecharge manuellement le ZIP du depot."
+}
+Read-Host "Appuyez sur Entree pour fermer"
