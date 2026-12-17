@@ -2,8 +2,8 @@
 """Assistant « Téléphone » de FloppyNexus.
 
 Une seule fenêtre pour installer et configurer le téléphone en disque réseau :
-1) les QR codes des applications Android à scanner (SMB Server, Syncthing, NFC Tools) ;
-2) la connexion (IP, port, partage, lecteur) enregistrée dans telephone.json ;
+1) les QR codes des applications Android à scanner (WebDAV Server, Syncthing, NFC Tools) ;
+2) la connexion (IP, port, dossier, lecteur) enregistrée dans telephone.json ;
 3) le test et la connexion immédiate du lecteur T:.
 
 Le module telephone-disque.ps1 reste la mécanique ; ici on facilite la mise en route.
@@ -29,7 +29,7 @@ LINE = "#e1e5ef"
 FICHIER_CONFIG = Path(__file__).resolve().parent / "telephone.json"
 SCRIPT_TELEPHONE = Path(__file__).resolve().parent / "telephone-disque.ps1"
 QR_PAR_DEFAUT = {
-    "smb-server.png": ("SMB Server", "Partage le stockage du téléphone (disque réseau)."),
+    "webdav-server.png": ("WebDAV Server", "Sert le stockage du téléphone en disque réseau (T:)."),
     "syncthing.png": ("Syncthing", "Envoie les photos au PC (import automatique)."),
     "nfc-tools.png": ("NFC Tools", "Écrit les tags NFC (lanceur sans fil, optionnel)."),
 }
@@ -162,8 +162,8 @@ class AssistantTelephone:
     def _enregistrer(self):
         cfg = dict(self.config_chargee)
         cfg["ip"] = self.champ_ip.get().strip()
-        cfg["port"] = self.champ_port.get().strip() or "4455"
-        cfg["partage"] = self.champ_partage.get().strip() or "Internal"
+        cfg["port"] = self.champ_port.get().strip() or "8080"
+        cfg["partage"] = self.champ_partage.get().strip()
         cfg["lecteur"] = self.champ_lecteur.get().strip() or "T:"
         if not cfg["ip"]:
             self._statut("Indique l'IP du téléphone (ex : 192.168.1.101).", erreur=True)
@@ -208,7 +208,8 @@ class AssistantTelephone:
             tk.Label(colonne, text=aide, bg=PANEL, fg=MUTED,
                      font=("Segoe UI", 8), wraplength=190, justify="left").pack()
         tk.Label(self.panneau_qr.content,
-                 text="Pour SMB Server : démarre le serveur, partage « Internal », accorde « Tous les fichiers », "
+                 text="Pour WebDAV Server : démarre le serveur, note le port affiché (souvent 8080) et "
+                      "recopie-le dans le champ « Port » ci-dessous. Partage la mémoire interne entière, "
                       "et désactive l'optimisation de batterie pour l'app (sinon elle s'arrête en veille).",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=660, justify="left").pack(anchor="w", pady=(8, 0))
 
@@ -224,7 +225,7 @@ class AssistantTelephone:
             tk.Label(lignes, text=libelle, bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
             champ = tk.Entry(lignes, width=largeur, font=("Segoe UI", 10), relief="flat",
                              highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT)
-            champ.insert(0, str(cfg.get(cle, {"ip": "", "port": "4455", "partage": "Internal", "lecteur": "T:"}[cle])))
+            champ.insert(0, str(cfg.get(cle, {"ip": "", "port": "8080", "partage": "", "lecteur": "T:"}[cle])))
             champ.pack(side="left", padx=(6, 14))
             setattr(self, {"IP du téléphone": "champ_ip", "Port": "champ_port",
                            "Partage": "champ_partage", "Lecteur": "champ_lecteur"}[libelle], champ)
@@ -266,9 +267,9 @@ class AssistantTelephone:
     def tester(self):
         ip = self.champ_ip.get().strip()
         try:
-            port = int(self.champ_port.get().strip() or "4455")
+            port = int(self.champ_port.get().strip() or "8080")
         except ValueError:
-            self._statut("Port invalide (ex : 4455).", erreur=True)
+            self._statut("Port invalide (ex : 8080).", erreur=True)
             return
         if not ip:
             self._statut("Indique l'IP du téléphone d'abord.", erreur=True)
@@ -278,10 +279,10 @@ class AssistantTelephone:
         def travail():
             try:
                 with socket.create_connection((ip, port), timeout=2.0):
-                    resultat = "Serveur SMB joignable ✓ — clique « Connecter T: maintenant »."
+                    resultat = "Serveur joignable ✓ — clique « Connecter T: maintenant »."
                     erreur = False
             except OSError:
-                resultat = f"Injoignable sur {ip}:{port} — serveur SMB démarré sur le téléphone ? Même Wi-Fi ?"
+                resultat = f"Injoignable sur {ip}:{port} — serveur démarré sur le téléphone ? Même Wi-Fi ?"
                 erreur = True
             self.root.after(0, lambda: self._statut(resultat, erreur=erreur))
 
@@ -300,7 +301,7 @@ class AssistantTelephone:
         guide = Path(__file__).resolve().parent.parent / "docs" / "TUTORIELS.md"
         cible = guide if guide.is_file() else Path(__file__).resolve().parent.parent / "docs" / "TELEPHONE-SETUP.txt"
         try:
-            os.startfile(cible)
+            subprocess.Popen(["notepad.exe", str(cible)])
         except OSError:
             self._statut(f"Guide introuvable : {cible}", erreur=True)
 

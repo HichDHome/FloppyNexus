@@ -5,7 +5,7 @@ Les chemins supposent l'installation par le setup (`C:\Floppy`, Python embarqué
 
 **Sommaire**
 
-1. [Téléphone : SMB Server + Syncthing (le pas-à-pas complet)](#1-téléphone--smb-server--syncthing)
+1. [Téléphone : WebDAV Server + Syncthing (le pas-à-pas complet)](#1-téléphone--webdav-server--syncthing)
 2. [Lampes Tuya (éclairage)](#2-lampes-tuya)
 3. [Ambilight](#3-ambilight)
 4. [RVB du PC / OpenRGB](#4-rvb-du-pc--openrgb)
@@ -20,13 +20,13 @@ Les chemins supposent l'installation par le setup (`C:\Floppy`, Python embarqué
 
 ---
 
-## 1. Téléphone : SMB Server + Syncthing
+## 1. Téléphone : WebDAV Server + Syncthing
 
 C'est le point de friction du projet : deux applications à installer sur Android. Une fois configurées, tout est automatique (disque `T:`, import photos). Les QR codes pour les installer sont dans `installateur/qr-apps/` (et copiés vers `C:\Floppy\qr-apps` par le setup).
 
 ### 1.0 Le plus simple : l'Assistant téléphone (2 min)
 
-Sur le PC : icône du Lanceur → menu **Téléphone → Assistant d'installation (QR codes)**, ou carte **Gestion réseau** → **📱 Téléphone**. La fenêtre affiche les **3 QR codes à scanner**, enregistre la connexion (IP, port, partage) et connecte `T:` — elle fait tout ce qui suit, guidé.
+Sur le PC : icône du Lanceur → menu **Téléphone → Assistant d'installation (QR codes)**, ou carte **Gestion réseau** → **📱 Téléphone**. La fenêtre affiche les **3 QR codes à scanner**, enregistre la connexion (IP, port) et connecte `T:` — elle fait tout ce qui suit, guidé.
 
 ### 1.1 IP fixe du téléphone (5 min, fortement conseillé)
 
@@ -36,29 +36,29 @@ Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout pl
 2. Repère le téléphone dans la liste des appareils, réserve son IP (ex. `192.168.1.101`).
 3. Note cette IP — tu la mettras dans `telephone.json` plus bas.
 
-### 1.2 SMB Server : le stockage du téléphone en disque réseau (10 min)
+### 1.2 WebDAV Server : le stockage du téléphone en disque réseau (10 min)
 
-1. **Installer** : scanne le QR code `smb-server.png` (dossier `qr-apps`) → Play Store → installe « SMB Server ».
-2. **Autorisation fichiers** : au premier lancement, l'app demande **« Tous les fichiers »** (All files access) → accorde-la. Sans elle, seul le dossier Documents sera partageable.
-3. **Partage** : dans l'app, active le partage **« Internal »** (stockage interne complet). Lecture **et écriture** : tu pourras copier/modifier/supprimer depuis le PC.
-4. **Port** : l'app utilise le **port 4455** (pas le 445 standard) — c'est normal, le script le gère (`\\IP@4455\Internal`).
-5. **Serveur démarré** : l'écran doit afficher **Running** avec l'adresse `smb://192.168.1.101:4455`. Le serveur reste actif même si tu fermes l'app ; il s'arrête uniquement via sa notification.
-6. **Empêcher Android de le tuer** : Paramètres Android → Applications → SMB Server → **Batterie** → « Sans restriction » / désactive l'optimisation de batterie. Sinon le serveur meurt en veille et `T:` disparaît.
-7. **Côté PC** — `C:\Floppy\apps\telephone.json` (créé au premier lancement, éditable au bloc-notes) :
+> **Pourquoi WebDAV et pas SMB ?** Windows ne sait se connecter en SMB qu'au port 445, qu'Android ne peut pas ouvrir sans root. Le WebDAV est en revanche géré nativement par Windows sur n'importe quel port — c'est la voie qui fonctionne à coup sûr, avec lecture **et** écriture.
+
+1. **Installer** : scanne le QR code `webdav-server.png` (dossier `qr-apps`) → Play Store → installe une application « WebDAV Server » (plusieurs conviennent, prends-en une bien notée).
+2. **Autorisation fichiers** : au premier lancement, l'app demande **« Tous les fichiers »** (All files access) → accorde-la. Sans elle, seul un dossier limité sera partageable.
+3. **Port** : démarre le serveur et note le port affiché (souvent **8080**). Recopie-le dans le champ « Port » de l'assistant côté PC.
+4. **Serveur démarré** : l'écran doit afficher l'adresse `http://192.168.1.101:8080`. Le serveur reste actif même si tu fermes l'app ; il s'arrête uniquement via sa notification.
+5. **Empêcher Android de le tuer** : Paramètres Android → Applications → WebDAV Server → **Batterie** → « Sans restriction » / désactive l'optimisation de batterie. Sinon le serveur meurt en veille et `T:` disparaît.
+6. **Côté PC** — `C:\Floppy\apps\telephone.json` (créé au premier lancement, éditable au bloc-notes) :
 
    ```json
    {
      "ip": "192.168.1.101",
-     "port": 4455,
-     "partage": "Internal",
+     "port": 8080,
      "lecteur": "T:",
      "surveillance": true,
      "import_auto": true
    }
    ```
 
-8. **Connecter** : icône Lanceur (tray) → menu **Téléphone → Connecter**, ou carte **Gestion réseau** → **📱 Téléphone**. Le lecteur `T:` apparaît dans Ce PC. **Déconnecter** / **Statut** dans le même menu.
-9. **Automatique** : tant que le Lanceur tourne, la surveillance reconnecte `T:` toute seule quand le téléphone revient sur le Wi-Fi (ballon de notification). Pour désactiver : `"surveillance": false`.
+   Si l'application demande un utilisateur/mot de passe, ajoute `"utilisateur": "..."` et `"mot_de_passe": "..."`.
+7. **Connecter** : icône Lanceur (tray) → menu **Téléphone → Connecter**, ou carte **Gestion réseau** → **📱 Téléphone**. Le script essaie tout seul les formes WebDAV (et SMB sur le port 445 si un jour le serveur y est) et monte `T:` dans Ce PC. **Déconnecter** / **Statut** dans le même menu.
 
 ### 1.3 Syncthing : les photos vers le PC (15 min)
 
@@ -89,11 +89,11 @@ Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout pl
 
 | Symptôme | Cause probable / solution |
 |---|---|
-| « Téléphone introuvable » | Serveur SMB arrêté ? PC et téléphone sur le même Wi-Fi ? L'IP dans `telephone.json` est-elle bonne ? |
+| « Téléphone introuvable » | Serveur WebDAV arrêté ? PC et téléphone sur le même Wi-Fi ? L'IP dans `telephone.json` est-elle bonne ? |
 | `T:` disparaît après un moment | Android a tué l'app : désactive l'optimisation de batterie (étape 6) |
-| `T:` visible mais lecture seule | Autorisation « Tous les fichiers » non accordée, ou partage « Documents » au lieu de « Internal » |
+| `T:` visible mais lecture seule | Autorisation « Tous les fichiers » non accordée dans l'application du téléphone |
 | L'import ne part jamais | Syncthing en pause côté téléphone, ou dossier non partagé ; vérifie `%USERPROFILE%\Pictures\PhoneSync` |
-| Windows refuse `\\IP@4455\...` | Vérifie `"port": 4455` dans `telephone.json` ; teste dans l'Explorateur `\\192.168.1.101@4455\Internal` |
+| « Erreur système 67 » | Si l'application du téléphone est un serveur **SMB**, c'est normal : Windows ne peut pas s'y connecter sur un port autre que 445 (impossible sans root). Installe une application **WebDAV Server** à la place (QR code de l'assistant) et note son port |
 
 Détails supplémentaires : [`Floppy/TELEPHONE-SETUP.txt`](../Floppy/TELEPHONE-SETUP.txt).
 
