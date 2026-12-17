@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Construit le paquet Rainmeter FloppyNexus-Panel.rmskin (double-clic pour installer).
+"""Construit le paquet Rainmeter Ziskbit-Panel.rmskin (double-clic pour installer).
 
 Usage : python construire-rmskin.py
-Le paquet contient le dossier de skin FloppyNexusPanel (panneau, Launch.vbs,
+Le paquet contient le dossier de skin ZiskbitPanel (panneau, Launch.vbs,
 Lanceur dans un sous-dossier, Camera.ps1) et s'installe via l'installateur de skins Rainmeter.
 """
 
@@ -11,17 +11,17 @@ import zipfile
 from pathlib import Path
 
 DOSSIER = Path(__file__).resolve().parent
-PAQUET = DOSSIER / "FloppyNexus-Panel.rmskin"
-SKIN = "FloppyNexusPanel"
-FICHIERS = ("FloppyNexusPanel.ini", "Launch.vbs", "Camera.ps1", "Lanceur/Lanceur.ini")
+PAQUET = DOSSIER / "Ziskbit-Panel.rmskin"
+SKIN = "ZiskbitPanel"
+FICHIERS = ("ZiskbitPanel.ini", "Launch.vbs", "Camera.ps1", "Lanceur/Lanceur.ini")
 VERSION = "1.12.1"
 
 RMSKIN_INI = f"""[rmskin]
-Name=FloppyNexus Panel
-Author=FloppyNexus
+Name=Ziskbit Panel
+Author=Ziskbit
 Version={VERSION}
 LoadType=Skin
-Load={SKIN}\\FloppyNexusPanel.ini
+Load={SKIN}\\ZiskbitPanel.ini
 MinimumRainmeter=4.3
 """.replace("\n", "\r\n")
 
