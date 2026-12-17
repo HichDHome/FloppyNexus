@@ -220,17 +220,18 @@ def demarrer_service() -> str:
     return "c411-control.ps1 introuvable : lance le service depuis le tableau de bord web."
 
 
-def arbre_depuis_service_local() -> dict:
-    """Arborescence C411 lue dans c411-service.py voisin (source unique, si à jour)."""
+def service_local() -> tuple[dict, dict]:
+    """Arborescence C411 + mapping des catégories qBittorrent, lus dans
+    c411-service.py voisin (source unique, si à jour)."""
     try:
         import importlib.util
         chemin = Path(__file__).resolve().parent / "c411-service.py"
         spec = importlib.util.spec_from_file_location("c411_service_voisin", chemin)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        return dict(module.ARBRE_C411)
+        return dict(module.ARBRE_C411), dict(getattr(module, "CATEGORIES_QBIT", {}))
     except Exception:
-        return dict(ARBRE_SECOURS)
+        return dict(ARBRE_SECOURS), {}
 
 
 ARBRE_SECOURS = {
@@ -271,7 +272,7 @@ class SurveillanceC411:
         cfg = lire_config()
         self.base = f"http://127.0.0.1:{int(cfg.get('port') or 8412)}"
         self.jeton = str(cfg.get("token") or "")
-        self.arbre = arbre_depuis_service_local()
+        self.arbre, self.categories_qbit = service_local()
         self.surveillances = []
         self.editee = -1
 
@@ -328,7 +329,9 @@ class SurveillanceC411:
 
         tk.Label(contenu, text="SURVEILLANCES", bg=PANEL, fg=MUTED,
                  font=("Consolas", 8, "bold")).pack(anchor="w")
-        tk.Label(contenu, text="Chaque titre est recherché à chaque passage et rangé dans sa catégorie — rien d'autre n'est téléchargé.",
+        tk.Label(contenu, text="Tu listes ce que tu attends : à chaque passage, le moteur le cherche sur C411, "
+                               "télécharge la meilleure release, la range dans ta catégorie qBittorrent "
+                               "(FILMS, SERIES, ANIMES…) et une bulle t'annonce le téléchargement. Rien d'autre n'est téléchargé.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=640,
                  justify="left").pack(anchor="w", pady=(2, 8))
 
@@ -344,9 +347,6 @@ class SurveillanceC411:
         self.combo_domaine.bind("<<ComboboxSelected>>", lambda _e: self._remplir_sous())
         self.combo_sous = ttk.Combobox(formulaire, state="readonly", width=16)
         self.combo_sous.pack(side="left", padx=(6, 0))
-        self.champ_libre = tk.Entry(formulaire, font=("Segoe UI", 9), relief="flat",
-                                    highlightthickness=1, highlightbackground=LINE,
-                                    highlightcolor=ACCENT, width=16)
         self._afficher_arbre()
 
         boutons = tk.Frame(contenu, bg=PANEL)
@@ -501,6 +501,7 @@ class SurveillanceC411:
             if not data.get("arbre"):
                 self.statut_var.set(self._url_etat() + "  ·  service ancien : mets à jour c411-service.py puis redémarre-le pour les catégories automatiques.")
             self.arbre = data.get("arbre") or self.arbre
+            self.categories_qbit = data.get("categories_qbit") or self.categories_qbit
             self.surveillances = [s for s in (data.get("surveillances") or []) if isinstance(s, dict)]
             self._afficher_arbre()
         self.compte_var.set(f"{len(self.surveillances)} / {data.get('max', 15) if data else 15}")
@@ -514,7 +515,9 @@ class SurveillanceC411:
             tk.Label(ligne, text=s.get("nom", ""), bg=PANEL, fg=TEXT,
                      font=("Segoe UI Semibold", 10)).pack(side="left")
             if s.get("categorie"):
-                tk.Label(ligne, text=s["categorie"], bg="#eef1ff", fg=ACCENT,
+                cible = self.categories_qbit.get(s["categorie"])
+                etiquette = f"{s['categorie']} → {cible}" if cible else f"{s['categorie']} (sans rangement)"
+                tk.Label(ligne, text=etiquette, bg="#eef1ff", fg=ACCENT,
                          font=("Segoe UI Semibold", 8), padx=8, pady=2).pack(side="left", padx=(8, 0))
             PillButton(ligne, "Modifier", lambda i=i: self.modifier(i), width=70, height=26).pack(side="right")
             PillButton(ligne, "Supprimer", lambda i=i: self.supprimer(i), variant="danger", width=80, height=26).pack(side="right", padx=(0, 6))
@@ -524,29 +527,17 @@ class SurveillanceC411:
         sous = list(self.arbre.get(domaine, {}))
         self.combo_sous.configure(values=[""] + sous)
         self.combo_sous.set("" if not sous else self.combo_sous.get() if self.combo_sous.get() in sous else "")
-        if domaine and self.champ_libre.winfo_ismapped():
-            self.champ_libre.pack_forget()
 
     def _categorie_choisie(self) -> str:
-        if self.champ_libre.winfo_ismapped():
-            return self.champ_libre.get().strip()
         domaine, sous = self.combo_domaine.get(), self.combo_sous.get()
         return f"{domaine} · {sous}" if domaine and sous else ""
 
     def _choisir_categorie(self, valeur: str):
-        self.champ_libre.pack_forget()
         domaine, _, sous = valeur.partition(" · ")
         if domaine in self.arbre and sous in self.arbre[domaine]:
             self.combo_domaine.set(domaine)
             self._remplir_sous()
             self.combo_sous.set(sous)
-        elif valeur:
-            self.combo_domaine.set("")
-            self.combo_sous.set("")
-            self.combo_sous.configure(values=[""])
-            self.champ_libre.delete(0, "end")
-            self.champ_libre.insert(0, valeur)
-            self.champ_libre.pack(side="left", padx=(6, 0))
         else:
             self.combo_domaine.set("")
             self.combo_sous.set("")
