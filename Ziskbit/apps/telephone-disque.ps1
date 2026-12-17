@@ -151,6 +151,23 @@ function Show-Popup {
     [System.Windows.Forms.MessageBox]::Show($Message, $Titre, 'OK', $Type) | Out-Null
 }
 
+function Test-WebDav {
+    # Un vrai serveur WebDAV repond au PROPFIND par 207 (acces libre) ou
+    # 401 (identifiants requis). Une box, une imprimante ou tout autre
+    # appareil HTTP qui ecouterait sur le meme port repond autrement :
+    # on ne memorise jamais son IP a la place du telephone.
+    param([string]$Ip, [int]$Port)
+    try {
+        $r = Invoke-WebRequest -Uri "http://$($Ip):$Port/" -CustomMethod PropFind `
+             -Headers @{ Depth = '0' } -TimeoutSec 4 -UseBasicParsing
+        return $r.StatusCode -in 200, 207
+    } catch {
+        $code = $null
+        try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+        return $code -in 401, 207
+    }
+}
+
 function Test-PortSmb {
     param([string]$Adresse, [int]$DelaiMs = 300, [int]$Port = 8080)
     $client = New-Object System.Net.Sockets.TcpClient
@@ -224,14 +241,20 @@ try {
             if (-not $ip -or (-not (Test-PortSmb -Adresse $ip -Port $cfg.port) -and -not (Test-PortSmb -Adresse $ip -Port 445))) {
                 Write-Log 'Recherche du téléphone sur le réseau...'
                 $ip = Find-Telephone -Port $cfg.port
-                if ($ip) {
+                if (-not $ip -and $cfg.port -ne 445) {
+                    # Recours port 445 : utile pour connecter, mais jamais
+                    # enregistre (n'importe quel appareil SMB peut repondre).
+                    $ip = Find-Telephone -Port 445
+                }
+                # Memorisation uniquement a la premiere configuration (IP
+                # encore vide) et seulement si le serveur trouve est bien
+                # un WebDAV. Une IP deja enregistree n'est jamais remplacee :
+                # quand le serveur WebDAV du telephone est momentanement
+                # eteint, le balayage peut tomber sur un autre appareil du
+                # reseau qui ecoute sur le meme port.
+                if ($ip -and -not $cfg.ip -and (Test-WebDav -Ip $ip -Port $cfg.port)) {
                     $cfg.ip = $ip
                     Save-Config $cfg
-                } elseif ($cfg.port -ne 445) {
-                    # Recours port 445 : utile pour connecter, mais on ne
-                    # l'enregistre pas — n'importe quel appareil SMB du
-                    # reseau peut repondre sur ce port (fausse detection).
-                    $ip = Find-Telephone -Port 445
                 }
             }
             if (-not $ip) {
@@ -348,7 +371,14 @@ try {
                     $ip = $cfg.ip
                     if (-not $ip -or -not (Test-PortSmb -Adresse $ip -Port $cfg.port)) {
                         $ip = Find-Telephone -Port $cfg.port
-                        if ($ip) { $cfg.ip = $ip; Save-Config $cfg }
+                        # L'IP detectee ne remplace jamais une IP deja
+                        # enregistree : quand le serveur WebDAV du telephone
+                        # est momentanement eteint, le balayage peut tomber
+                        # sur un autre appareil (fausse detection constatee).
+                        if ($ip -and -not $cfg.ip -and (Test-WebDav -Ip $ip -Port $cfg.port)) {
+                            $cfg.ip = $ip
+                            Save-Config $cfg
+                        }
                     }
                     $lecteur = Get-LecteurTelephone -Lecteur $cfg.lecteur
                     if ($ip -and -not $lecteur) {
