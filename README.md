@@ -12,8 +12,8 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 2. [Installation](#installation)
 3. [Le format `launch.cfg`](#le-format-launchcfg)
 4. [Les disquettes fournies](#les-disquettes-fournies)
-5. [Les applications du menu clic droit](#les-applications-du-menu-clic-droit)
-6. [Lancer depuis le téléphone : NFC et QR codes](#lancer-depuis-le-téléphone--nfc-et-qr-codes)
+5. [Lancer depuis le téléphone : NFC et QR codes](#lancer-depuis-le-téléphone--nfc-et-qr-codes)
+6. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
 7. [Configuration et journaux](#configuration-et-journaux)
 8. [Sécurité et vie privée](#sécurité-et-vie-privée)
 9. [Dépannage](#dépannage)
@@ -199,6 +199,28 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 
 ---
 
+## Panneau Rainmeter et applications de bureau
+
+FloppyNexus se pilote aussi depuis un **panneau Rainmeter** (`FloppyNexusPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
+
+| Carte du panneau | Application ouverte | Rôle |
+|---|---|---|
+| Lanceur | Panneau Lanceur (`Lanceur.ini`) | Générateur de lancements, serveur NFC, icône de lancement, journal |
+| Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight** |
+| Climat | Panneau Daikin Onecta | Splits, horaires, programmation hebdomadaire |
+| Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
+| Surveillance C411 | `c411_gui.py` | Surveillances, catégories C411, téléchargements qBittorrent en direct |
+| Gestion réseau | `stockage_gui.py` | Disques surveillés (réseau ou locaux), ajout/ordre/suppression |
+
+Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
+
+- **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`.
+- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\HICHEM\j`, `\\HICHEM\p` ou disques locaux `C:`) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`).
+
+L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya, sans configuration supplémentaire.
+
+---
+
 ## Configuration et journaux
 
 Toutes les applications suivent la même convention : un fichier de configuration **à côté du script**, un journal dans **`%TEMP%`**, aucun réglage dans le code.
@@ -213,6 +235,10 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Musique | arguments du `launch.cfg` | `%TEMP%\musique.log` |
 | Serveur NFC | `nfc.json` | `%TEMP%\nfc.log` |
 | Générateur de lancements | écrit dans `nfc.json` + `disquettes/` | `%TEMP%\nfc-generateur.log` |
+| Ambilight | `Floppy/ambilight.json` | journal de la lampe |
+| Surveillance C411 | `%LOCALAPPDATA%\FloppyNexus\c411-service.json` | `%TEMP%\floppynexus-c411-service.log` |
+| Gestion réseau | `%LOCALAPPDATA%\FloppyNexus\stockage.json` | `%TEMP%\floppynexus-stockage-service.log` |
+| Panneau Rainmeter | `rainmeter\FloppyNexusPanel.ini` | journal Rainmeter (Rainmeter.log) |
 
 Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCALAPPDATA%`) : le projet fonctionne quel que soit le nom du compte Windows. Le menu **« Ouvrir le journal »** de l'icône affiche le journal du lanceur ; les autres sont dans `%TEMP%`.
 
@@ -248,6 +274,9 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | « Token invalide ou manquant » en tapant l'adresse à la main | Vous avez copié un exemple de la doc — utilisez le menu **« Page des tags NFC »**, qui construit la bonne URL tout seul |
 | « nfc.json introuvable » dans le générateur | Réglé : le générateur crée `nfc.json` lui-même (token neuf) si le serveur n'a jamais tourné |
 | « Token invalide » sur le téléphone | L'URL du tag ne correspond plus au token de `nfc.json` (fichier recréé) : régénérez les tags depuis la page des tags |
+| Les jauges de disques du skin affichent « Non connecté » | Partage inaccessible (serveur éteint, session non ouverte) ou service arrêté : cliquez la carte **Gestion réseau** → « Démarrer le service », ou relancez `stockage-demarrer.vbs` |
+| La carte Surveillance C411 affiche « service non lancé » | Démarrez le service depuis la fenêtre C411 (bouton dédié) ou via `c411-control.ps1 -Action start` |
+| L'ambilight ne suit pas le bon écran | Choisissez l'écran dans le panneau lumière (section AMBILIGHT) ; testez avec `python ambilight.py --test` |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
@@ -280,10 +309,22 @@ Floppy/
 ├── nfc-generateur.py                          # Générateur disquette + NFC + QR
 ├── NFC-SETUP.txt                              # Installation des tags et QR
 ├── enregistrer-identifiants-camera.ps1        # Identifiants RTSP chiffrés
+├── ambilight.py / ambilight.json              # Ambilight (mss) : lampes suivent l'écran
+├── c411-service.py / c411_gui.py              # Surveillance C411 : service local + fenêtre bureau
+├── c411-control.ps1 / c411-configurer.ps1     # Contrôle et configuration du service C411
+├── stockage-service.py / stockage_gui.py      # Gestion réseau : disques du skin (port 8415)
+├── stockage-demarrer.vbs                      # Démarrage auto du service de stockage
 ├── disquettes/<nom>/launch.cfg                # Un dossier = une disquette
 ├── INSTALLATION.md                            # Installation du module Climat
-├── devlog.txt / Devlog_v2.md                  # Journal de développement
+├── devlog.txt / Devlog_v2.md / Devlog_v3.md   # Journal de développement
 └── requirements-daikin.txt                    # aiohttp
+
+rainmeter/                                      # Panneau Rainmeter (.rmskin v1.6.0)
+├── FloppyNexusPanel.ini                       # Le panneau (cartes + jauges C411 / Gestion réseau)
+├── FloppyNexus-Panel.rmskin                   # Paquet installable (double-clic)
+├── Launch.vbs                                 # Ouvre les applications depuis le skin
+├── Lanceur.ini                                # Panneau Lanceur (générateur, NFC, journal)
+└── construire-rmskin.py                       # Reconstruit le .rmskin (format vérifié)
 ```
 
 > **Note sur `ipcamera_funcs.ps1` et `ipcamera_funcs.ipcamera_funcs.ps1`** : ce ne sont pas des
@@ -295,5 +336,5 @@ Floppy/
 ## Développement
 
 - **Conventions** : pas de dépendance obligatoire hors Python/PowerShell standards ; chaque module gère sa propre config (JSON) et son journal (`%TEMP%`) ; les chemins utilisateur passent par les variables d'environnement.
-- **Historique** : `devlog.txt` et `Devlog_v2.md` retracent les évolutions, dont le portage Tauri/Rust exploré puis l'approche PowerShell retenue ; `scripts/dashboard/journal-validations.md` consigne les validations manuelles (caméra, éclairage, climat).
+- **Historique** : `devlog.txt`, `Devlog_v2.md` et `Devlog_v3.md` retracent les évolutions (ambilight, OpenRGB, surveillance C411, panneau Rainmeter, Gestion réseau…) ; `scripts/dashboard/journal-validations.md` consigne les validations manuelles (caméra, éclairage, climat).
 - Les fonctions pures de `cours.py` (`construire_phases`, `chercher_favori`) et de `photos.py` (`parse_date_text`, `date_from_filename`) sont testables telles quelles — les premiers tests unitaires sont les bienvenus.
