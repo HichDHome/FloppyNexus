@@ -87,6 +87,22 @@ try {
     $lnk.Arguments = '"' + (Join-Path (Join-Path $inst 'lanceur') 'lanceur-disquettes.vbs') + '"'
     $lnk.Save()
 
+    Info "Redemarrage du service Gestion reseau (sinon l'ancien code tourne encore en memoire)..."
+    try {
+        Get-CimInstance Win32_Process -Filter "Name like 'python%'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -match 'stockage-service\.py' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        $demarrer = Join-Path (Join-Path $inst 'apps') 'stockage-demarrer.vbs'
+        if (Test-Path -LiteralPath $demarrer) {
+            Start-Process -FilePath "$env:SystemRoot\System32\wscript.exe" -ArgumentList ('"{0}"' -f $demarrer) -WindowStyle Hidden
+            Ok "Service Gestion reseau redemarre avec le nouveau code."
+        } else {
+            Info "stockage-demarrer.vbs introuvable : il redemarrera au prochain lancement de la Gestion reseau."
+        }
+    } catch {
+        Info "Redemarrage du service impossible ($($_.Exception.Message)) : redemarre le PC ou relance la Gestion reseau."
+    }
+
     Info "Mise a jour du skin Rainmeter..."
     $dossierRain = Join-Path $racine.FullName 'rainmeter'
     $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\FloppyNexusPanel'
