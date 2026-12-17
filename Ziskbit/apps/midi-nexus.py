@@ -1049,20 +1049,87 @@ def _etats_appareils(deck: dict) -> dict:
     }
 
 
+MAX_PANNEAU = 4  # faders et knobs affichés sur la carte MIDI du panneau
+
+
+def slots_panneau(deck: dict, profil: str, moteur=None) -> tuple:
+    """Faders et knobs assignés (profil actif, sinon banque courante) avec leur
+    dernière valeur connue, pour la carte MIDI du panneau Rainmeter.
+    Les molettes (wheels, kind « fader ») sont comptées comme des knobs."""
+    faders: list = []
+    knobs: list = []
+    layouts = moteur.layouts if moteur is not None else charger_layouts()
+    for identifiant in _APPAREILS:
+        layout = layouts.get(identifiant) or {}
+        for ctrl in layout.get("controls", []):
+            genre = str(ctrl.get("kind", ""))
+            groupe = str(ctrl.get("group", ""))
+            if genre == "knob" or (genre == "fader" and groupe.startswith("wheels")):
+                cible = knobs
+            elif genre == "fader":
+                cible = faders
+            else:
+                continue
+            if len(cible) >= MAX_PANNEAU:
+                continue
+            cid = ctrl.get("id")
+            entry = resoudre(deck, identifiant, cid, profil)
+            if not entry_valide(entry):
+                continue
+            info = (moteur.activite.get((identifiant, cid)) if moteur is not None else None) or {}
+            try:
+                valeur = max(0.0, min(1.0, float(info.get("valeur", 0.0))))
+            except (TypeError, ValueError):
+                valeur = 0.0
+            titre = re.sub(r"[;|=]", " ", str(entry.get("titre") or "")).strip()
+            if not titre:
+                titre = str(entry.get("type") or "mappé")
+            if len(titre) > 10:
+                titre = titre[:9] + "…"
+            cible.append((titre, valeur))
+    return faders[:MAX_PANNEAU], knobs[:MAX_PANNEAU]
+
+
+def suffixe_panneau(faders, knobs) -> str:
+    """Champs supplémentaires du flux /rainmeter : pn (total assigné) puis
+    titre + valeur par slot (f1..f4 puis k1..k4), vides si non assignés.
+    L'ordre DOIT rester calé sur le RegExp du panneau ZiskbitPanel.ini."""
+    parties = [f"pn={len(faders) + len(knobs)}"]
+    for prefixe, liste in (("f", faders), ("k", knobs)):
+        for indice in range(MAX_PANNEAU):
+            nom = f"{prefixe}{indice + 1}"
+            if indice < len(liste):
+                titre, valeur = liste[indice]
+                parties.append(f"{nom}t={titre};{nom}v={valeur:.3f}")
+            else:
+                parties.append(f"{nom}t=;{nom}v=0.000")
+    return ";" + ";".join(parties)
+
+
 def corps_rainmeter() -> bytes:
     m = moteur_global
     if m is None:
         try:
-            etats = _etats_appareils(charger_deck())
+            deck = charger_deck()
+            etats = _etats_appareils(deck)
         except Exception:
+            deck = {}
             etats = {identifiant: 1 for identifiant in _APPAREILS}
+        try:
+            suffixe = suffixe_panneau(*slots_panneau(deck, "global"))
+        except Exception:
+            suffixe = suffixe_panneau([], [])
         return (f"midi=OFF;banque=;profil=;badge=;maudio={etats['m-audio-trigger-finger-pro']};"
-                f"arturia={etats['arturia-keylab-essential-49-mk4']}").encode("utf-8")
+                f"arturia={etats['arturia-keylab-essential-49-mk4']}" + suffixe).encode("utf-8")
     badge = m.dernier_badge.get("badge", "") or "prêt"
     etats = _etats_appareils(m.deck)
+    try:
+        suffixe = suffixe_panneau(*slots_panneau(m.deck, m.profil, moteur=m))
+    except Exception:
+        suffixe = suffixe_panneau([], [])
     return (f"midi=ON;banque={m.deck.get('banque', 'A')};profil={m.profil};badge={badge};"
             f"maudio={etats['m-audio-trigger-finger-pro']};"
-            f"arturia={etats['arturia-keylab-essential-49-mk4']}").encode("utf-8")
+            f"arturia={etats['arturia-keylab-essential-49-mk4']}" + suffixe).encode("utf-8")
 
 
 def corps_etat() -> bytes:
