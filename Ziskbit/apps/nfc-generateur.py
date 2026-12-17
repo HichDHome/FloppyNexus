@@ -309,7 +309,11 @@ def dossier_steam() -> Path | None:
 
 
 def jeux_steam() -> list[tuple[str, str]]:
-    """Jeux Steam installes, tous dossiers de bibliotheque confondus."""
+    """Jeux Steam installes, tous dossiers de bibliotheque confondus.
+
+    Renvoie [(nom du jeu, appid)] trie par nom, meme convention que
+    applis_store() : le premier element est ce qu'on affiche dans la liste.
+    """
     base = dossier_steam()
     if base is None:
         return []
@@ -332,7 +336,8 @@ def jeux_steam() -> list[tuple[str, str]]:
                 continue
             if lu:
                 jeux.setdefault(lu[0], lu[1])
-    return sorted(jeux.items(), key=lambda couple: couple[1].casefold())
+    return sorted(((nom, appid) for appid, nom in jeux.items()),
+                  key=lambda couple: couple[0].casefold())
 
 
 def applis_store() -> list[tuple[str, str]]:
@@ -566,7 +571,9 @@ class Generateur:
         finally:
             self.root.config(cursor="")
         if jeu:
-            self.champs["appid"].set(jeu[1])
+            nom_jeu, appid = jeu
+            self.champs["appid"].set(appid)
+            self._remplir_nom_si_vide(nom_jeu)
 
     def _choisir_appli_store(self):
         self.root.config(cursor="watch")
@@ -578,17 +585,25 @@ class Generateur:
         if appli:
             self.champs["name"].set(appli[0])
             self.champs["aumid"].set(appli[1])
+            self._remplir_nom_si_vide(appli[0])
+
+    def _remplir_nom_si_vide(self, nom: str):
+        """Pre-remplit 'Nom de l'action' avec le nom du jeu, sans ecraser."""
+        if not self.champs["nom"].get().strip():
+            self.champs["nom"].set(nom_valide(nom))
 
     def _construire_champs(self, parent):
         for t in TYPES:
             cadre = tk.Frame(parent)
             self.cadre_type[t] = cadre
             if t == "steam":
+                tk.Button(cadre, text="Choisir un jeu Steam installe…",
+                          font=("Segoe UI", 10, "bold"),
+                          command=self._choisir_jeu_steam).pack(anchor="w", pady=(0, 4))
                 self._champ(cadre, "AppID Steam", "appid", 16).pack(anchor="w", pady=2)
-                tk.Button(cadre, text="Parcourir les jeux Steam installes…",
-                          command=self._choisir_jeu_steam).pack(anchor="w", pady=(0, 2))
-                tk.Label(cadre, fg="#666",
-                         text="Ou le numero dans l'URL de la page Steam du jeu (ex. 39150)."
+                tk.Label(cadre, fg="#666", justify="left",
+                         text="Rempli par le bouton ci-dessus, ou colle le numero\n"
+                              "de l'URL de la page Steam du jeu (ex. 39150)."
                          ).pack(anchor="w")
                 self.var_page = tk.BooleanVar()
                 tk.Checkbutton(cadre, text="Ouvrir la boutique si le jeu n'est pas installe",
