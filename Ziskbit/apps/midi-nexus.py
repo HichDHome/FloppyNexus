@@ -45,6 +45,12 @@ SEUIL_CC = 64
 # On n'emet une nouvelle valeur que si l'ecart avec la derniere valeur EMISE
 # atteint ce seuil ; une vraie rotation finit toujours par l'atteindre.
 SEUIL_GIGUE_CC = 3
+# Zone morte des pots usés (ex : Trigger Finger Pro). Un pot « endormi »
+# (aucun mouvement accepté depuis SEJOUR_EVEIL_CC s) doit dériver de
+# SEUIL_REVEIL_CC d'un coup pour se réveiller : la gigue et la lente dérive
+# des encodeurs fatigués ne déclenchent plus rien, un vrai geste si.
+SEJOUR_EVEIL_CC = 2.0
+SEUIL_REVEIL_CC = 10
 
 try:
     import mido
@@ -989,6 +995,7 @@ class MoteurMidi:
         self.deck = charger_deck()
         self.ports = {}
         self.derniere_valeur_cc = {}
+        self.derniere_valeur_cc_quand = {}
         self.dernier_declenchement = {}
         self.dernier_badge = {"badge": "", "titre": "", "quand": ""}
         self.dernier_message = {"signature": "", "port": "", "quand": 0.0}
@@ -1149,13 +1156,18 @@ class MoteurMidi:
 
         if msg.type == "control_change":
             cle = (port, signature)
+            maintenant = time.monotonic()
+            eveille = maintenant - self.derniere_valeur_cc_quand.get(cle, 0.0) < SEJOUR_EVEIL_CC
+            seuil = SEUIL_GIGUE_CC if eveille else SEUIL_REVEIL_CC
             avant = self.derniere_valeur_cc.get(cle)
-            if avant is not None and abs(msg.value - avant) < SEUIL_GIGUE_CC:
-                # Gigue de potentiometre : variation trop faible par rapport
-                # a la derniere valeur emise, on ne bouge rien (ni activite,
-                # ni actions continues) mais le message reste dans le journal.
+            if avant is not None and abs(msg.value - avant) < seuil:
+                # Gigue / dérive de potentiomètre usé : variation trop faible
+                # par rapport à la dernière valeur émise, on ne bouge rien
+                # (ni activité, ni actions continues) mais le message reste
+                # dans le journal de diagnostic.
                 return
             self.derniere_valeur_cc[cle] = msg.value
+            self.derniere_valeur_cc_quand[cle] = maintenant
             self.activite[(identifiant, control_id)] = {"valeur": msg.value / 127.0, "quand": time.time()}
             entry = resoudre(self.deck, identifiant, control_id, self.profil)
             if action_continue(entry):
