@@ -71,12 +71,30 @@ def picto_meteo(code: int) -> str:
     return "\u2601"
 
 
+def categorie_meteo(code: int) -> str:
+    """Catégorie d'animation du skin : clear, cloud, rain, snow, storm ou fog."""
+    code = int(code)
+    if code == 0:
+        return "clear"
+    if code in (1, 2, 3):
+        return "cloud"
+    if code in (45, 48):
+        return "fog"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "snow"
+    if code in (95, 96, 99):
+        return "storm"
+    if code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+        return "rain"
+    return "cloud"
+
+
 def corps_meteo() -> bytes:
     maintenant = time.time()
     with _meteo_verrou:
         if maintenant - _meteo_cache["t"] < METEO_TTL:
             return _meteo_cache["corps"]
-    corps = b"txt=;picto="
+    corps = b"txt=;picto=;cond="
     try:
         if os.path.isfile(FICHIER_METEO):
             cfg = json.loads(open(FICHIER_METEO, encoding="utf-8").read())
@@ -90,8 +108,10 @@ def corps_meteo() -> bytes:
                     data = json.loads(reponse.read().decode("utf-8"))
                 courant = data.get("current", {})
                 temp = float(courant.get("temperature_2m", 0.0))
-                picto = picto_meteo(courant.get("weather_code", 3))
-                corps = f"txt={temp:.1f} \u00B0C;picto={picto}".encode("utf-8")
+                code = courant.get("weather_code", 3)
+                picto = picto_meteo(code)
+                cond = categorie_meteo(code)
+                corps = f"txt={temp:.1f} \u00B0C;picto={picto};cond={cond}".encode("utf-8")
     except Exception:
         pass
     with _meteo_verrou:
