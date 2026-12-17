@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import socket
+import re
 import struct
 import subprocess
 import sys
@@ -208,7 +209,10 @@ def erreurs_court(exc) -> str:
 MOTS_CLES_PORTS = {
     # « AIR 192 » : l'interface M-Audio AIR 192|6, par laquelle le Trigger
     # Finger Pro peut arriver en MIDI DIN. « MIDIControl » : les ports
-    # virtuels d'Arturia MIDI Control Center (KeyLab Essential).
+    # virtuels d'Arturia MIDI Control Center (KeyLab Essential). Le port
+    # « KL Essential ... MIDI » du KeyLab est couvert par l'affectation
+    # manuelle, qui survit désormais à la renumérotation Windows (base sans
+    # numéro final) — inutile d'ouvrir aussi ALV/DINTHRU/MCU.
     "m-audio-trigger-finger-pro": ("trigger", "m-audio", "air 192"),
     "arturia-keylab-essential-49-mk4": ("keylab", "arturia", "midicontrol"),
 }
@@ -226,13 +230,28 @@ def charger_layouts() -> dict:
     return layouts
 
 
+def _nom_port_base(nom: str) -> str:
+    """Nom de port sans le compteur final : « KL Essential 49 mk3 MIDI 3 » et
+    « ... MIDI 6 » partagent la même base. Windows renumérote les ports MIDI à
+    chaque ré-énumération USB : l'affectation manuelle doit survivre au glissement."""
+    return re.sub(r"\s+\d+\s*$", "", nom.strip().lower()).strip()
+
+
 def appareil_du_port(nom_port: str, deck: dict | None = None) -> str | None:
     bas = nom_port.lower()
-    # 1) Affectation manuelle (choisie dans la GUI, mémorisée dans le deck)
+    base = _nom_port_base(nom_port)
+    # 1) Affectation manuelle (choisie dans la GUI, mémorisée dans le deck) :
+    #    d'abord au nom exact, puis à la base sans numéro (le port garde son
+    #    identité même quand Windows change le compteur final).
     if deck:
-        for identifiant, port_assigne in (deck.get("ports_appareils") or {}).items():
-            if port_assigne and port_assigne == nom_port:
+        affectes = deck.get("ports_appareils") or {}
+        for identifiant, port_assigne in affectes.items():
+            if port_assigne and str(port_assigne).lower() == bas:
                 return identifiant
+        if base:
+            for identifiant, port_assigne in affectes.items():
+                if port_assigne and _nom_port_base(str(port_assigne)) == base:
+                    return identifiant
     # 2) Mots-clés du nom de port
     for identifiant, mots in MOTS_CLES_PORTS.items():
         if any(mot in bas for mot in mots):
