@@ -645,7 +645,7 @@ def _obs_requete(commande: str, donnees: dict, cfg: dict) -> dict:
     (30 à 200 ms) : un fader mappé sur un volume OBS engorgeait la boucle
     MIDI (une connexion complète par message CC !). La connexion reste
     ouverte ; on ne la réouvre qu'en cas d'échec (une seule reprise), et
-    les événements OBS (op 5) sont ignorés.
+    les événements OBS (op 4) sont ignorés.
     """
     with _obs_verrou:
         for tentative in range(2):
@@ -653,12 +653,12 @@ def _obs_requete(commande: str, donnees: dict, cfg: dict) -> dict:
                 if _obs_sock is None:
                     _obs_connecter(cfg)
                 identifiant = f"ziskbit-{time.time() * 1000}"
-                _obs_envoyer({"op": 6, "d": {
+                _obs_envoyer({"op": 5, "d": {
                     "requestType": commande, "requestId": identifiant,
                     "requestData": donnees or {}}})
                 while True:
                     message = _obs_lire_trame()
-                    if message.get("op") == 7 and (message.get("d") or {}).get("requestId") == identifiant:
+                    if message.get("op") == 6 and (message.get("d") or {}).get("requestId") == identifiant:
                         statut = message["d"].get("requestStatus") or {}
                         if not statut.get("result"):
                             raise RuntimeError(
@@ -666,7 +666,11 @@ def _obs_requete(commande: str, donnees: dict, cfg: dict) -> dict:
                                 "Vérifie le nom exact de la scène ou de la source dans OBS."
                             )
                         return message["d"].get("responseData") or {}
-                    # op 5 = événements OBS : on les ignore et on continue de lire.
+                    # op 4 = événements OBS : on les ignore et on continue de lire.
+                    if message.get("op") == 9:
+                        raise RuntimeError(
+                            f"OBS a fermé la connexion WebSocket pendant « {commande} » "
+                            "(obs-websocket coupé ou OBS en cours de fermeture).")
             except Exception:
                 _obs_fermer()
                 if tentative == 1:
@@ -700,6 +704,27 @@ def action_continue(entry) -> bool:
 _DERNIER_JOURNAL_CONTINU = {}
 
 
+def decouper_arguments(chaine: str) -> list:
+    """Découpe une ligne d'arguments comme le fait Windows : les parties
+    entre guillemets droits forment un seul argument même avec des espaces
+    (« C:/Mes Jeux/le jeu.exe » -fullscreen → 2 arguments, pas 3)."""
+    arguments = []
+    courant = ""
+    entre_guillemets = False
+    for caractere in chaine:
+        if caractere == '"':
+            entre_guillemets = not entre_guillemets
+        elif caractere == " " and not entre_guillemets:
+            if courant:
+                arguments.append(courant)
+                courant = ""
+        else:
+            courant += caractere
+    if courant:
+        arguments.append(courant)
+    return arguments
+
+
 def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_badge: dict,
                     valeur=None, continu=False):
     if not entry_valide(entry):
@@ -714,7 +739,7 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
 
     try:
         if type_action == "launch_exe" and cible:
-            commande = [cible] + (args.split() if args else [])
+            commande = [cible] + (decouper_arguments(args) if args else [])
             subprocess.Popen(commande, shell=False, cwd=str(Path(cible).parent),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         elif type_action == "url" and cible:
@@ -788,7 +813,7 @@ def lancer_disquette(chemin_cfg: Path):
         if not Path(app).is_absolute():
             app = str(racine / app)
         arguments = cfg.get("args", "")
-        subprocess.Popen([app] + (arguments.split() if arguments else []),
+        subprocess.Popen([app] + (decouper_arguments(arguments) if arguments else []),
                          cwd=str(Path(app).parent),
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 

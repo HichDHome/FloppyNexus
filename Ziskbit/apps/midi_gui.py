@@ -15,6 +15,7 @@ import os
 import subprocess
 import statistics
 import sys
+import threading
 import time
 import tkinter as tk
 import urllib.error
@@ -56,22 +57,15 @@ TYPES_ACTIONS = [
     ("obs", "OBS Studio (obs-websocket)"),
 ]
 
-MOTS_CLES_PORTS = {
-    "m-audio-trigger-finger-pro": ("trigger", "m-audio"),
-    "arturia-keylab-essential-49-mk4": ("keylab", "arturia"),
-}
-
 _spec = importlib.util.spec_from_file_location("midi_nexus", CHEMIN_SERVICE)
 midi_nexus = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(midi_nexus)
 
 
 def appareil_du_port(nom_port: str):
-    bas = nom_port.lower()
-    for identifiant, mots in MOTS_CLES_PORTS.items():
-        if any(mot in bas for mot in mots):
-            return identifiant
-    return None
+    """Délègue au service : une seule table de mots-clés (MOTS_CLES_PORTS),
+    partagée par l'écoute MIDI et par le MIDI Learn de la GUI."""
+    return midi_nexus.appareil_du_port(nom_port)
 
 
 def charger_layouts() -> dict:
@@ -1523,11 +1517,16 @@ class VoletMidi:
             self.statut.config(text="Choisis d'abord un contrôle à tester.", fg=DANGER)
             return
         entry = self._entry_depuis_formulaire()
-        ok = midi_nexus.executer_action(entry, self.identifiant, self.controle_actif, {})
-        self.statut.config(
-            text=("Action lancée : vérifie le résultat à l'écran." if ok
-                  else "Rien à lancer : choisis un type d'action et une cible valide."),
-            fg=TEAL if ok else DANGER)
+        self.statut.config(text="Test de l'action en cours…", fg=TEAL)
+
+        def _executer():
+            ok = midi_nexus.executer_action(entry, self.identifiant, self.controle_actif, {})
+            self.root.after(0, lambda: self.statut.config(
+                text=("Action lancée : vérifie le résultat à l'écran." if ok
+                      else "Rien à lancer : choisis un type d'action et une cible valide."),
+                fg=TEAL if ok else DANGER))
+
+        threading.Thread(target=_executer, daemon=True).start()
 
     def _enregistrer(self):
         if not self.controle_actif:
