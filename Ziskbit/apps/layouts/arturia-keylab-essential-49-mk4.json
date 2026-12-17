@@ -1,1240 +1,1240 @@
 {
-  "device_id": "arturia-keylab-essential-49-mk4",
-  "name": "Arturia KeyLab Essential 49 MK4",
-  "aspect_ratio": 3.2217,
-  "controls": [
-    {
-      "id": "pitch_wheel",
-      "label": "Pitch Bend",
-      "group": "wheels",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.012,
-        "y": 0.61,
-        "w": 0.033,
-        "h": 0.26
-      },
-      "midi": {
-        "default_message": "pitchwheel:1"
-      }
-    },
-    {
-      "id": "mod_wheel",
-      "label": "Mod Wheel",
-      "group": "wheels",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.052,
-        "y": 0.57,
-        "w": 0.034,
-        "h": 0.3
-      },
-      "midi": {
-        "default_message": "cc:1:1"
-      }
-    },
-    {
-      "id": "kl_pad_1",
-      "label": "KeyLab Pad 1",
-      "group": "kl_pads",
-      "kind": "pad",
-      "shape": "rect",
-      "rect": {
-        "x": 0.106,
-        "y": 0.074,
-        "w": 0.054,
-        "h": 0.101
-      },
-      "midi": {
-        "default_message": "note_on:10:36"
-      }
-    },
-    {
-      "id": "kl_pad_2",
-      "label": "KeyLab Pad 2",
-      "group": "kl_pads",
-      "kind": "pad",
-      "shape": "rect",
-      "rect": {
-        "x": 0.168,
-        "y": 0.074,
-        "w": 0.054,
-        "h": 0.101
-      },
-      "midi": {
-        "default_message": "note_on:10:37"
-      }
-    },
-    {
-      "id": "kl_pad_3",
-      "label": "KeyLab Pad 3",
-      "group": "kl_pads",
-      "kind": "pad",
-      "shape": "rect",
-      "rect": {
-        "x": 0.23,
-        "y": 0.074,
-        "w": 0.054,
-        "h": 0.101
-      },
-      "midi": {
-        "default_message": "note_on:10:38"
-      }
-    },
-    {
-      "id": "kl_pad_4",
-      "label": "KeyLab Pad 4",
-      "group": "kl_pads",
-      "kind": "pad",
-      "shape": "rect",
-      "rect": {
-        "x": 0.292,
-        "y": 0.074,
-        "w": 0.054,
-        "h": 0.101
-      },
-      "midi": {
-        "default_message": "note_on:10:39"
-      }
-    },
-    {
-      "id": "kl_pad_5",
-      "label": "KeyLab Pad 5",
-      "group": "kl_pads",
-      "kind": "pad",
-      "shape": "rect",
-      "rect": {
-        "x": 0.106,
-        "y": 0.204,
-        "w": 0.054,
-        "h": 0.101
-      },
-      "midi": {
-        "default_message": "note_on:10:40"
-      }
-    },
-    {
-      "id": "kl_pad_6",
-      "label": "KeyLab Pad 6",
-      "group": "kl_pads",
-      "kind": "pad",
-      "shape": "rect",
-      "rect": {
-        "x": 0.168,
-        "y": 0.204,
-        "w": 0.054,
-        "h": 0.101
-      },
-      "midi": {
-        "default_message": "note_on:10:41"
-      }
-    },
-    {
-      "id": "kl_pad_7",
-      "label": "KeyLab Pad 7",
-      "group": "kl_pads",
-      "kind": "pad",
-      "shape": "rect",
-      "rect": {
-        "x": 0.23,
-        "y": 0.204,
-        "w": 0.054,
-        "h": 0.101
-      },
-      "midi": {
-        "default_message": "note_on:10:42"
-      }
-    },
-    {
-      "id": "kl_pad_8",
-      "label": "KeyLab Pad 8",
-      "group": "kl_pads",
-      "kind": "pad",
-      "shape": "rect",
-      "rect": {
-        "x": 0.292,
-        "y": 0.204,
-        "w": 0.054,
-        "h": 0.101
-      },
-      "midi": {
-        "default_message": "note_on:10:43"
-      }
-    },
-    {
-      "id": "kl_knob_1",
-      "label": "KeyLab Knob 1",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.576,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:70"
-      }
-    },
-    {
-      "id": "kl_fader_1",
-      "label": "KeyLab Fader 1",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.576,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:80"
-      }
-    },
-    {
-      "id": "kl_knob_2",
-      "label": "KeyLab Knob 2",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.619,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:71"
-      }
-    },
-    {
-      "id": "kl_fader_2",
-      "label": "KeyLab Fader 2",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.619,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:81"
-      }
-    },
-    {
-      "id": "kl_knob_3",
-      "label": "KeyLab Knob 3",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.662,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:72"
-      }
-    },
-    {
-      "id": "kl_fader_3",
-      "label": "KeyLab Fader 3",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.662,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:82"
-      }
-    },
-    {
-      "id": "kl_knob_4",
-      "label": "KeyLab Knob 4",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.705,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:73"
-      }
-    },
-    {
-      "id": "kl_fader_4",
-      "label": "KeyLab Fader 4",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.705,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:83"
-      }
-    },
-    {
-      "id": "kl_knob_5",
-      "label": "KeyLab Knob 5",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.748,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:74"
-      }
-    },
-    {
-      "id": "kl_fader_5",
-      "label": "KeyLab Fader 5",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.748,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:84"
-      }
-    },
-    {
-      "id": "kl_knob_6",
-      "label": "KeyLab Knob 6",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.791,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:75"
-      }
-    },
-    {
-      "id": "kl_fader_6",
-      "label": "KeyLab Fader 6",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.791,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:85"
-      }
-    },
-    {
-      "id": "kl_knob_7",
-      "label": "KeyLab Knob 7",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.834,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:76"
-      }
-    },
-    {
-      "id": "kl_fader_7",
-      "label": "KeyLab Fader 7",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.834,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:86"
-      }
-    },
-    {
-      "id": "kl_knob_8",
-      "label": "KeyLab Knob 8",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.877,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:77"
-      }
-    },
-    {
-      "id": "kl_fader_8",
-      "label": "KeyLab Fader 8",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.877,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:87"
-      }
-    },
-    {
-      "id": "kl_knob_9",
-      "label": "KeyLab Knob 9",
-      "group": "kl_knobs",
-      "kind": "knob",
-      "shape": "circle",
-      "rect": {
-        "x": 0.92,
-        "y": 0.062,
-        "w": 0.038,
-        "h": 0.05
-      },
-      "midi": {
-        "default_message": "cc:1:78"
-      }
-    },
-    {
-      "id": "kl_fader_9",
-      "label": "KeyLab Fader 9",
-      "group": "kl_faders",
-      "kind": "fader",
-      "shape": "rect",
-      "rect": {
-        "x": 0.92,
-        "y": 0.165,
-        "w": 0.038,
-        "h": 0.165
-      },
-      "midi": {
-        "default_message": "cc:1:88"
-      }
-    },
-    {
-      "id": "key_36",
-      "label": "Touche MIDI 36",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.105,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:36"
-      }
-    },
-    {
-      "id": "key_37",
-      "label": "Touche MIDI 37 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.1267,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:37"
-      }
-    },
-    {
-      "id": "key_38",
-      "label": "Touche MIDI 38",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.1356,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:38"
-      }
-    },
-    {
-      "id": "key_39",
-      "label": "Touche MIDI 39 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.1573,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:39"
-      }
-    },
-    {
-      "id": "key_40",
-      "label": "Touche MIDI 40",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.1662,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:40"
-      }
-    },
-    {
-      "id": "key_41",
-      "label": "Touche MIDI 41",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.1968,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:41"
-      }
-    },
-    {
-      "id": "key_42",
-      "label": "Touche MIDI 42 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.2185,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:42"
-      }
-    },
-    {
-      "id": "key_43",
-      "label": "Touche MIDI 43",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.2273,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:43"
-      }
-    },
-    {
-      "id": "key_44",
-      "label": "Touche MIDI 44 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.2491,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:44"
-      }
-    },
-    {
-      "id": "key_45",
-      "label": "Touche MIDI 45",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.2579,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:45"
-      }
-    },
-    {
-      "id": "key_46",
-      "label": "Touche MIDI 46 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.2796,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:46"
-      }
-    },
-    {
-      "id": "key_47",
-      "label": "Touche MIDI 47",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.2885,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:47"
-      }
-    },
-    {
-      "id": "key_48",
-      "label": "Touche MIDI 48",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.3191,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:48"
-      }
-    },
-    {
-      "id": "key_49",
-      "label": "Touche MIDI 49 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.3408,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:49"
-      }
-    },
-    {
-      "id": "key_50",
-      "label": "Touche MIDI 50",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.3497,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:50"
-      }
-    },
-    {
-      "id": "key_51",
-      "label": "Touche MIDI 51 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.3714,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:51"
-      }
-    },
-    {
-      "id": "key_52",
-      "label": "Touche MIDI 52",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.3803,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:52"
-      }
-    },
-    {
-      "id": "key_53",
-      "label": "Touche MIDI 53",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.4109,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:53"
-      }
-    },
-    {
-      "id": "key_54",
-      "label": "Touche MIDI 54 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.4326,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:54"
-      }
-    },
-    {
-      "id": "key_55",
-      "label": "Touche MIDI 55",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.4414,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:55"
-      }
-    },
-    {
-      "id": "key_56",
-      "label": "Touche MIDI 56 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.4632,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:56"
-      }
-    },
-    {
-      "id": "key_57",
-      "label": "Touche MIDI 57",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.472,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:57"
-      }
-    },
-    {
-      "id": "key_58",
-      "label": "Touche MIDI 58 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.4938,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:58"
-      }
-    },
-    {
-      "id": "key_59",
-      "label": "Touche MIDI 59",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.5026,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:59"
-      }
-    },
-    {
-      "id": "key_60",
-      "label": "Touche MIDI 60",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.5332,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:60"
-      }
-    },
-    {
-      "id": "key_61",
-      "label": "Touche MIDI 61 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.5549,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:61"
-      }
-    },
-    {
-      "id": "key_62",
-      "label": "Touche MIDI 62",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.5638,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:62"
-      }
-    },
-    {
-      "id": "key_63",
-      "label": "Touche MIDI 63 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.5855,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:63"
-      }
-    },
-    {
-      "id": "key_64",
-      "label": "Touche MIDI 64",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.5944,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:64"
-      }
-    },
-    {
-      "id": "key_65",
-      "label": "Touche MIDI 65",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.625,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:65"
-      }
-    },
-    {
-      "id": "key_66",
-      "label": "Touche MIDI 66 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.6467,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:66"
-      }
-    },
-    {
-      "id": "key_67",
-      "label": "Touche MIDI 67",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.6556,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:67"
-      }
-    },
-    {
-      "id": "key_68",
-      "label": "Touche MIDI 68 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.6773,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:68"
-      }
-    },
-    {
-      "id": "key_69",
-      "label": "Touche MIDI 69",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.6861,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:69"
-      }
-    },
-    {
-      "id": "key_70",
-      "label": "Touche MIDI 70 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.7079,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:70"
-      }
-    },
-    {
-      "id": "key_71",
-      "label": "Touche MIDI 71",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.7167,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:71"
-      }
-    },
-    {
-      "id": "key_72",
-      "label": "Touche MIDI 72",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.7473,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:72"
-      }
-    },
-    {
-      "id": "key_73",
-      "label": "Touche MIDI 73 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.769,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:73"
-      }
-    },
-    {
-      "id": "key_74",
-      "label": "Touche MIDI 74",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.7779,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:74"
-      }
-    },
-    {
-      "id": "key_75",
-      "label": "Touche MIDI 75 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.7996,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:75"
-      }
-    },
-    {
-      "id": "key_76",
-      "label": "Touche MIDI 76",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.8085,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:76"
-      }
-    },
-    {
-      "id": "key_77",
-      "label": "Touche MIDI 77",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.8391,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:77"
-      }
-    },
-    {
-      "id": "key_78",
-      "label": "Touche MIDI 78 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.8608,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:78"
-      }
-    },
-    {
-      "id": "key_79",
-      "label": "Touche MIDI 79",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.8697,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:79"
-      }
-    },
-    {
-      "id": "key_80",
-      "label": "Touche MIDI 80 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.8914,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:80"
-      }
-    },
-    {
-      "id": "key_81",
-      "label": "Touche MIDI 81",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.9002,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:81"
-      }
-    },
-    {
-      "id": "key_82",
-      "label": "Touche MIDI 82 (Dièse)",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_black",
-      "rect": {
-        "x": 0.922,
-        "y": 0.39,
-        "w": 0.0177,
-        "h": 0.393
-      },
-      "midi": {
-        "default_message": "note_on:1:82"
-      }
-    },
-    {
-      "id": "key_83",
-      "label": "Touche MIDI 83",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.9308,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:83"
-      }
-    },
-    {
-      "id": "key_84",
-      "label": "Touche MIDI 84",
-      "group": "keys_49",
-      "kind": "key",
-      "shape": "rect_white",
-      "rect": {
-        "x": 0.9614,
-        "y": 0.39,
-        "w": 0.0306,
-        "h": 0.61
-      },
-      "midi": {
-        "default_message": "note_on:1:84"
-      }
-    }
-  ],
-  "photo": "materiel/keylab-essential-49.png"
+ "device_id": "arturia-keylab-essential-49-mk4",
+ "name": "Arturia KeyLab Essential 49 MK4",
+ "aspect_ratio": 3.2217,
+ "controls": [
+  {
+   "id": "pitch_wheel",
+   "label": "Pitch Bend",
+   "group": "wheels",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.02599,
+    "y": 0.60591,
+    "w": 0.01529,
+    "h": 0.21182
+   },
+   "midi": {
+    "default_message": "pitchwheel:1"
+   }
+  },
+  {
+   "id": "mod_wheel",
+   "label": "Mod Wheel",
+   "group": "wheels",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.06116,
+    "y": 0.60591,
+    "w": 0.01529,
+    "h": 0.21182
+   },
+   "midi": {
+    "default_message": "cc:1:1"
+   }
+  },
+  {
+   "id": "kl_pad_1",
+   "label": "KeyLab Pad 1",
+   "group": "kl_pads",
+   "kind": "pad",
+   "shape": "rect",
+   "rect": {
+    "x": 0.12997,
+    "y": 0.06897,
+    "w": 0.03823,
+    "h": 0.12808
+   },
+   "midi": {
+    "default_message": "note_on:10:36"
+   }
+  },
+  {
+   "id": "kl_pad_2",
+   "label": "KeyLab Pad 2",
+   "group": "kl_pads",
+   "kind": "pad",
+   "shape": "rect",
+   "rect": {
+    "x": 0.17125,
+    "y": 0.06897,
+    "w": 0.03823,
+    "h": 0.12808
+   },
+   "midi": {
+    "default_message": "note_on:10:37"
+   }
+  },
+  {
+   "id": "kl_pad_3",
+   "label": "KeyLab Pad 3",
+   "group": "kl_pads",
+   "kind": "pad",
+   "shape": "rect",
+   "rect": {
+    "x": 0.21254,
+    "y": 0.06897,
+    "w": 0.03823,
+    "h": 0.12808
+   },
+   "midi": {
+    "default_message": "note_on:10:38"
+   }
+  },
+  {
+   "id": "kl_pad_4",
+   "label": "KeyLab Pad 4",
+   "group": "kl_pads",
+   "kind": "pad",
+   "shape": "rect",
+   "rect": {
+    "x": 0.25382,
+    "y": 0.06897,
+    "w": 0.03823,
+    "h": 0.12808
+   },
+   "midi": {
+    "default_message": "note_on:10:39"
+   }
+  },
+  {
+   "id": "kl_pad_5",
+   "label": "KeyLab Pad 5",
+   "group": "kl_pads",
+   "kind": "pad",
+   "shape": "rect",
+   "rect": {
+    "x": 0.12997,
+    "y": 0.2069,
+    "w": 0.03823,
+    "h": 0.12808
+   },
+   "midi": {
+    "default_message": "note_on:10:40"
+   }
+  },
+  {
+   "id": "kl_pad_6",
+   "label": "KeyLab Pad 6",
+   "group": "kl_pads",
+   "kind": "pad",
+   "shape": "rect",
+   "rect": {
+    "x": 0.17125,
+    "y": 0.2069,
+    "w": 0.03823,
+    "h": 0.12808
+   },
+   "midi": {
+    "default_message": "note_on:10:41"
+   }
+  },
+  {
+   "id": "kl_pad_7",
+   "label": "KeyLab Pad 7",
+   "group": "kl_pads",
+   "kind": "pad",
+   "shape": "rect",
+   "rect": {
+    "x": 0.21254,
+    "y": 0.2069,
+    "w": 0.03823,
+    "h": 0.12808
+   },
+   "midi": {
+    "default_message": "note_on:10:42"
+   }
+  },
+  {
+   "id": "kl_pad_8",
+   "label": "KeyLab Pad 8",
+   "group": "kl_pads",
+   "kind": "pad",
+   "shape": "rect",
+   "rect": {
+    "x": 0.25382,
+    "y": 0.2069,
+    "w": 0.03823,
+    "h": 0.12808
+   },
+   "midi": {
+    "default_message": "note_on:10:43"
+   }
+  },
+  {
+   "id": "kl_knob_1",
+   "label": "KeyLab Knob 1",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.66896,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:70"
+   }
+  },
+  {
+   "id": "kl_fader_1",
+   "label": "KeyLab Fader 1",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.66972,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:80"
+   }
+  },
+  {
+   "id": "kl_knob_2",
+   "label": "KeyLab Knob 2",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.70107,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:71"
+   }
+  },
+  {
+   "id": "kl_fader_2",
+   "label": "KeyLab Fader 2",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.7026,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:81"
+   }
+  },
+  {
+   "id": "kl_knob_3",
+   "label": "KeyLab Knob 3",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.73394,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:72"
+   }
+  },
+  {
+   "id": "kl_fader_3",
+   "label": "KeyLab Fader 3",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.73624,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:82"
+   }
+  },
+  {
+   "id": "kl_knob_4",
+   "label": "KeyLab Knob 4",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.76682,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:73"
+   }
+  },
+  {
+   "id": "kl_fader_4",
+   "label": "KeyLab Fader 4",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.76911,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:83"
+   }
+  },
+  {
+   "id": "kl_knob_5",
+   "label": "KeyLab Knob 5",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.79893,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:74"
+   }
+  },
+  {
+   "id": "kl_fader_5",
+   "label": "KeyLab Fader 5",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.80199,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:84"
+   }
+  },
+  {
+   "id": "kl_knob_6",
+   "label": "KeyLab Knob 6",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.8318,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:75"
+   }
+  },
+  {
+   "id": "kl_fader_6",
+   "label": "KeyLab Fader 6",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.83486,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:85"
+   }
+  },
+  {
+   "id": "kl_knob_7",
+   "label": "KeyLab Knob 7",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.86468,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:76"
+   }
+  },
+  {
+   "id": "kl_fader_7",
+   "label": "KeyLab Fader 7",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.86774,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:86"
+   }
+  },
+  {
+   "id": "kl_knob_8",
+   "label": "KeyLab Knob 8",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.89679,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:77"
+   }
+  },
+  {
+   "id": "kl_fader_8",
+   "label": "KeyLab Fader 8",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.90061,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:87"
+   }
+  },
+  {
+   "id": "kl_knob_9",
+   "label": "KeyLab Knob 9",
+   "group": "kl_knobs",
+   "kind": "knob",
+   "shape": "circle",
+   "rect": {
+    "x": 0.92966,
+    "y": 0.06552,
+    "w": 0.01682,
+    "h": 0.04926
+   },
+   "midi": {
+    "default_message": "cc:1:78"
+   }
+  },
+  {
+   "id": "kl_fader_9",
+   "label": "KeyLab Fader 9",
+   "group": "kl_faders",
+   "kind": "fader",
+   "shape": "rect",
+   "rect": {
+    "x": 0.93349,
+    "y": 0.16256,
+    "w": 0.01682,
+    "h": 0.20197
+   },
+   "midi": {
+    "default_message": "cc:1:88"
+   }
+  },
+  {
+   "id": "key_36",
+   "label": "Touche MIDI 36",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.10856,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:36"
+   }
+  },
+  {
+   "id": "key_37",
+   "label": "Touche MIDI 37 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.12615,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:37"
+   }
+  },
+  {
+   "id": "key_38",
+   "label": "Touche MIDI 38",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.13925,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:38"
+   }
+  },
+  {
+   "id": "key_39",
+   "label": "Touche MIDI 39 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.16284,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:39"
+   }
+  },
+  {
+   "id": "key_40",
+   "label": "Touche MIDI 40",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.16994,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:40"
+   }
+  },
+  {
+   "id": "key_41",
+   "label": "Touche MIDI 41",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.20062,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:41"
+   }
+  },
+  {
+   "id": "key_42",
+   "label": "Touche MIDI 42 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.21483,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:42"
+   }
+  },
+  {
+   "id": "key_43",
+   "label": "Touche MIDI 43",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.23131,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:43"
+   }
+  },
+  {
+   "id": "key_44",
+   "label": "Touche MIDI 44 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.24847,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:44"
+   }
+  },
+  {
+   "id": "key_45",
+   "label": "Touche MIDI 45",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.262,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:45"
+   }
+  },
+  {
+   "id": "key_46",
+   "label": "Touche MIDI 46 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.28211,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:46"
+   }
+  },
+  {
+   "id": "key_47",
+   "label": "Touche MIDI 47",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.29268,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:47"
+   }
+  },
+  {
+   "id": "key_48",
+   "label": "Touche MIDI 48",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.32337,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:48"
+   }
+  },
+  {
+   "id": "key_49",
+   "label": "Touche MIDI 49 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.3341,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:49"
+   }
+  },
+  {
+   "id": "key_50",
+   "label": "Touche MIDI 50",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.35405,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:50"
+   }
+  },
+  {
+   "id": "key_51",
+   "label": "Touche MIDI 51 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.36927,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:51"
+   }
+  },
+  {
+   "id": "key_52",
+   "label": "Touche MIDI 52",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.38474,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:52"
+   }
+  },
+  {
+   "id": "key_53",
+   "label": "Touche MIDI 53",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.41543,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:53"
+   }
+  },
+  {
+   "id": "key_54",
+   "label": "Touche MIDI 54 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.42278,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:54"
+   }
+  },
+  {
+   "id": "key_55",
+   "label": "Touche MIDI 55",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.44611,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:55"
+   }
+  },
+  {
+   "id": "key_56",
+   "label": "Touche MIDI 56 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.45642,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:56"
+   }
+  },
+  {
+   "id": "key_57",
+   "label": "Touche MIDI 57",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.4768,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:57"
+   }
+  },
+  {
+   "id": "key_58",
+   "label": "Touche MIDI 58 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.49006,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:58"
+   }
+  },
+  {
+   "id": "key_59",
+   "label": "Touche MIDI 59",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.50749,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:59"
+   }
+  },
+  {
+   "id": "key_60",
+   "label": "Touche MIDI 60",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.53817,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:60"
+   }
+  },
+  {
+   "id": "key_61",
+   "label": "Touche MIDI 61 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.54205,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:61"
+   }
+  },
+  {
+   "id": "key_62",
+   "label": "Touche MIDI 62",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.56886,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:62"
+   }
+  },
+  {
+   "id": "key_63",
+   "label": "Touche MIDI 63 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.57722,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:63"
+   }
+  },
+  {
+   "id": "key_64",
+   "label": "Touche MIDI 64",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.59955,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:64"
+   }
+  },
+  {
+   "id": "key_65",
+   "label": "Touche MIDI 65",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.63023,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:65"
+   }
+  },
+  {
+   "id": "key_66",
+   "label": "Touche MIDI 66 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.63073,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:66"
+   }
+  },
+  {
+   "id": "key_67",
+   "label": "Touche MIDI 67",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.66092,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:67"
+   }
+  },
+  {
+   "id": "key_68",
+   "label": "Touche MIDI 68 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.66437,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:68"
+   }
+  },
+  {
+   "id": "key_69",
+   "label": "Touche MIDI 69",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.69161,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:69"
+   }
+  },
+  {
+   "id": "key_70",
+   "label": "Touche MIDI 70 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.69801,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:70"
+   }
+  },
+  {
+   "id": "key_71",
+   "label": "Touche MIDI 71",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.72229,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:71"
+   }
+  },
+  {
+   "id": "key_72",
+   "label": "Touche MIDI 72",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.75298,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:72"
+   }
+  },
+  {
+   "id": "key_73",
+   "label": "Touche MIDI 73 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.75,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:73"
+   }
+  },
+  {
+   "id": "key_74",
+   "label": "Touche MIDI 74",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.78367,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:74"
+   }
+  },
+  {
+   "id": "key_75",
+   "label": "Touche MIDI 75 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.78517,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:75"
+   }
+  },
+  {
+   "id": "key_76",
+   "label": "Touche MIDI 76",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.81435,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:76"
+   }
+  },
+  {
+   "id": "key_77",
+   "label": "Touche MIDI 77",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.84504,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:77"
+   }
+  },
+  {
+   "id": "key_78",
+   "label": "Touche MIDI 78 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.83869,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:78"
+   }
+  },
+  {
+   "id": "key_79",
+   "label": "Touche MIDI 79",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.87572,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:79"
+   }
+  },
+  {
+   "id": "key_80",
+   "label": "Touche MIDI 80 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.87232,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:80"
+   }
+  },
+  {
+   "id": "key_81",
+   "label": "Touche MIDI 81",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.90641,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:81"
+   }
+  },
+  {
+   "id": "key_82",
+   "label": "Touche MIDI 82 (Dièse)",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_black",
+   "rect": {
+    "x": 0.90596,
+    "y": 0.42365,
+    "w": 0.01988,
+    "h": 0.35961
+   },
+   "midi": {
+    "default_message": "note_on:1:82"
+   }
+  },
+  {
+   "id": "key_83",
+   "label": "Touche MIDI 83",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.9371,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:83"
+   }
+  },
+  {
+   "id": "key_84",
+   "label": "Touche MIDI 84",
+   "group": "keys_49",
+   "kind": "key",
+   "shape": "rect_white",
+   "rect": {
+    "x": 0.96778,
+    "y": 0.40887,
+    "w": 0.03069,
+    "h": 0.59113
+   },
+   "midi": {
+    "default_message": "note_on:1:84"
+   }
+  }
+ ],
+ "photo": "materiel/keylab-essential-49.png"
 }
