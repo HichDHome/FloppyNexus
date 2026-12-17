@@ -1,7 +1,7 @@
 {
   "device_id": "arturia-keylab-essential-49-mk4",
   "name": "Arturia KeyLab Essential 49 MK4",
-  "aspect_ratio": 3.18,
+  "aspect_ratio": 3.2217,
   "controls": [
     {
       "id": "pitch_wheel",
@@ -10,10 +10,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.02,
-        "y": 0.16,
-        "w": 0.025,
-        "h": 0.68
+        "x": 0.012,
+        "y": 0.61,
+        "w": 0.033,
+        "h": 0.26
       },
       "midi": {
         "default_message": "pitchwheel:1"
@@ -27,9 +27,9 @@
       "shape": "rect",
       "rect": {
         "x": 0.052,
-        "y": 0.16,
-        "w": 0.025,
-        "h": 0.68
+        "y": 0.57,
+        "w": 0.034,
+        "h": 0.3
       },
       "midi": {
         "default_message": "cc:1:1"
@@ -42,10 +42,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.1,
-        "y": 0.14,
-        "w": 0.048,
-        "h": 0.18
+        "x": 0.106,
+        "y": 0.074,
+        "w": 0.054,
+        "h": 0.101
       },
       "midi": {
         "default_message": "note_on:10:36"
@@ -58,10 +58,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.155,
-        "y": 0.14,
-        "w": 0.048,
-        "h": 0.18
+        "x": 0.168,
+        "y": 0.074,
+        "w": 0.054,
+        "h": 0.101
       },
       "midi": {
         "default_message": "note_on:10:37"
@@ -74,10 +74,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.21,
-        "y": 0.14,
-        "w": 0.048,
-        "h": 0.18
+        "x": 0.23,
+        "y": 0.074,
+        "w": 0.054,
+        "h": 0.101
       },
       "midi": {
         "default_message": "note_on:10:38"
@@ -90,10 +90,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.265,
-        "y": 0.14,
-        "w": 0.048,
-        "h": 0.18
+        "x": 0.292,
+        "y": 0.074,
+        "w": 0.054,
+        "h": 0.101
       },
       "midi": {
         "default_message": "note_on:10:39"
@@ -106,10 +106,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.1,
-        "y": 0.38,
-        "w": 0.048,
-        "h": 0.18
+        "x": 0.106,
+        "y": 0.204,
+        "w": 0.054,
+        "h": 0.101
       },
       "midi": {
         "default_message": "note_on:10:40"
@@ -122,10 +122,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.155,
-        "y": 0.38,
-        "w": 0.048,
-        "h": 0.18
+        "x": 0.168,
+        "y": 0.204,
+        "w": 0.054,
+        "h": 0.101
       },
       "midi": {
         "default_message": "note_on:10:41"
@@ -138,10 +138,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.21,
-        "y": 0.38,
-        "w": 0.048,
-        "h": 0.18
+        "x": 0.23,
+        "y": 0.204,
+        "w": 0.054,
+        "h": 0.101
       },
       "midi": {
         "default_message": "note_on:10:42"
@@ -154,10 +154,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.265,
-        "y": 0.38,
-        "w": 0.048,
-        "h": 0.18
+        "x": 0.292,
+        "y": 0.204,
+        "w": 0.054,
+        "h": 0.101
       },
       "midi": {
         "default_message": "note_on:10:43"
@@ -170,10 +170,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.34,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.576,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:70"
@@ -186,10 +186,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.343,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.576,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:80"
@@ -202,10 +202,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.376,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.619,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:71"
@@ -218,10 +218,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.379,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.619,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:81"
@@ -234,10 +234,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.412,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.662,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:72"
@@ -250,10 +250,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.415,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.662,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:82"
@@ -266,10 +266,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.448,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.705,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:73"
@@ -282,10 +282,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.451,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.705,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:83"
@@ -298,10 +298,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.484,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.748,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:74"
@@ -314,10 +314,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.487,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.748,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:84"
@@ -330,10 +330,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.52,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.791,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:75"
@@ -346,10 +346,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.523,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.791,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:85"
@@ -362,10 +362,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.556,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.834,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:76"
@@ -378,10 +378,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.559,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.834,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:86"
@@ -394,10 +394,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.592,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.877,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:77"
@@ -410,10 +410,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.595,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.877,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:87"
@@ -426,10 +426,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.628,
-        "y": 0.12,
-        "w": 0.026,
-        "h": 0.08
+        "x": 0.92,
+        "y": 0.062,
+        "w": 0.038,
+        "h": 0.05
       },
       "midi": {
         "default_message": "cc:1:78"
@@ -442,10 +442,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.631,
-        "y": 0.24,
-        "w": 0.02,
-        "h": 0.32
+        "x": 0.92,
+        "y": 0.165,
+        "w": 0.038,
+        "h": 0.165
       },
       "midi": {
         "default_message": "cc:1:88"
@@ -458,10 +458,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.1,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.105,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:36"
@@ -474,10 +474,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.1197,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.1267,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:37"
@@ -490,10 +490,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.1303,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.1356,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:38"
@@ -506,10 +506,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.1501,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.1573,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:39"
@@ -522,10 +522,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.1607,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.1662,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:40"
@@ -538,10 +538,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.191,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.1968,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:41"
@@ -554,10 +554,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.2108,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.2185,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:42"
@@ -570,10 +570,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.2214,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.2273,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:43"
@@ -586,10 +586,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.2411,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.2491,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:44"
@@ -602,10 +602,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.2517,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.2579,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:45"
@@ -618,10 +618,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.2714,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.2796,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:46"
@@ -634,10 +634,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.2821,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.2885,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:47"
@@ -650,10 +650,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.3124,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.3191,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:48"
@@ -666,10 +666,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.3321,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.3408,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:49"
@@ -682,10 +682,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.3428,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.3497,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:50"
@@ -698,10 +698,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.3625,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.3714,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:51"
@@ -714,10 +714,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.3731,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.3803,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:52"
@@ -730,10 +730,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.4034,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.4109,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:53"
@@ -746,10 +746,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.4232,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.4326,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:54"
@@ -762,10 +762,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.4338,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.4414,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:55"
@@ -778,10 +778,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.4535,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.4632,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:56"
@@ -794,10 +794,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.4641,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.472,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:57"
@@ -810,10 +810,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.4839,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.4938,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:58"
@@ -826,10 +826,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.4945,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.5026,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:59"
@@ -842,10 +842,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.5248,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.5332,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:60"
@@ -858,10 +858,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.5446,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.5549,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:61"
@@ -874,10 +874,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.5552,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.5638,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:62"
@@ -890,10 +890,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.5749,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.5855,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:63"
@@ -906,10 +906,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.5855,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.5944,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:64"
@@ -922,10 +922,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.6159,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.625,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:65"
@@ -938,10 +938,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.6356,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.6467,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:66"
@@ -954,10 +954,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.6462,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.6556,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:67"
@@ -970,10 +970,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.6659,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.6773,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:68"
@@ -986,10 +986,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.6766,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.6861,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:69"
@@ -1002,10 +1002,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.6963,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.7079,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:70"
@@ -1018,10 +1018,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.7069,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.7167,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:71"
@@ -1034,10 +1034,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.7372,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.7473,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:72"
@@ -1050,10 +1050,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.757,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.769,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:73"
@@ -1066,10 +1066,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.7676,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.7779,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:74"
@@ -1082,10 +1082,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.7873,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.7996,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:75"
@@ -1098,10 +1098,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.7979,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.8085,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:76"
@@ -1114,10 +1114,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.8283,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.8391,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:77"
@@ -1130,10 +1130,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.848,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.8608,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:78"
@@ -1146,10 +1146,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.8586,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.8697,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:79"
@@ -1162,10 +1162,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.8783,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.8914,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:80"
@@ -1178,10 +1178,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.889,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.9002,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:81"
@@ -1194,10 +1194,10 @@
       "kind": "key",
       "shape": "rect_black",
       "rect": {
-        "x": 0.9087,
-        "y": 0.62,
-        "w": 0.0188,
-        "h": 0.21
+        "x": 0.922,
+        "y": 0.39,
+        "w": 0.0177,
+        "h": 0.393
       },
       "midi": {
         "default_message": "note_on:1:82"
@@ -1210,10 +1210,10 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.9193,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.9308,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:83"
@@ -1226,14 +1226,15 @@
       "kind": "key",
       "shape": "rect_white",
       "rect": {
-        "x": 0.9497,
-        "y": 0.62,
-        "w": 0.0291,
-        "h": 0.34
+        "x": 0.9614,
+        "y": 0.39,
+        "w": 0.0306,
+        "h": 0.61
       },
       "midi": {
         "default_message": "note_on:1:84"
       }
     }
-  ]
+  ],
+  "photo": "materiel/keylab-essential-49.png"
 }
