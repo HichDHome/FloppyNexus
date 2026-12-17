@@ -7,8 +7,9 @@
 #
 #  Met a jour les launch.cfg de TOUTES les cles USB branchees :
 #  les anciens chemins (C:\Ziskbit\lampe.py, C:\Ziskbit\ecrans.vbs,
-#  C:\Ziskbit\musique.vbs, C:\Ziskbit\photos.vbs) deviennent
-#  C:\Ziskbit\apps\<fichier>.
+#  C:\Floppy\ecrans.vbs, C:\Floppy\musique.vbs, ...) deviennent
+#  C:\Ziskbit\apps\<fichier>, et tout reste C:\Floppy\... devient
+#  C:\Ziskbit\...
 #
 #  Utilisation :
 #    powershell -ExecutionPolicy Bypass -File mettre-a-jour-cles-usb.ps1
@@ -41,10 +42,13 @@ foreach ($lecteur in $lecteurs) {
     foreach ($cfg in $cfgs) {
         $contenu = Get-Content -LiteralPath $cfg.FullName -Raw -Encoding UTF8
         $avant = $contenu
-        foreach ($ancien in $Mapping.Keys) {
-            $nouveau = $Mapping[$ancien]
-            $contenu = $contenu -replace [regex]::Escape("C:\Ziskbit\$ancien"), "C:\Ziskbit\$nouveau"
+        foreach ($racineAncienne in @('C:\Ziskbit', 'C:\Floppy')) {
+            foreach ($ancien in $Mapping.Keys) {
+                $nouveau = $Mapping[$ancien]
+                $contenu = $contenu -replace [regex]::Escape("$racineAncienne\$ancien"), "C:\Ziskbit\$nouveau"
+            }
         }
+        $contenu = $contenu -replace [regex]::Escape('C:\Floppy\'), 'C:\Ziskbit\'
         if ($contenu -ne $avant) {
             Set-Content -LiteralPath $cfg.FullName -Value $contenu -Encoding UTF8 -NoNewline
             Write-Host ("  mis a jour : {0}" -f $cfg.FullName)
