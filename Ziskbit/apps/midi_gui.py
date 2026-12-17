@@ -502,10 +502,18 @@ class VoletMidi:
             h = max(5, float(rect.get("h", 0.05)) * h_controles)
             return x, y, w, h
 
-        def texte_valeur(tx, ty, niveau):
-            """Valeur MIDI 0-127 au-dessus du contrôle, lisible sur la photo."""
+        def texte_valeur(tx, ty, niveau, bulle=False):
+            """Valeur MIDI 0-127 pendant le mouvement ; bulle sombre optionnelle
+            pour rester lisible posée sur la photo."""
             t = str(int(round(niveau * 127)))
             taille = max(9, round(largeur_utile / 100))
+            if bulle:
+                demi_l = len(t) * taille * 0.62 / 2 + taille * 0.6
+                demi_h = taille * 0.85
+                pastille = self._polygone_arrondi(
+                    canvas, tx - demi_l, ty - demi_h, tx + demi_l, ty + demi_h,
+                    min(6, demi_h))
+                canvas.itemconfig(pastille, fill="#14171d", outline="#6ef0dd")
             canvas.create_text(tx + 1, ty + 1, text=t, fill="#0e1116",
                                font=("Segoe UI", taille, "bold"))
             canvas.create_text(tx, ty, text=t, fill="#ffffff",
@@ -560,7 +568,7 @@ class VoletMidi:
                                        x + w / 2 + rayon, y_niveau + rayon,
                                        fill=couleur, outline="")
                     if frais:
-                        texte_valeur(x + w / 2, y - 9, niveau)
+                        texte_valeur(x + w / 2, y - 9, niveau, bulle=True)
                 if frais:
                     canvas.create_rectangle(x - 1, y - 1, x + w + 1, y + h + 1, fill="",
                                             outline="#ffffff", width=2)
@@ -575,7 +583,7 @@ class VoletMidi:
                     canvas.create_arc(x - 2, y - 2, x + w + 2, y + h + 2, start=125,
                                       extent=-270 * niveau, style="arc", outline=couleur, width=3)
                     if frais:
-                        texte_valeur(x + w / 2, y - 9, niveau)
+                        texte_valeur(x + w / 2, y + h / 2, niveau, bulle=True)
                 if frais:
                     canvas.create_oval(x - 1, y - 1, x + w + 1, y + h + 1,
                                        fill="", outline="#ffffff", width=3)
@@ -758,7 +766,7 @@ class VoletMidi:
                                               cy - rayon * 0.75 * math.sin(angle),
                                               fill="#e8ecf4", width=2)
                     if frais:
-                        texte_valeur(x + w / 2, y - 9, niveau)
+                        texte_valeur(cx, cy, niveau)
             else:
                 if groupe == "step_sequencer":
                     remp = "#ffffff" if frais else _melanger("#35b6c8", "#101319", 0.25)
