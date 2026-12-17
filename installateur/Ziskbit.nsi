@@ -91,6 +91,10 @@ Section /o "Controleurs MIDI (pads-lanceurs)" SEC_MIDI
     StrCpy $PKG_LIST "$PKG_LIST mido python-rtmidi pillow"
 SectionEnd
 
+Section /o "Surveillance camera IP (personnes, animaux, vehicules arretes)" SEC_CAMERA
+    StrCpy $PKG_LIST "$PKG_LIST opencv-python numpy"
+SectionEnd
+
 Section /o "Rainmeter (panneau de bureau)" SEC_RAINMETER
     SetOutPath "$INSTDIR\build"
     File "build/Rainmeter.exe"

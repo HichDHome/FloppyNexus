@@ -202,6 +202,24 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 3. La disquette **Cam IP** (ou la carte du panneau) lit le flux dans **VLC**.
 4. Config : `nfc.json` / config caméra locale (`HasApp`, `StreamUrl`).
 
+### 10 bis. Surveillance automatique (personnes, animaux, véhicules arrêtés)
+
+Un service caché (`apps\camera-surveillance.py`) regarde le flux RTSP en continu et **enregistre des clips MP4 uniquement quand il faut** :
+
+- une **personne** devant le portail → clip immédiat ;
+- un **animal** (chien, chat, oiseau…) → clip immédiat, rangé dans le sous-dossier **`animaux`** ;
+- un **véhicule** → clip seulement s'il **s'arrête** (présent au moins 6 secondes par défaut) ; une voiture qui passe ne déclenche rien.
+
+La détection utilise un petit modèle YOLO (`apps\modeles\yolov8n.onnx`) sur le PC, chaque clip démarre avec **3 secondes d'avance** (mémoire d'attente) et continue **6 secondes après** la dernière détection.
+
+**Réglages** : tout se fait dans le volet **Configuration** (section « Surveillance caméra IP ») — activer/désactiver, URL du flux, dossier des clips, sensibilité (1 = très sensible, 20 = que les gros mouvements), durée avant qu'une voiture arrêtée compte, temps de poursuite, durée de conservation (7 jours par défaut) et taille maximale des clips (2 Go par défaut, les plus anciens sont supprimés). La case **« Démarrer automatiquement avec Windows »** dépose le lanceur `camera-demarrer.vbs` dans `shell:startup`.
+
+**Boutons** : « Tester le flux » vérifie que la caméra répond, « Démarrer maintenant » / « Arrêter » pilotent le service sans redémarrer Windows.
+
+**Fichiers** : config `%LOCALAPPDATA%\Ziskbit\camera-surveillance.json`, clips dans `%LOCALAPPDATA%\Ziskbit\camera` (personnes et véhicules) et `camera\animaux`, journal `%TEMP%\ziskbit-camera-surveillance.log`.
+
+**Remarque** : les bibliothèques `opencv-python` et `numpy` sont nécessaires (section optionnelle de l'installeur, ou `pip install -r apps\requirements-camerasurveillance.txt`).
+
 ## 11. Lanceur, générateur, NFC et QR codes
 
 1. **Disquettes** : chaque clé USB porte `launch.cfg` (type `exe`, `steam`, `xbox`, `url`, `ipcamera`) — insérée, elle lance l'action. Format détaillé dans le README.
