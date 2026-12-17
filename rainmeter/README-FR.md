@@ -25,6 +25,14 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.0
+
+- **Picto appareil photo enfin reconnaissable** : en syntaxe Rainmeter, `Ellipse` prend un **centre et des rayons** — l'ancien objectif était un cercle de 22 px, plus gros que le boîtier, d'où la « tache ». Redessiné : boîtier 26×20, viseur et objectif en anneau concentrique (rendu validé au pixel près avant déploiement). Picto téléphone : bouton home recentré.
+- **Bouton MIDI qui débordait du cadre** : `Padding` s'ajoute à `W` (114 + 24 = 138 px) ; le passage à X=234 en 1.15.0 faisait sortir le bouton de la carte. Repassé à X=224 / W=100 → fin à 348, marge de 20 px.
+- **Températures : affichage par défaut** — la ligne « CPU … · GPU … » est désormais visible en permanence avec les valeurs du service (GPU toujours fourni par nvidia-smi) ; le repli « service absent » bascule via `IfMatch` sur la réponse de `/systeme`, le même mécanisme éprouvé que la météo (une mesure Calc dont la valeur ne change pas n'était jamais réévaluée — cause du blocage « CPU — · GPU — »).
+- **Météo encore plus grande** : picto animé 48 px, température 14 pt, et **virgule française** (« 9,4 °C » au lieu de « 9.4 °C »).
+- construire-rmskin : VERSION 1.16.0.
+
 ## Nouveautés v1.15.0
 
 - **Températures CPU/GPU enfin visibles** : la condition d'affichage était posée sur la mesure CPU, dont la valeur ne change jamais quand le CPU est absent — Rainmeter ne réévaluait donc jamais, même quand le service donnait la température GPU. La bascule « / » passe par une mesure dédiée qui change réellement.
