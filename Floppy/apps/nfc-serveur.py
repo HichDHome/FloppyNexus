@@ -569,6 +569,15 @@ class RequeteHandler(BaseHTTPRequestHandler):
                 self._repondre(404, page(f"Action inconnue : {nom}", ok=False))
                 return
             ok, message = lancer_action(nom, self.config["actions"])
+            try:
+                import notifications
+                notifications.notifier(
+                    "FloppyNexus - Tag NFC/QR",
+                    f"Action « {nom} » lancée sur le PC." if ok
+                    else f"Action « {nom} » : échec ({message})",
+                    erreur=not ok)
+            except Exception:
+                pass
             self._repondre(200 if ok else 500, page(message, ok=ok))
             return
 
