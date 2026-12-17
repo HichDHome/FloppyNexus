@@ -113,6 +113,10 @@ try {
         }
         New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Lanceur') | Out-Null
         Copy-Item (Join-Path $dossierRain 'Lanceur\Lanceur.ini') (Join-Path $skins 'Lanceur\Lanceur.ini') -Force
+        if (Test-Path (Join-Path $dossierRain 'Meteo')) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Meteo') | Out-Null
+            Copy-Item (Join-Path $dossierRain 'Meteo\*') (Join-Path $skins 'Meteo\') -Recurse -Force
+        }
         $rainmeter = 'C:\Program Files\Rainmeter\Rainmeter.exe'
         if (-not (Test-Path $rainmeter)) { $rainmeter = 'C:\Program Files (x86)\Rainmeter\Rainmeter.exe' }
         if (Test-Path $rainmeter) {
