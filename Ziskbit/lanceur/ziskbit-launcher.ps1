@@ -913,6 +913,11 @@ $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
 $itemMidi = [System.Windows.Forms.ToolStripMenuItem]::new("MIDI (contr" + [char]244 + "leurs)")
 [void]$menu.Items.Add($itemMidi)
+# Modes autrement limites aux disquettes : accessibles a tout moment ici.
+$itemCours = [System.Windows.Forms.ToolStripMenuItem]::new("Mode cours")
+[void]$menu.Items.Add($itemCours)
+$itemEcrans = [System.Windows.Forms.ToolStripMenuItem]::new("E" + [char]233 + "crans (3 " + [char]233 + "crans / WQHD)")
+[void]$menu.Items.Add($itemEcrans)
 # C411 est un volet comme les autres : il rejoint la liste (plus de groupe a part).
 [void]$menu.Items.Add($menuC411)
 # Disques et telephone reunis dans un seul sous-menu « Gestion réseau ».
@@ -923,6 +928,7 @@ $itemStockage = $menuGestionReseau.DropDownItems.Add("Disques (volet)")
 $itemTelConnecter = $menuGestionReseau.DropDownItems.Add("Connecter le t" + [char]233 + "l" + [char]233 + "phone")
 $itemTelDeconnecter = $menuGestionReseau.DropDownItems.Add("D" + [char]233 + "connecter le t" + [char]233 + "l" + [char]233 + "phone")
 $itemTelStatut = $menuGestionReseau.DropDownItems.Add("Statut du t" + [char]233 + "l" + [char]233 + "phone")
+$itemPhotosImport = $menuGestionReseau.DropDownItems.Add("Importer les photos (Syncthing)")
 [void]$menuGestionReseau.DropDownItems.Add("-")
 $itemTelPartage = $menuGestionReseau.DropDownItems.Add("Partager la Phototh" + [char]232 + "que (PC)")
 $itemTelAssistant = $menuGestionReseau.DropDownItems.Add("Assistant d'installation (QR codes)")
@@ -999,6 +1005,41 @@ $itemMidi.Add_Click({
     } catch {
         Write-Log "  -> ERREUR interface midi : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'MIDI', 'OK', 'Error') | Out-Null
+    }
+})
+# --- Menu : Mode cours (sinon reserve a la disquette) ---
+$itemCours.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Apps 'cours.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Mode cours'
+    } catch {
+        Write-Log "  -> ERREUR mode cours : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Mode cours', 'OK', 'Error') | Out-Null
+    }
+})
+# --- Menu : Ecrans (bascule 3 ecrans / WQHD) ---
+$itemEcrans.Add_Click({
+    try {
+        $scriptEcrans = Join-Path $script:Apps 'ecrans.ps1'
+        if (-not (Test-Path -LiteralPath $scriptEcrans)) { throw "Script introuvable : $scriptEcrans" }
+        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $scriptEcrans), '-Action', 'toggle')
+        Write-Log 'Bascule des ecrans demandee (3 ecrans / WQHD).'
+    } catch {
+        Write-Log "  -> ERREUR ecrans : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Ecrans', 'OK', 'Error') | Out-Null
+    }
+})
+# --- Menu : Gestion réseau - import photos (sans la disquette) ---
+$itemPhotosImport.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Apps 'photos.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Script introuvable : $guiPath" }
+        Start-ZiskbitGui -Fichier $guiPath -Titre 'Import photos'
+    } catch {
+        Write-Log "  -> ERREUR import photos : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Import photos', 'OK', 'Error') | Out-Null
     }
 })
 $itemDaikin.Add_Click({
