@@ -2,10 +2,16 @@
 
 Fiches de référence des contrôleurs utilisés par le volet **MIDI** de Ziskbit, avec les manuels constructeur officiels. Ces informations ont servi à dessiner les contrôleurs dans le volet (`midi_gui.py`) et à définir les layouts (`Ziskbit/apps/layouts/`).
 
+## Rendu photo-réaliste dans le volet
+
+Le volet MIDI affiche chaque contrôleur **sur sa photo officielle** (rendu constructeur, vues de face) : `Ziskbit/apps/materiel/trigger-finger-pro.png` et `keylab-essential-49.png`. Les zones cliquables (pads, faders, knobs, transport, pas-à-pas, touches) sont calibrées **au bouton près** sur la photo via les rects des layouts ; chaque appui s'illumine par-dessus la photo. Les boutons absents du panneau avant (ex : REW/FF du Trigger Finger Pro, qui n'existe pas physiquement) ne sont pas représentés. Nécessite Pillow (installé avec le volet MIDI) ; sans Pillow, le volet retombe sur un dessin vectoriel stylisé.
+
+Les deux contrôleurs sont présentés **en onglets** (barre « Contrôleur affiché : ») : un seul volet photo est montré à la fois — « Trigger Finger Pro » ou « KeyLab Essential 49 » — ce qui donne à chaque machine tout l'espace disponible. Le MIDI Learn bascule automatiquement sur l'onglet du contrôleur capté.
+
 ## M-Audio Trigger Finger Pro
 
 - Manuel complet : [trigger-finger-pro-manuel.pdf](trigger-finger-pro-manuel.pdf)
-- Photo : [trigger-finger-pro.webp](trigger-finger-pro.webp)
+- Photo : [trigger-finger-pro.png](trigger-finger-pro.png)
 
 ### Forme et dimensions
 
@@ -56,7 +62,7 @@ Côté Ziskbit : clic sur un pad dans le volet MIDI → **« Couleur du contrôl
 ## Arturia KeyLab Essential 49 MK4
 
 - Manuel complet (FR) : [keylab-essential-49-manuel-FR.pdf](keylab-essential-49-manuel-FR.pdf)
-- Photo : [keylab-essential-49.webp](keylab-essential-49.webp)
+- Photo : [keylab-essential-49.png](keylab-essential-49.png)
 
 ### Forme et dimensions
 

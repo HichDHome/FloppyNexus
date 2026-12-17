@@ -212,7 +212,7 @@ Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « O
 
 ## 12. Contrôleurs MIDI
 
-Ziskbit transforme tes pads, faders et knobs en lanceurs physiques. Tout se règle dans le volet **MIDI** (menu du Lanceur → « MIDI (contrôleurs) ») : les contrôleurs y sont **dessinés fidèlement** (corps, écran, pads RVB, touches) et chaque appui s'y voit en direct — le pad frappé s'illumine dans l'interface.
+Ziskbit transforme tes pads, faders et knobs en lanceurs physiques. Tout se règle dans le volet **MIDI** (menu du Lanceur → « MIDI (contrôleurs) ») : les contrôleurs y sont affichés en **réplique photo-réaliste** (rendu constructeur, contrôles calibrés au bouton près) et chaque appui s'y voit en direct — le pad frappé s'illumine sur la photo. Chaque contrôleur a **son onglet** dans la barre « Contrôleur affiché : » ; un seul volet photo est montré à la fois, et le MIDI Learn bascule tout seul sur l'onglet du contrôleur capté.
 
 1. **Brancher** : relie le contrôleur en USB. Le service démarre tout seul avec le volet et détecte les ports (Trigger Finger Pro, KeyLab Essential 49 MK4 — multi-ports géré).
 2. **Assigner une action** : clique sur un pad dans le dessin du contrôleur (ou « Apprendre un contrôle » puis touche le pad : MIDI Learn le trouve tout seul), puis choisis :
