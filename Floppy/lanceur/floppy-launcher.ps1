@@ -629,6 +629,9 @@ $itemTelStatut = $menuTelephone.DropDownItems.Add("Statut")
 $itemTelPartage = $menuTelephone.DropDownItems.Add("Partager la Phototh" + [char]232 + "que (PC)")
 $itemTelAssistant = $menuTelephone.DropDownItems.Add("Assistant d'installation (QR codes)")
 [void]$menu.Items.Add("-")
+$itemConfig = [System.Windows.Forms.ToolStripMenuItem]::new("Configuration")
+[void]$menu.Items.Add($itemConfig)
+[void]$menu.Items.Add("-")
 $itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
 $itemQuit    = $menu.Items.Add("Quitter")
 [void]$menu.Items.Add("-")
@@ -833,6 +836,18 @@ $itemTelAssistant.Add_Click({
 $itemTelDeconnecter.Add_Click({ Invoke-TelephoneDisque -Action 'deconnecter' })
 $itemTelStatut.Add_Click({ Invoke-TelephoneDisque -Action 'statut' })
 $itemTelPartage.Add_Click({ Invoke-TelephoneDisque -Action 'partager' })
+
+# --- Menu : Configuration ---
+$itemConfig.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Apps 'configuration_gui.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
+        Start-FloppyGui -Fichier $guiPath -Titre 'Configuration'
+    } catch {
+        Write-Log "  -> ERREUR interface configuration : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Configuration', 'OK', 'Error') | Out-Null
+    }
+})
 
 # --- Menu : Quitter ---
 $itemQuit.Add_Click({
