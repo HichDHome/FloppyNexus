@@ -332,8 +332,8 @@ Ziskbit/                                        # Le programme installé dans C:
 │   ├── ecrans.ps1 / ecrans.vbs / ecrans/*.xml # Bascule 3 écrans ↔ WQHD
 │   ├── musique.ps1 / musique.vbs              # Jukebox WMP
 │   ├── GameRoulette.ps1 / PsychoData.ps1
-│   ├── ipcamera_funcs*.ps1 / enregistrer-identifiants-camera.ps1
-│   └── ziskbit-lightbulb.ico
+│   ├── ipcamera_funcs.ps1 / enregistrer-identifiants-camera.ps1
+│   └── ziskbit-lightbulb.ico / ziskbit-camera.ico
 ├── docs/                                      # Guides embarqués avec l'application
 │   ├── TUTORIELS.md                           # Tutoriels (Android, OpenRGB, Rainmeter…)
 │   └── NFC-SETUP.txt / photos-SETUP.txt / TELEPHONE-SETUP.txt
@@ -348,9 +348,11 @@ docs/                                          # Journal de développement (dép
 └── INSTALLATION.md / README.txt
 ```
 
-> **Note sur `ipcamera_funcs.ps1` et `ipcamera_funcs.ipcamera_funcs.ps1`** : ce ne sont pas des
-> doublons — le premier est l'implémentation complète, le second une maquette que le lanceur
-> charge actuellement. Point connu à réconcilier (voir les PR).
+> **Caméra IP** : la fenêtre de contrôle est fournie par `Ziskbit/apps/ipcamera_funcs.ps1`
+> (icône dédiée `ziskbit-camera.ico`, identifiant Windows `Ziskbit.CameraIP`, double-clic
+> pour fermer). Les anciens fichiers `ipcamera.exe`, `ipcamera_funcs.ipcamera_funcs.ps1`,
+> `ipcamera_funcs.ipcamera_test.ps1` et `lanceur/test_launch.ps1` sont supprimés ;
+> `mettre-a-jour-apps.ps1` les retire des installations existantes.
 
 ---
 

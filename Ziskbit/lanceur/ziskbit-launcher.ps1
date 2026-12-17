@@ -692,7 +692,7 @@ function Check-Floppies {
             #    height=600 (optionnel, défaut 600)
             # ===========================================================
             if ($type -eq 'ipcamera') {
-                $cameraFunctions = Join-Path $script:Apps 'ipcamera_funcs.ipcamera_funcs.ps1'
+                $cameraFunctions = Join-Path $script:Apps 'ipcamera_funcs.ps1'
                 if (-not (Test-Path -LiteralPath $cameraFunctions)) {
                     throw "Fonctions IP camera introuvables : $cameraFunctions"
                 }
@@ -704,8 +704,7 @@ function Check-Floppies {
                 if ($width -lt 320) { $width = 320 }
                 if ($height -lt 192) { $height = 192 }
 
-                # app= est facultatif. Le fichier ipcamera.exe fourni est un script texte,
-                # pas un exécutable Windows : on ne tente donc pas de le lancer.
+                # app= est facultatif : sans lui, le flux RTSP est transmis a VLC.
                 if ($cfg.app) {
                     $cameraApp = Resolve-ZiskbitPath $cfg.app $root
                     if (-not (Test-Path -LiteralPath $cameraApp -PathType Leaf)) {
@@ -970,7 +969,7 @@ $itemCamera.Add_Click({
             }
         }
         if (-not (Get-Command Start-IPCameraWindow -ErrorAction SilentlyContinue)) {
-            . (Join-Path $script:Apps 'ipcamera_funcs.ipcamera_funcs.ps1')
+            . (Join-Path $script:Apps 'ipcamera_funcs.ps1')
         }
         if ($script:cameraWindow -and -not $script:cameraWindow.IsDisposed) {
             $script:cameraWindow.WindowState = [System.Windows.Forms.FormWindowState]::Normal
