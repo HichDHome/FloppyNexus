@@ -253,11 +253,11 @@ Journaux : `%TEMP%\ziskbit-launcher.log`, `%TEMP%\ziskbit-c411-service.log`, `%T
 
 Le panneau affiche en haut, à côté de CPU et RAM : l'**utilisation GPU** (native Windows, fonctionne sans rien installer) et les **températures CPU et GPU**. Windows ne donne pas les températures sans un outil dédié : installe **LibreHardwareMonitor** (gratuit et open source).
 
-1. Télécharge LibreHardwareMonitor sur `https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases` (zip portable, pas d'installation).
+1. Télécharge LibreHardwareMonitor sur `https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases` (zip portable, pas d'installation) — **prends la 0.9.4** (`LibreHardwareMonitor-net472.zip`) : à partir de la 0.9.5 l'outil ne publie plus ses capteurs en WMI et le service ne peut plus les lire.
 2. Dézippe où tu veux (par exemple `C:\Outils\LibreHardwareMonitor`) et lance `LibreHardwareMonitor.exe` — accepte la demande admin.
 3. C'est tout : dans les 30 secondes, le panneau affiche `CPU 45°C · GPU 38°C`. Sans l'outil, il affiche `CPU — · GPU —`.
-4. Pour un lancement automatique : dans LibreHardwareMonitor, Options → **Start minimized** ; puis copie un raccourci dans `shell:startup` (Win+R → `shell:startup`).
+4. Pour un lancement automatique réduit : dans LibreHardwareMonitor, Options → **Start minimized** ; la machine Ziskbit utilise déjà une tâche planifiée « Ziskbit - LibreHardwareMonitor » (au logon, en admin) qui le lance toute seule.
 
-Le service Gestion réseau (port 8415) interroge LibreHardwareMonitor toutes les 30 s (`/systeme`) et le skin lit cette valeur. OpenHardwareMonitor (ancêtre) est aussi reconnu.
+Le service Gestion réseau (port 8415) interroge LibreHardwareMonitor toutes les 30 s (`/systeme`) et le skin lit cette valeur. OpenHardwareMonitor (ancêtre) est aussi reconnu. Si LibreHardwareMonitor a été fermé, le service le **relance tout seul** via la tâche planifiée (au plus une fois toutes les 10 minutes) : les températures reviennent sous ~15 secondes.
 
 **Cartes NVIDIA** : sans LibreHardwareMonitor, le service lit quand même l'utilisation et la température du GPU via `nvidia-smi` (inclus avec les pilotes NVIDIA). Le CPU, lui, a toujours besoin de LibreHardwareMonitor (ou des zones ACPI, accessibles seulement en admin).
