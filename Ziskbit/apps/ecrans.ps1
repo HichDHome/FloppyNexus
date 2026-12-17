@@ -3,20 +3,24 @@
 #
 #  Mode "toggle" : chaque insertion de la disquette inverse l'etat
 #     - plusieurs ecrans actifs  -> garde uniquement le WQHD
-#     - un seul ecran actif      -> restaure la disposition 3 ecrans
+#     - un seul ecran actif      -> restaure tous les ecrans
+#
+#  Le script s'adapte au nombre d'ecrans branche : le profil "tous"
+#  est une photo de la disposition au moment du -Action setup.
 #
 #  Utilise le module PowerShell "DisplayConfig".
 #  Installation (une seule fois) :
 #     Install-Module DisplayConfig -Scope CurrentUser
 #
 #  Actions :
-#     -Action toggle   (defaut) : bascule 3 ecrans <-> WQHD seul
+#     -Action toggle   (defaut) : bascule tous les ecrans <-> WQHD seul
 #     -Action setup    : (re)cree les profils depuis la disposition actuelle
+#                        (branches et actives : tous sauf si tu veux le solo)
 #     -Action single   : force le WQHD seul
-#     -Action all      : force les 3 ecrans
+#     -Action all      : force tous les ecrans du profil
 #     -Action list     : affiche les ecrans detectes
 #
-#  Profils : <dossier du script>\ecrans\3-ecrans.xml et 1-ecran.xml
+#  Profils : <dossier du script>\ecrans\tous-ecrans.xml et 1-ecran.xml
 #  Journal : %TEMP%\ecrans.log
 # =====================================================================
 
@@ -36,7 +40,7 @@ $root = $PSScriptRoot
 if (-not $root) { $root = Split-Path -Parent $MyInvocation.MyCommand.Path }
 
 $profileDir = Join-Path $root 'ecrans'
-$allXml     = Join-Path $profileDir '3-ecrans.xml'
+$allXml     = Join-Path $profileDir 'tous-ecrans.xml'
 $oneXml     = Join-Path $profileDir '1-ecran.xml'
 $log        = Join-Path $env:TEMP 'ecrans.log'
 
@@ -84,22 +88,23 @@ function New-Profiles {
     $active = @($info | Where-Object { $_.Active })
 
     if ($active.Count -lt 2) {
-        throw "Il faut les 3 ecrans actifs pour creer le profil complet (actuellement $($active.Count) ecran(s))."
+        throw "Il faut au moins 2 ecrans actifs pour creer le profil complet (actuellement $($active.Count) ecran(s)). Branche et active tous tes ecrans, puis relance avec -Action setup."
     }
 
     if (-not (Test-Path $profileDir)) {
         New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
     }
 
-    # Profil complet (3 ecrans), sauvegarde tel quel
+    # Profil complet (tous les ecrans actifs), sauvegarde tel quel
     $all | Export-Clixml -Path $allXml
 
     # Profil solo : on desactive tous les autres ecrans
     $wqhd   = Get-WqhdDisplay $all
     $others = @($active | Where-Object { $_.DisplayId -ne $wqhd.DisplayId })
 
-    Write-Log "Ecran conserve : $($wqhd.DisplayName) ($($wqhd.Mode.Width)x$($wqhd.Mode.Height), id $($wqhd.DisplayId))"
-    Write-Log "Ecrans desactives : $((($others | ForEach-Object { $_.DisplayName }) -join ', '))"
+    Write-Log "Profil complet : $($active.Count) ecrans actifs."
+    Write-Log "Ecran conserve en solo : $($wqhd.DisplayName) ($($wqhd.Mode.Width)x$($wqhd.Mode.Height), id $($wqhd.DisplayId))"
+    Write-Log "Ecrans desactives en solo : $((($others | ForEach-Object { $_.DisplayName }) -join ', '))"
 
     $single = $all | Disable-Display -DisplayId $others.DisplayId
     $single | Export-Clixml -Path $oneXml
@@ -111,6 +116,18 @@ function New-Profiles {
     }
 
     Write-Log "Profils enregistres dans $profileDir"
+}
+
+function Test-ProfileValide($path) {
+    # Le profil doit ne referencer que des ecrans encore branches aujourd'hui.
+    $config = Import-Clixml -Path $path
+    $idsProfil = @($config | Get-DisplayInfo | ForEach-Object { $_.DisplayId })
+    $idsActuels = @(Get-DisplayInfo | ForEach-Object { $_.DisplayId })
+    $absents = @($idsProfil | Where-Object { $idsActuels -notcontains $_ })
+    if ($absents.Count -gt 0) {
+        throw "Le profil a ete cree avec des ecrans absents ou remplaces depuis ($($absents.Count) ecran(s) introuvable(s)). Branche tous tes ecrans et relance avec -Action setup pour recree les profils."
+    }
+    return $idsProfil.Count
 }
 
 function Apply-Profile($path) {
@@ -153,8 +170,9 @@ try {
     }
 
     if ($Action -eq 'all') {
+        $nb = Test-ProfileValide $allXml
         Apply-Profile $allXml
-        Write-Log "Bascule vers les 3 ecrans."
+        Write-Log "Bascule vers les $nb ecrans."
         return
     }
 
@@ -167,8 +185,9 @@ try {
         Write-Log "Bascule vers le WQHD seul."
     }
     else {
+        $nb = Test-ProfileValide $allXml
         Apply-Profile $allXml
-        Write-Log "Bascule vers les 3 ecrans."
+        Write-Log "Bascule vers les $nb ecrans."
     }
 }
 catch {
