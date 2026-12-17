@@ -15,9 +15,27 @@ param([string]$Branche = 'main')
 
 $ErrorActionPreference = 'Stop'
 
+# Un seul lancement a la fois : deux executions simultanees se verrouillent
+# le ZIP telecharge et se marchent sur les copies.
+$mutexMaj = New-Object System.Threading.Mutex($true, 'Global\Ziskbit-MiseAJour', [ref]$false)
+if (-not $mutexMaj.WaitOne(0)) {
+    Write-Host "Une mise a jour est deja en cours : ferme-la ou patiente." -ForegroundColor Yellow
+    exit 0
+}
+
 function Info($msg)  { Write-Host $msg -ForegroundColor Cyan }
 function Ok($msg)    { Write-Host $msg -ForegroundColor Green }
 function Erreur($msg) { Write-Host $msg -ForegroundColor Red }
+
+function Pause-Fin {
+    # Sans cette garde, une execution lancee par un script (entree
+    # redirigee) reste bloquee indefiniment sur le Read-Host.
+    try {
+        if (-not [Console]::IsInputRedirected) {
+            Read-Host "Appuyez sur Entree pour fermer" | Out-Null
+        }
+    } catch { }
+}
 
 try {
     $inst = $null
@@ -32,12 +50,16 @@ try {
     if (-not $inst -and (Test-Path 'C:\Floppy')) { $inst = 'C:\Floppy' }
     if (-not $inst) {
         Erreur "Installation Ziskbit introuvable (HKLM\Software\Ziskbit ou C:\Ziskbit)."
-        Read-Host "Appuyez sur Entree pour fermer"
+        Pause-Fin
         exit 1
     }
     Info "Installation trouvee : $inst"
 
-    $zip = Join-Path $env:TEMP "Ziskbit-$Branche.zip"
+    # Nom unique : un ZIP laisse bloque par une ancienne execution ne
+    # doit plus empecher le telechargement.
+    Get-ChildItem $env:TEMP -Filter 'Ziskbit-maj-*.zip' -ErrorAction SilentlyContinue |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    $zip = Join-Path $env:TEMP ("Ziskbit-maj-{0}.zip" -f [guid]::NewGuid().ToString('N'))
     $tmp = Join-Path $env:TEMP 'Ziskbit-maj'
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
     Info "Telechargement de la branche $Branche..."
@@ -49,6 +71,13 @@ try {
     if (-not (Test-Path (Join-Path $inst 'apps'))) {
         New-Item -ItemType Directory -Force -Path (Join-Path $inst 'apps') | Out-Null
     }
+    # Le Lanceur bloque la copie de son exe : on l'arrete et on le
+    # relancera a la fin avec le nouveau code.
+    $lanceurTournait = $false
+    Get-Process -Name 'Ziskbit-Lanceur' -ErrorAction SilentlyContinue |
+        ForEach-Object { $script:lanceurTournait = $true ; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+    if ($lanceurTournait) { Start-Sleep -Seconds 1 ; Info "Lanceur arrete le temps de la mise a jour." }
+
     Info "Copie des applications..."
     Copy-Item (Join-Path $racine.FullName 'Ziskbit\apps\*') (Join-Path $inst 'apps') -Recurse -Force
     if (Test-Path (Join-Path $racine.FullName 'Ziskbit\lanceur')) {
@@ -126,6 +155,13 @@ try {
         Info "Redemarrage du service impossible ($($_.Exception.Message)) : redemarre le PC ou relance la Gestion reseau."
     }
 
+    # Relance du Lanceur (s'il tournait) avec le nouveau code.
+    $exeLanceurRelance = Join-Path (Join-Path $inst 'lanceur') 'Ziskbit-Lanceur.exe'
+    if ($lanceurTournait -and (Test-Path -LiteralPath $exeLanceurRelance)) {
+        Start-Process -FilePath $exeLanceurRelance -WorkingDirectory (Split-Path $exeLanceurRelance)
+        Ok "Lanceur relance."
+    }
+
     Info "Mise a jour du skin Rainmeter..."
     $dossierRain = Join-Path $racine.FullName 'rainmeter'
     $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\ZiskbitPanel'
@@ -152,8 +188,12 @@ try {
             Info "Panneau Lanceur retire : options directement sur la carte du panneau."
         }
         if (Test-Path $rainmeter) {
-            Start-Process $rainmeter -ArgumentList '!RefreshApp' -WindowStyle Hidden
-            Ok "Skin mis a jour dans $skins et Rainmeter rafraichi."
+            # Les bangs passes en ligne de commande ne sont pas delivres
+            # de facon fiable par Rainmeter : on le redemarre reellement.
+            Stop-Process -Name 'Rainmeter' -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+            Start-Process $rainmeter
+            Ok "Skin mis a jour dans $skins et Rainmeter redemarre."
         } else {
             Ok "Skin mis a jour dans $skins (Rainmeter introuvable : il se rafraichira au lancement)."
         }
@@ -177,4 +217,4 @@ catch {
     Erreur "Echec de la mise a jour : $($_.Exception.Message)"
     Erreur "Verifie ta connexion internet, ou telecharge manuellement le ZIP du depot."
 }
-Read-Host "Appuyez sur Entree pour fermer"
+Pause-Fin
