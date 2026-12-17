@@ -628,6 +628,14 @@ def run_import(config: dict, gui: bool = True) -> int:
                 log(f"Ouverture de l'album impossible : {exc}")
         if gui and not open_album:
             toast(f"{len(imported)} nouvelle(s) photo(s) importee(s).")
+        try:
+            import notifications
+            notifications.notifier(
+                "FloppyNexus - Photos",
+                f"Import terminé : {len(imported)} nouveau(x) fichier(s) "
+                f"dans {destination.name}.")
+        except Exception:
+            pass
         return 0
 
     if gui:

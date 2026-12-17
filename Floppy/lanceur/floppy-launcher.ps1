@@ -544,6 +544,15 @@ function Check-Floppies {
                 Enregistrer-NouvelleDisquette -CheminCfg $cfgPath -Cfg $cfg -Device $d.Device -Serial $d.Serial -Volume $d.VolumeName
             } catch { Write-Log "  -> enregistrement disquette : $($_.Exception.Message)" }
 
+            if ($notify) {
+                try {
+                    $libelle = if ($d.VolumeName) { $d.VolumeName } else { $d.Device }
+                    $notify.BalloonTipTitle = 'FloppyNexus - Disquette'
+                    $notify.BalloonTipText = "Disquette « $libelle » insérée : lancement du mode $type."
+                    $notify.ShowBalloonTip(3000)
+                } catch {}
+            }
+
             # ===========================================================
             #  MODE STEAM : launch.cfg contient  type=steam  et  appid=...
             # ===========================================================
