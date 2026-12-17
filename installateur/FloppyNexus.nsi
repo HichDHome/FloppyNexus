@@ -67,6 +67,7 @@ Section "${APPNAME} (obligatoire)" SEC_PROG
     SectionIn RO
     SetOutPath "$INSTDIR"
     File /r "build/programme/*.*"
+    File /r "qr-apps"
     WriteUninstaller "$INSTDIR\Desinstaller.exe"
 SectionEnd
 
@@ -84,6 +85,16 @@ SectionEnd
 
 Section /o "Serveur NFC et QR codes" SEC_NFC
     StrCpy $PKG_LIST "$PKG_LIST qrcode"
+SectionEnd
+
+Section /o "Rainmeter (panneau de bureau)" SEC_RAINMETER
+    SetOutPath "$INSTDIR\build"
+    File "build/Rainmeter.exe"
+    DetailPrint "Installation silencieuse de Rainmeter..."
+    ExecWait '"$INSTDIR\build\Rainmeter.exe" /S'
+    Delete "$INSTDIR\build\Rainmeter.exe"
+    SetOutPath "$INSTDIR"
+    RMDir "$INSTDIR\build"
 SectionEnd
 
 ; Section cachee : installe le Python embarque et les bibliotheques

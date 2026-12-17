@@ -446,8 +446,8 @@ class GestionReseau:
         return True
 
     def connecter_telephone(self):
-        if self.lancer_script("telephone-disque.ps1", ("-Action", "connecter"), visible=True):
-            self._statut("Recherche du téléphone sur le réseau — une fenêtre confirmera la connexion.")
+        if self.lancer_script("telephone_gui.py"):
+            self._statut("Assistant téléphone ouvert : QR codes, connexion et test.")
 
     def importer_photos(self):
         vbs = Path(__file__).resolve().parent / "photos.vbs"

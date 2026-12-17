@@ -205,6 +205,7 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 
 Le PC peut aussi monter **tout le stockage du téléphone** comme un disque réseau (`T:` par défaut), en lecture **et** écriture, sans fil :
 
+- **Le plus simple** : l'**Assistant téléphone** (menu de l'icône → Téléphone → Assistant, ou bouton 📱 de Gestion réseau) affiche les **QR codes des applications Android** à scanner, enregistre la connexion et connecte le lecteur. Les QR sont aussi dans `installateur/qr-apps/` (copiés vers `C:\Floppy\qr-apps` par le setup).
 - **Côté téléphone** : une application serveur SMB (par exemple *SMB Server*) partage « Internal » (stockage interne complet, penser à accorder l'autorisation **« Tous les fichiers »**). L'app de l'exemple écoute sur le **port 4455**.
 - **Côté PC** : icône du Lanceur → menu **Téléphone** → **Connecter**, ou carte **Gestion réseau** → bouton **📱 Téléphone**. Le PC balaie le réseau, trouve le serveur SMB et monte `T:` (lecteur persistant).
 - **Surveillance automatique** : dès que le Lanceur tourne, un petit process caché reconnecte tout seul `T:` quand le téléphone revient sur le Wi-Fi (ballon de notification) et lance l'**import des photos** dès que Syncthing a synchronisé quelques nouveaux fichiers. Désactivable dans `telephone.json` (`"surveillance": false` ou `"import_auto": false`).
