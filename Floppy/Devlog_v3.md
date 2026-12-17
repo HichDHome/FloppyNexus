@@ -1,7 +1,7 @@
 # Devlog v.3 — Système FloppyNexus
 
 ## Résumé des modifications
-Ce document couvre l'ensemble des évolutions depuis le devlog v.2 (14/12/2026). Trois grands chantiers : l'**ambilight** (les lampes suivent l'écran), la **surveillance C411** de bout en bout (service local, fenêtre bureau, skin) et la **fiabilisation du skin Rainmeter et de l'installeur**, auxquels s'ajoute l'intégration du **RVB du PC via OpenRGB**.
+Ce document couvre l'ensemble des évolutions depuis le devlog v.2 (14/12/2026). Trois grands chantiers : l'**ambilight** (les lampes suivent l'écran), la **surveillance C411** de bout en bout (service local, fenêtre bureau, skin) et la **fiabilisation du skin Rainmeter et de l'installeur**, auxquels s'ajoutent l'intégration du **RVB du PC via OpenRGB** et le nouveau panneau **Gestion réseau** (disques du serveur, configurables).
 
 ### 1. Ambilight — les lampes suivent l'écran
 *   **Moteur maison** (`ambilight.py`) : capture d'écran avec `mss`, moyenne des couleurs par zones (gauche / droite), lissage configurable, envoi vers les lampes Tuya. Chaque lampe tourne dans son propre fil de diffusion.
@@ -23,21 +23,29 @@ Ce document couvre l'ensemble des évolutions depuis le devlog v.2 (14/12/2026).
 *   **Téléchargement restreint** : le moteur ne télécharge que ce qui correspond aux surveillances choisies — plus de « tout ce qui passe ».
 *   **Intégration tray** : contrôles du service (état, démarrage, arrêt, redémarrage avec attente d'arrêt effectif) ajoutés au menu de la zone de notification.
 
-### 4. Skin Rainmeter — panneau maison
+### 4. Gestion réseau — les disques du serveur, configurables
+*   **Service autonome** (`stockage-service.py`, port 8415, bibliothèque standard seule) : espace libre de chaque disque via `shutil.disk_usage`, cache 10 s, **aucun lien avec C411** (il tourne tout seul, C411 peut être arrêté). Endpoints : `/stockage` (format Rainmeter), `/donnees`, `/status`, `/arret`, `/api/disques`.
+*   **Interface graphique** (`stockage_gui.py`), sur le modèle du volet lumière (mêmes widgets que lampe_gui/c411_gui) : ajouter, **renommer, réordonner (▲▼), modifier, supprimer** des disques — partages réseau (`\\HICHEM\j`, `\\HICHEM\p`) **ou disques locaux** (`C:`) — avec usage en direct et bouton « Démarrer le service ».
+*   **Application à chaud** : la GUI passe par `POST /api/disques`, le service enregistre dans `%LOCALAPPDATA%\FloppyNexus\stockage.json` et recharge immédiatement ; sans service, la GUI écrit la config localement et précalcule un aperçu.
+*   **Skin** : la carte affiche jusqu'à **4 disques** dans l'ordre choisi (noms venus du service, couleurs alternées) ; un **clic sur la carte** ouvre la GUI (`Launch.vbs "stockage"`). Chemin inaccessible → « Non connecté », jamais un 0 trompeur.
+*   **Démarrage auto** : `stockage-demarrer.vbs` (pythonw caché, ne fait rien si le service répond déjà) à déposer dans `shell:startup`.
+
+### 5. Skin Rainmeter — panneau maison
 *   **Carte Lanceur** avec panneau d'options dédié : remplace l'ancienne « Disquettes » et contourne les défauts de détection du curseur de la zone de notification.
 *   **Carte Surveillance C411** : état du service affiché via l'option native `ErrorString` de WebParser (service arrêté → « service non lancé »).
-*   **Carte Stockage réseau** : jauges J/P calculées **par le service local** (`shutil.disk_usage` sur les lecteurs mappés, servi par `/rainmeter`) et lues en WebParser — PowerShell/RunCommand a été éliminé car muet depuis Rainmeter. Lecteur absent → « Non connecté ».
-*   **Paquet .rmskin valide** : découvert et reproduit le format exigé par SkinInstaller (footer binaire de 16 octets en fin de fichier : taille + drapeaux + clé `RMSKIN`). `construire-rmskin.py` le génère, versionné (v1.4.1).
-*   **Leçons retenues** : bannir `Substitute` (syntaxe rejetée par le parseur actuel) et les `IfCondition` sur WebParser ; un seul mécanisme fiable (WebParser + service). Ligne « Ratio » retirée de la carte C411 tant que le moteur n'en produit pas.
+*   **Carte Gestion réseau** : jauges de disques servies par le **service de stockage autonome** (port 8415, complètement découplé de C411) et lues en WebParser — PowerShell/RunCommand a été éliminé car muet depuis Rainmeter. La mesure `[MeasureC411]`, devenue inutilisée, a été retirée du skin.
+*   **Paquet .rmskin valide** : découvert et reproduit le format exigé par SkinInstaller (footer binaire de 16 octets en fin de fichier : taille + drapeaux + clé `RMSKIN`). `construire-rmskin.py` le génère, versionné (v1.6.0 : carte Gestion réseau, 4 emplacements de disques, commande `stockage` dans Launch.vbs).
+*   **Leçons retenues** : bannir `Substitute` (syntaxe rejetée par le parseur actuel) et les `IfCondition` sur WebParser ; un seul mécanisme fiable (WebParser + service). Lignes « Ratio » puis « État » retirées de la carte C411 (l'état complet reste dans la fenêtre bureau).
 
-### 5. Lanceur & installeur
+### 6. Lanceur & installeur
 *   **Zone de notification** refondue : réactive, tooltip dynamique, générateur de lancements réparé et accessible.
-*   **Installeur construit en local** : `Construire l'installeur.vbs` produit `installateur\FloppyNexus-Setup.exe` sans CI ni outils distants (les caprices de makensis sur GitHub Actions ont eu raison de la CI).
-*   **CI** : `build-installer.yml` conservé en déclenchement manuel uniquement.
+*   **Installeur construit en local** : NSIS + `preparer-build.ps1` produisent `installateur\FloppyNexus-Setup.exe` (les caprices de makensis sur GitHub Actions ont eu raison de la CI).
+*   **CI retirée** : le workflow `build-installer.yml` a été supprimé ; le build passe exclusivement en local.
+*   **Audit de l'installeur** : vérification des paquets embarqués — `openrgb-python` déjà présent, **`mss` (ambilight) ajouté** à `preparer-build.ps1` et à la section Tuya du `.nsi` ; les 4 scripts de la méthode 2 (installateur/désinstalleur `.vbs`/`.ps1`) validés utiles et conservés.
 
-### 6. Hygiène du dépôt
+### 7. Hygiène du dépôt
 *   **Anonymisation complète** : plus aucune trace du nom d'utilisateur ni de la machine dans le dépôt public (chemins génériques, IP retirées des guides).
-*   **Harnais de tests** C411 : surveillances (23 tests), nouvelles catégories (14), torrents (16 avec faux qBittorrent).
+*   **Harnais de tests** C411 : surveillances (23 tests), nouvelles catégories (14), torrents (16 avec faux qBittorrent). Service de stockage et skin testés en sandbox (endpoints, RegExp croisée, format `.rmskin`).
 
 ## Restant à date
 *   **Release v1.0.0** : publier `FloppyNexus-Setup.exe` et `FloppyNexus-Panel.rmskin` en pièces jointes GitHub.
@@ -45,4 +53,4 @@ Ce document couvre l'ensemble des évolutions depuis le devlog v.2 (14/12/2026).
 *   **Battletron** : sortie de `python ambilight.py --diagnostic` toujours attendue pour adapter ses commandes si besoin.
 
 ---
-*Dernière mise à jour : 16/12/2026*
+*Dernière mise à jour : 17/12/2026*
