@@ -365,9 +365,9 @@ class SurveillanceC411:
         self.zone_liste = tk.Frame(contenu, bg=PANEL)
         self.zone_liste.pack(fill="both", expand=True, pady=(4, 0))
 
-        self._construire_telechargements()
+        self._construire_telechargements(parent)
 
-    def _construire_telechargements(self):
+    def _construire_telechargements(self, parent):
         panneau = RoundedPanel(parent, pad=16)
         panneau.pack(fill="both", expand=True, padx=24, pady=(0, 20))
         contenu = panneau.content
