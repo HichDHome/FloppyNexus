@@ -789,6 +789,17 @@ class MoteurMidi:
     def traiter(self, port: str, msg):
         signature = self.signature(msg)
         if not signature:
+            # Messages hors note/cc (sysex MMC du transport, pitch, après-coup…) :
+            # on les rend visibles dans le diagnostic pour identifier ce que le
+            # matériel envoie vraiment, sans les interpréter.
+            try:
+                type_brut = str(getattr(msg, "type", type(msg).__name__))
+                if msg.type == "sysex" and len(getattr(msg, "data", ())) >= 3:
+                    type_brut += f":{list(msg.data[:4])}"
+            except Exception:
+                type_brut = "inconnu"
+            self.dernier_message = {"signature": type_brut, "port": port,
+                                    "quand": time.time()}
             return
         self.dernier_message = {"signature": signature, "port": port,
                                 "quand": time.time()}
