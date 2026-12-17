@@ -215,7 +215,7 @@ Le PC peut aussi monter **tout le stockage du téléphone** comme un disque rés
 
 ## Panneau Rainmeter et applications de bureau
 
-FloppyNexus se pilote aussi depuis un **panneau Rainmeter** (`FloppyNexusPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU et RAM** (jauges en direct), la carte **Gestion réseau** intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
+FloppyNexus se pilote aussi depuis un **panneau Rainmeter** (`FloppyNexusPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
 
 | Carte du panneau | Application ouverte | Rôle |
 |---|---|---|
