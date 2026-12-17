@@ -1099,9 +1099,12 @@ class VoletMidi:
         self.bouton_obs_scene.grid(row=0, column=4, padx=(6, 0))
         self.bouton_obs_source = PillButton(ligne_cible, "Sources audio…", self._choisir_obs_source, "quiet", height=30)
         self.bouton_obs_source.grid(row=0, column=5, padx=(6, 0))
-        self.boutons_cible = [self.bouton_liste_vm, self.bouton_obs_commande,
-                              self.bouton_obs_scene, self.bouton_obs_source]
-        for bouton in self.boutons_cible:
+        self.bouton_lampe_param = PillButton(ligne_cible, "Réglage lumière…", self._choisir_lampe_param, "quiet", height=30)
+        self.bouton_lampe_param.grid(row=0, column=6, padx=(6, 0))
+        self.boutons_cible_vm = [self.bouton_liste_vm]
+        self.boutons_cible_obs = [self.bouton_obs_commande, self.bouton_obs_scene, self.bouton_obs_source]
+        self.boutons_cible_lampe = [self.bouton_lampe_param]
+        for bouton in (self.boutons_cible_vm + self.boutons_cible_obs + self.boutons_cible_lampe):
             bouton.grid_remove()
 
         tk.Label(grille, text="Arguments / touches", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=2)
@@ -1527,9 +1530,10 @@ class VoletMidi:
             self.aide_type.config(text="Clique sur « Liste Voicemeter… » : le volet interroge Voicemeter et te propose tous ses paramètres (volumes, mutes...) à choisir dans une liste — plus besoin de taper Strip[0].Gain à la main. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Volume avec le fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
         elif type_action == "lampe":
             self.aide_type.config(text=(
-                "Cible = luminosite (vide = luminosité), temperature, couleur (teinte 0-360) "
-                "ou saturation — appliqué à TOUTES les lampes du volet Éclairage (Tuya + PC RVB). "
-                "Knob/fader : 0-127 → 0-100 % (teinte 0-360). Arguments : valeur fixe (bouton « scène tamisée »...). "
+                "Clique sur « Réglage lumière… » et choisis : luminosité, température du blanc, "
+                "couleur (teinte) ou saturation — appliqué à TOUTES les lampes du volet Éclairage "
+                "(Tuya + PC RVB). Knob/fader : 0-127 → 0-100 % (teinte 0-360). "
+                "Arguments : valeur fixe (bouton « scène tamisée »...). "
                 "Exemple : 4 knobs = luminosite / temperature / couleur / saturation."
             ))
         elif type_action == "obs":
@@ -1553,19 +1557,18 @@ class VoletMidi:
         else:
             for widget in self.widgets_obs:
                 widget.grid_remove()
+        visibles = []
         if type_action == "voicemeeter":
-            self.bouton_liste_vm.grid()
-            caches = self.boutons_cible[1:]
+            visibles = self.boutons_cible_vm
         elif type_action == "obs":
-            self.bouton_liste_vm.grid_remove()
-            for bouton in self.boutons_cible[1:]:
+            visibles = self.boutons_cible_obs
+        elif type_action == "lampe":
+            visibles = self.boutons_cible_lampe
+        for bouton in (self.boutons_cible_vm + self.boutons_cible_obs + self.boutons_cible_lampe):
+            if bouton in visibles:
                 bouton.grid()
-            caches = []
-        else:
-            self.bouton_liste_vm.grid_remove()
-            caches = self.boutons_cible[1:]
-        for bouton in caches:
-            bouton.grid_remove()
+            else:
+                bouton.grid_remove()
 
     def _parcourir(self):
         type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
@@ -1618,6 +1621,19 @@ class VoletMidi:
             [f"{p['label']}   →   {p['param']}" for p in parametres],
             self._fixer_cible,
         )
+
+    def _choisir_lampe_param(self):
+        reglages = [
+            ("luminosite", "Luminosité — 0-100 % (knob bas = éteint)"),
+            ("temperature", "Température du blanc — froid ↔ chaud"),
+            ("couleur", "Couleur — teinte arc-en-ciel (0-360)"),
+            ("saturation", "Saturation — pâle ↔ vive"),
+        ]
+        menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
+        for cle, libelle in reglages:
+            menu.add_command(label=libelle, command=lambda c=cle: self._fixer_cible(c))
+        bouton = self.bouton_lampe_param
+        menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
 
     def _fixer_cible(self, valeur):
         self.champ_cible.delete(0, "end")
