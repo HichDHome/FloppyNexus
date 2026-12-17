@@ -12,7 +12,7 @@ Pour mettre à jour après une évolution du dépôt : retélécharge le `.rmski
 
 ## Installation alternative (script)
 
-1. Télécharge **`Mettre-a-jour-les-applications.vbs`** et **`mettre-a-jour-apps.ps1`** (dans ce dossier, à garder ensemble).
+1. Télécharge **`Mettre-a-jour-les-applications.vbs`** et **`mettre-a-jour-apps.ps1`** (à la racine du dépôt, à garder ensemble).
 2. Double-clique sur le `.vbs` : le skin **et** les applications de `C:\Floppy` sont mis à jour, et Rainmeter est actualisé automatiquement.
 
 ## Ce que fait le panneau
@@ -39,7 +39,7 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 ## Nouveautés v1.8.3
 
 - **Jauges Gestion réseau réparées** : la réparation v1.8.2 avait laissé des réglages `Y=...W=...` collés (clés d'une seule lettre) — les barres de jauge et leurs libellés ne s'affichaient plus. Toutes les lignes sont maintenant propres.
-- **Mise à jour des applications sans réinstallation** : `Mettre-a-jour-les-applications.vbs` (dans le dépôt, dossier `rainmeter/`) télécharge la branche choisie du dépôt GitHub et recopie `apps`, `lanceur` et `docs` dans l'installation (`HKLM\Software\FloppyNexus`, sinon `C:\Floppy`). Idéal quand le skin est à jour mais que `C:\Floppy\apps` est ancien (bouton Configuration ou Préparer les appareils « module non présent », erreur photos.vbs, erreur 67 du téléphone…).
+- **Mise à jour des applications sans réinstallation** : `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt) télécharge la branche choisie du dépôt GitHub et recopie `apps`, `lanceur` et `docs` dans l'installation (`HKLM\Software\FloppyNexus`, sinon `C:\Floppy`). Idéal quand le skin est à jour mais que `C:\Floppy\apps` est ancien (bouton Configuration ou Préparer les appareils « module non présent », erreur photos.vbs, erreur 67 du téléphone…).
 
 ## Nouveautés v1.8.2
 
