@@ -47,6 +47,20 @@ def _round_points(x1, y1, x2, y2, radius):
             x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
 
 
+def _iconer(fenetre, fichier, identifiant):
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
+    except Exception:
+        pass
+    ico = Path(__file__).with_name(fichier)
+    if ico.is_file():
+        try:
+            fenetre.iconbitmap(default=str(ico))
+        except tk.TclError:
+            pass
+
+
 class RoundedPanel(tk.Frame):
     def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
         parent_bg = parent.cget("background") if "background" in parent.keys() else BG
@@ -179,6 +193,7 @@ class GestionReseau:
     def __init__(self, root: tk.Tk):
         self.root = root
         root.title("FloppyNexus · Gestion réseau")
+        _iconer(root, "floppynexus-reseau.ico", "FloppyNexus.Reseau")
         root.configure(bg=BG)
         root.geometry("760x880")
         root.minsize(660, 720)
