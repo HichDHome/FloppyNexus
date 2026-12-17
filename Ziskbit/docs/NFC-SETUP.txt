@@ -12,12 +12,13 @@ le navigateur (NFC) ou l'appareil photo (QR) suffisent.
 --------------------------------
 - Menu de l'icone Ziskbit -> "Serveur NFC" (il se lance en arriere-plan).
   Au premier lancement, nfc.json est cree a cote de nfc-serveur.py avec
-  un token secret genere automatiquement, la page des tags s'ouvre
-  dans ton navigateur, et une fenetre confirme l'adresse.
-- Astuce : le menu "Page des tags NFC" ouvre la page directement,
-  en gerant le token tout seul (et demarre le serveur si besoin).
-- La page des tags liste l'URL de chaque action et affiche les
-  QR codes prets a imprimer.
+  un token secret genere automatiquement ; une fenetre confirme le
+  demarrage.
+- Le volet "Tags NFC et QR codes" (menu -> "NFC et QR code") liste
+  l'URL de chaque action, affiche les QR codes prets a imprimer et
+  gere Renommer / Copier l'URL / Tester / Supprimer : c'est une vraie
+  fenetre, comme les autres volets Ziskbit (plus aucune page web cote
+  PC : le telephone n'a besoin que de la page d'ecriture).
 
 2. ADRESSE FIXE DU PC (IMPORTANT)
 ---------------------------------
@@ -47,9 +48,11 @@ L'URL des tags contient l'IP du PC : donnez-lui une adresse fixe.
 4. QR CODES
 -----------
 - Installez une fois : python -m pip install -r requirements-nfc.txt
-- La page des tags (etape 1) affiche alors un QR code par action.
-- Imprimez la page (Ctrl+P), decoupez, collez ou vous voulez : bureau,
-  chambre, frigo... Un scan avec l'appareil photo declenche l'action.
+- Le volet "Tags NFC et QR codes" affiche alors un QR code par action.
+- Pour imprimer, utilisez le PNG cree par le generateur
+  (disquettes/<nom>/qr-<nom>.png) : decoupez, collez ou vous voulez :
+  bureau, chambre, frigo... Un scan avec l'appareil photo declenche
+  l'action.
 - Gardez les QR codes chez vous : quiconque scanne le code peut lancer
   les actions du PC.
 
@@ -80,7 +83,7 @@ le Lanceur :
        une boite de dialogue propose ce nom : modifie-le ou garde-le
        (Annuler garde la proposition) ;
     2. ajoute l'action equivalente a nfc.json : elle apparait
-       aussitot dans la page des tags du serveur NFC ;
+       aussitot dans le volet "Tags NFC et QR codes" ;
     3. cree disquettes/<nom>/qr-<nom>.png, a imprimer.
 Un ballon de notification confirme l'enregistrement. Une disquette
 deja connue (meme contenu de launch.cfg) n'est jamais dupliquee.
@@ -97,14 +100,11 @@ RENOMMER UNE ACTION
 ------------------
 Le volet "Tags NFC et QR codes" (menu de l'icone du Lanceur) gere
 tout depuis une fenetre : carte par action avec QR, boutons
-Renommer / Copier l'URL / Tester / Supprimer.
-
-Sur la page des tags (web), chaque action a aussi un bouton "Renommer" :
-tape le nouveau nom (minuscules, chiffres, tirets) et valide.
-nfc.json, le sous-dossier disquette et le QR code sont mis a
-jour. Pratique pour sortir d'un nom du genre disquette-c81df38e.
-Apres renommage, reecris la puce ou reimprime le QR : l'ancienne
-URL ne repond plus.
+Renommer / Copier l'URL / Tester / Supprimer. "Renommer" demande le
+nouveau nom (minuscules, chiffres, tirets) : nfc.json, le
+sous-dossier disquette et le QR code sont mis a jour. Pratique pour
+sortir d'un nom du genre disquette-c81df38e. Apres renommage,
+reecris la puce ou reimprime le QR : l'ancienne URL ne repond plus.
 
 Le serveur NFC reLit nfc.json a chaque requete : une action generee
 fonctionne immediatement, sans redemarrer le serveur.
