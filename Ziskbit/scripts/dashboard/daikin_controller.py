@@ -91,7 +91,7 @@ class DaikinDashboard:
             except Exception:
                 pass
         self.root = tk.Tk()
-        self.root.title("Climat")
+        self.root.title("Ziskbit · Climat")
         self.root.geometry("1100x820")
         self.root.minsize(820, 620)
         self.root.configure(bg=BG)
