@@ -12,6 +12,7 @@ Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la mêm
 4. **`installateur/FloppyNexus.nsi`** — nouveau composant → nouvelle `Section` + description ; nouvelle release → `APPVERSION`. Les fichiers de `Floppy/` sont copiés automatiquement (`File /r build/programme`), mais vérifier raccourcis, icônes et règles de pare-feu.
 5. **`Floppy/docs/TUTORIELS.md`** — si la fonctionnalité demande une configuration utilisateur (Android, OpenRGB, réseau…).
 6. **Tests et vérifications** — `python -m py_compile` sur chaque `.py` touché, greps croisés des chemins (voir ci-dessous), `git status` propre avant commit (jamais de `git add -A`).
+7. **Toute nouvelle fenêtre/panneau GUI** — lui donner systématiquement : un titre complet (`FloppyNexus · <Nom>`), une **icône dédiée** (`Floppy/apps/*.ico`) et un identifiant Windows (`SetCurrentProcessExplicitAppUserModelID("FloppyNexus.<Nom>")`) via le helper `_iconer` — sinon la barre des tâches affiche l'icône Python générique.
 
 ## Arborescence (depuis le grand rangement)
 
