@@ -235,7 +235,7 @@ class AssistantTelephone:
     def _charger_qr(self, nom: str):
         candidats = [
             Path(__file__).resolve().parent / "qr-apps" / nom,
-            Path(__file__).resolve().parent.parent / "installateur" / "qr-apps" / nom,
+            Path(__file__).resolve().parents[2] / "installateur" / "qr-apps" / nom,
             Path(r"C:\Floppy\qr-apps") / nom,
         ]
         for chemin in candidats:
