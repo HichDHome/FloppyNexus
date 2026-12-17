@@ -14,6 +14,7 @@ from tkinter import messagebox, ttk
 from concurrent.futures import ThreadPoolExecutor
 
 import erreurs
+import interface
 import lampe as core
 import tinytuya
 
@@ -147,7 +148,7 @@ class LightController:
             except tk.TclError:
                 pass
         self.root.geometry("1120x880")
-        self.root.minsize(760, 560)
+        self.root.minsize(560, 420)
         self.root.configure(bg=BG)
         self._enable_aero_backdrop()
         self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
@@ -538,7 +539,8 @@ class LightController:
         self.pool.submit(run)
 
     def _build(self):
-        outer = ttk.Frame(self.root, padding=(30, 25))
+        parent = interface.volet_defilant(self.root, fond=BG)
+        outer = ttk.Frame(parent, padding=(30, 25))
         outer.pack(fill="both", expand=True)
         self.outer = outer
 

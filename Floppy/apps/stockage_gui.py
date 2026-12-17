@@ -23,6 +23,7 @@ from tkinter import ttk, messagebox, simpledialog
 import importlib.util
 
 import erreurs
+import interface
 
 BG = "#eff1f7"
 PANEL = "#ffffff"
@@ -207,7 +208,7 @@ class GestionReseau:
         _iconer(root, "floppynexus-reseau.ico", "FloppyNexus.Reseau")
         root.configure(bg=BG)
         root.geometry("760x880")
-        root.minsize(660, 720)
+        root.minsize(460, 380)
 
         self.base = f"http://127.0.0.1:{lire_port()}"
         self.disques = []
@@ -235,7 +236,8 @@ class GestionReseau:
                         padding=6)
 
     def _construire(self):
-        entete = RoundedPanel(self.root, pad=16)
+        parent = interface.volet_defilant(self.root)
+        entete = RoundedPanel(parent, pad=16)
         entete.pack(fill="x", padx=18, pady=(18, 8))
         tk.Label(entete.content, text="Gestion réseau", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 17)).pack(anchor="w")
@@ -253,7 +255,7 @@ class GestionReseau:
         self.statut = tk.Label(entete.content, text=" ", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
         self.statut.pack(anchor="w", pady=(8, 0))
 
-        formulaire = RoundedPanel(self.root, pad=16)
+        formulaire = RoundedPanel(parent, pad=16)
         formulaire.pack(fill="x", padx=18, pady=8)
         self.titre_form = tk.Label(formulaire.content, text="Nouveau disque", bg=PANEL, fg=TEXT,
                                    font=("Segoe UI Semibold", 11))
@@ -274,14 +276,14 @@ class GestionReseau:
         self.bouton_enregistrer.pack(side="left")
         PillButton(actions, "Annuler", self.annuler_edition).pack(side="left", padx=(8, 0))
 
-        self.panneau_liste = RoundedPanel(self.root, pad=16)
+        self.panneau_liste = RoundedPanel(parent, pad=16)
         self.panneau_liste.pack(fill="both", expand=True, padx=18, pady=(8, 18))
         tk.Label(self.panneau_liste.content, text="MES DISQUES", bg=PANEL, fg=MUTED,
                  font=("Segoe UI Semibold", 9)).pack(anchor="w")
         self.liste = tk.Frame(self.panneau_liste.content, bg=PANEL)
         self.liste.pack(fill="both", expand=True, pady=(8, 0))
 
-        sante = RoundedPanel(self.root, pad=14)
+        sante = RoundedPanel(parent, pad=14)
         sante.pack(fill="x", padx=18, pady=(0, 18))
         tk.Label(sante.content, text="SANTÉ DU RÉSEAU", bg=PANEL, fg=MUTED,
                  font=("Segoe UI Semibold", 9)).pack(anchor="w")
