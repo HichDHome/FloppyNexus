@@ -44,13 +44,13 @@ SEUIL_CC = 64
 # Pro) recrachent en continu des variations de +/- 1 ou 2 sans etre touches.
 # On n'emet une nouvelle valeur que si l'ecart avec la derniere valeur EMISE
 # atteint ce seuil ; une vraie rotation finit toujours par l'atteindre.
-SEUIL_GIGUE_CC = 3
+SEUIL_GIGUE_CC = 6
 # Zone morte des pots usés (ex : Trigger Finger Pro). Un pot « endormi »
 # (aucun mouvement accepté depuis SEJOUR_EVEIL_CC s) doit dériver de
 # SEUIL_REVEIL_CC d'un coup pour se réveiller : la gigue et la lente dérive
 # des encodeurs fatigués ne déclenchent plus rien, un vrai geste si.
 SEJOUR_EVEIL_CC = 2.0
-SEUIL_REVEIL_CC = 10
+SEUIL_REVEIL_CC = 16
 
 try:
     import mido
