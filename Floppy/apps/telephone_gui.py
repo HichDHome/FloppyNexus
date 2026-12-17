@@ -14,6 +14,8 @@ import os
 import socket
 import subprocess
 import threading
+
+import erreurs
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
@@ -172,7 +174,7 @@ class AssistantTelephone:
             FICHIER_CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
             self._statut(f"Enregistré dans {FICHIER_CONFIG.name} ✓")
         except OSError as exc:
-            self._statut(f"Enregistrement impossible : {exc}", erreur=True)
+            self._statut("Enregistrement impossible : " + erreurs.court(exc), erreur=True)
 
     def _statut(self, message: str, erreur: bool = False):
         self.statut.configure(text=message, fg=DANGER if erreur else "#22a06b" if "✓" in message else MUTED)

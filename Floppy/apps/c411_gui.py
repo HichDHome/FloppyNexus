@@ -10,6 +10,8 @@ import tkinter as tk
 import urllib.error
 import urllib.request
 import webbrowser
+
+import erreurs
 from pathlib import Path
 from tkinter import ttk
 
@@ -448,10 +450,10 @@ class SurveillanceC411:
             except urllib.error.HTTPError as exc:
                 message = ("Le service C411 qui tourne est une ancienne version : "
                            "copie le nouveau c411-service.py dans le dossier d'installation puis redémarre le service."
-                           if exc.code == 404 else f"HTTP {exc.code}")
+                           if exc.code == 404 else erreurs.http(exc.code))
                 self.root.after(0, lambda: self._afficher_torrents({"ok": False, "error": message}))
             except Exception as exc:
-                self.root.after(0, lambda: self._afficher_torrents({"ok": False, "error": str(exc)}))
+                self.root.after(0, lambda: self._afficher_torrents({"ok": False, "error": erreurs.court(exc)}))
         threading.Thread(target=travail, daemon=True).start()
         self.root.after(5000, self.poll_torrents)
 
@@ -582,9 +584,9 @@ class SurveillanceC411:
                 self.root.after(0, self._apres_enregistrement)
             except urllib.error.HTTPError as exc:
                 detail = exc.read().decode("utf-8", "replace")
-                self.root.after(0, lambda: self.statut_var.set(f"Refusé : {detail[:200]}"))
+                self.root.after(0, lambda: self.statut_var.set("Refusé par le service : " + detail[:150]))
             except Exception as exc:
-                self.root.after(0, lambda: self.statut_var.set(f"Échec : {exc}"))
+                self.root.after(0, lambda: self.statut_var.set("Échec : " + erreurs.court(exc)))
         threading.Thread(target=travail, daemon=True).start()
 
     def _apres_enregistrement(self):
@@ -600,7 +602,7 @@ class SurveillanceC411:
                 api_post(self.base, "/surveillances", self.jeton, {"surveillances": liste})
                 self.root.after(0, self.actualiser_surveillances)
             except Exception as exc:
-                self.root.after(0, lambda: self.statut_var.set(f"Échec : {exc}"))
+                self.root.after(0, lambda: self.statut_var.set("Échec : " + erreurs.court(exc)))
         threading.Thread(target=travail, daemon=True).start()
 
 
