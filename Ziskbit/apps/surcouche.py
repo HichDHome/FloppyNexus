@@ -14,7 +14,7 @@ limité à ~30 img/s quelle que soit la cadence MIDI.
 import queue
 import threading
 
-L, H = 270, 92
+L, H = 380, 128
 FOND = "#14181f"
 CONTOUR = "#39414e"
 TRANSPARENCE = "#010101"   # couleur clé : invisible
@@ -67,23 +67,23 @@ def _boucle(file):
     cv = tk.Canvas(root, width=L, height=H, bg=TRANSPARENCE, highlightthickness=0)
     cv.pack()
 
-    rayon = 22
+    rayon = 30
     pts = [2 + rayon, 2, L - 2 - rayon, 2, L - 2, 2, L - 2, 2 + rayon,
            L - 2, H - 2 - rayon, L - 2, H - 2, L - 2 - rayon, H - 2,
            2 + rayon, H - 2, 2, H - 2, 2, H - 2 - rayon, 2, 2 + rayon]
     cv.create_polygon(pts, smooth=True, fill=FOND, outline=CONTOUR, width=2)
 
-    cv.create_text(32, H // 2, text="", font=("Segoe UI Emoji", 23),
+    cv.create_text(36, H // 2, text="", font=("Segoe UI Emoji", 32),
                    fill=BLANC, anchor="w")
-    cv.create_text(68, H // 2, text="", font=("Segoe UI", 13),
-                   fill=BLANC, anchor="w", width=112)
-    anneau_fond = cv.create_arc(L - 82, H // 2 - 29, L - 22, H // 2 + 29,
+    cv.create_text(112, H // 2, text="", font=("Segoe UI", 18),
+                   fill=BLANC, anchor="w", width=160)
+    anneau_fond = cv.create_arc(L - 118, H // 2 - 40, L - 30, H // 2 + 40,
                                 style="arc", start=90, extent=-360,
-                                outline=CONTOUR, width=5)
-    anneau = cv.create_arc(L - 82, H // 2 - 29, L - 22, H // 2 + 29,
+                                outline=CONTOUR, width=7)
+    anneau = cv.create_arc(L - 118, H // 2 - 40, L - 30, H // 2 + 40,
                            style="arc", start=90, extent=0,
-                           outline=ACCENT, width=5)
-    texte_pct = cv.create_text(L - 52, H // 2, text="", font=("Segoe UI", 12, "bold"),
+                           outline=ACCENT, width=7)
+    texte_pct = cv.create_text(L - 74, H // 2, text="", font=("Segoe UI", 17, "bold"),
                                fill=BLANC)
     picto_id, titre_id = 2, 3  # 2e et 3e éléments créés (après la pilule)
 
