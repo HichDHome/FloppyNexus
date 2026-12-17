@@ -111,6 +111,10 @@ try {
         foreach ($f in @('FloppyNexusPanel.ini', 'Launch.vbs', 'Camera.ps1')) {
             Copy-Item (Join-Path $dossierRain $f) (Join-Path $skins $f) -Force
         }
+        if (Test-Path (Join-Path $dossierRain 'Meteo')) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Meteo') | Out-Null
+            Copy-Item (Join-Path $dossierRain 'Meteo\*') (Join-Path $skins 'Meteo\') -Recurse -Force
+        }
         New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Lanceur') | Out-Null
         Copy-Item (Join-Path $dossierRain 'Lanceur\Lanceur.ini') (Join-Path $skins 'Lanceur\Lanceur.ini') -Force
         $rainmeter = 'C:\Program Files\Rainmeter\Rainmeter.exe'
