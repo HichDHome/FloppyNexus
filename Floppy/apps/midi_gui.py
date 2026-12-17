@@ -1,0 +1,724 @@
+# -*- coding: utf-8 -*-
+"""Volet « MIDI » de FloppyNexus : pilotage des contrôleurs MIDI.
+
+Deux volets dessinés d'après les layouts (Trigger Finger Pro, KeyLab
+Essential 49 MK4), éditeur d'actions complet (programme, disquette .cfg,
+site web, raccourci clavier), banques A/B/C/D, profils automatiques par
+fenêtre active, MIDI Learn en un clic et journal en direct. Démarre tout
+seul le service d'écoute (midi-nexus.py) s'il ne tourne pas encore.
+"""
+
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tkinter as tk
+import urllib.error
+import urllib.request
+from pathlib import Path
+from tkinter import ttk
+
+import erreurs
+import interface
+
+DOSSIER = Path(__file__).resolve().parent
+CHEMIN_SERVICE = DOSSIER / "midi-nexus.py"
+URL_ETAT = "http://127.0.0.1:8416/etat"
+FICHIER_LEARN = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "floppynexus_midi_learn.json"
+
+BG = "#eff1f7"
+PANEL = "#ffffff"
+TEXT = "#202943"
+MUTED = "#78829a"
+ACCENT = "#5868f5"
+TEAL = "#219991"
+DANGER = "#d65e7c"
+LINE = "#e1e5ef"
+INACTIF = "#cdd3e3"
+
+TYPES_ACTIONS = [
+    ("none", "Aucune (contrôle libre)"),
+    ("launch_exe", "Lancer un programme (.exe)"),
+    ("disquette", "Lancer une disquette (.cfg)"),
+    ("url", "Ouvrir un site web"),
+    ("hotkey", "Raccourci clavier (ex : OBS, DAW)"),
+]
+
+MOTS_CLES_PORTS = {
+    "m-audio-trigger-finger-pro": ("trigger", "m-audio"),
+    "arturia-keylab-essential-49-mk4": ("keylab", "arturia"),
+}
+
+_spec = importlib.util.spec_from_file_location("midi_nexus", CHEMIN_SERVICE)
+midi_nexus = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(midi_nexus)
+
+
+def appareil_du_port(nom_port: str):
+    bas = nom_port.lower()
+    for identifiant, mots in MOTS_CLES_PORTS.items():
+        if any(mot in bas for mot in mots):
+            return identifiant
+    return None
+
+
+def charger_layouts() -> dict:
+    layouts = {}
+    for identifiant in midi_nexus._APPAREILS:
+        chemin = DOSSIER / "layouts" / f"{identifiant}.json"
+        try:
+            layouts[identifiant] = json.loads(chemin.read_text(encoding="utf-8-sig"))
+        except Exception:
+            layouts[identifiant] = {"device_id": identifiant, "name": identifiant, "controls": []}
+    return layouts
+
+
+def _round_points(x1, y1, x2, y2, radius):
+    return x1 + radius, y1, x2 - radius, y1, x2, y1 + radius, x2, y2 - radius, \
+        x2 - radius, y2, x1 + radius, y2, x1, y2 - radius, x1, y1 + radius
+
+
+def _iconer(fenetre, fichier, identifiant):
+    try:
+        fenetre.iconbitmap(str(DOSSIER / fichier))
+    except Exception:
+        try:
+            if os.name == "nt":
+                fenetre.iconbitmap(str(DOSSIER / "floppynexus-reseau.ico"))
+        except Exception:
+            pass
+
+
+class RoundedPanel(tk.Frame):
+    """Panneau clair aux coins doux (même style que les autres volets)."""
+
+    def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
+        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
+        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
+        self.fill, self.pad, self.radius, self.shadow = fill, pad, radius, shadow
+        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
+        self.canvas.pack(fill="both", expand=True)
+        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
+        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
+        self.canvas.bind("<Configure>", self._resize)
+        self.content.bind("<Configure>", self._content_resize)
+        self._background = []
+
+    def _content_resize(self, event=None):
+        height = self.content.winfo_reqheight() + self.pad * 2 + 5
+        if abs(self.canvas.winfo_height() - height) > 2:
+            self.canvas.configure(height=height)
+        self._draw()
+
+    def _resize(self, event):
+        self.canvas.coords(self.window, self.pad, self.pad)
+        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
+        self._draw(event.width, event.height)
+
+    def _draw(self, width=None, height=None):
+        width = width or self.canvas.winfo_width()
+        height = height or self.canvas.winfo_height()
+        if width < 3 or height < 3:
+            return
+        for item in self._background:
+            self.canvas.delete(item)
+        self._background.clear()
+        if self.shadow:
+            ombre = self.canvas.create_polygon(
+                *_round_points(3, 5, width - 3, height - 2, self.radius),
+                smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
+            self._background.append(ombre)
+        panneau = self.canvas.create_polygon(
+            *_round_points(2, 1, width - 4, height - 6, self.radius),
+            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
+        self._background.append(panneau)
+        if self.shadow:
+            self.canvas.tag_lower(ombre)
+            self.canvas.tag_raise(panneau, ombre)
+        self.canvas.tag_raise(self.window, panneau)
+
+
+class PillButton(tk.Canvas):
+    """Bouton doux façon mobile (même style que les autres volets)."""
+
+    PALETTES = {
+        "accent": ("#5868f5", "#ffffff"),
+        "primary": ("#202943", "#ffffff"),
+        "quiet": ("#eff1f7", "#303b58"),
+        "valider": ("#219991", "#ffffff"),
+        "danger": ("#d65e7c", "#ffffff"),
+    }
+
+    def __init__(self, parent, text, command, variant="quiet", width=None, height=36):
+        self.label, self.command, self.variant = text, command, variant
+        self.button_width = width or max(72, len(text) * 7 + 28)
+        self.button_height = height
+        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
+        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self._paint(False)
+        self.bind("<Enter>", lambda _e: self._paint(True))
+        self.bind("<Leave>", lambda _e: self._paint(False))
+        self.bind("<ButtonRelease-1>", self._click)
+
+    def _paint(self, hover):
+        bg, fg = self.PALETTES[self.variant]
+        if hover:
+            bg = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0",
+                  "valider": "#2bb3a9", "danger": "#e1738f"}[self.variant]
+        self.delete("all")
+        self.create_polygon(*_round_points(1, 1, self.button_width - 1, self.button_height - 1,
+                                           self.button_height / 2),
+                            smooth=True, splinesteps=16, fill=bg, outline="")
+        self.create_text(self.button_width / 2, self.button_height / 2, text=self.label,
+                         fill=fg, font=("Segoe UI Semibold", 9))
+
+    def _click(self, _event):
+        if self.command:
+            self.command()
+
+    def set_text(self, text):
+        self.label = text
+        self._paint(False)
+
+
+class VoletMidi:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        self.deck = midi_nexus.charger_deck()
+        self.layouts = charger_layouts()
+        self.appareil_actif = next(iter(self.layouts))
+        self.controle_actif = None
+        self.apprentissage = False
+        self.service_proc = None
+        self.dernier_etat = {}
+
+        root.title("FloppyNexus — MIDI")
+        root.configure(bg=BG)
+        root.geometry("960x860")
+        root.minsize(760, 620)
+        _iconer(root, "floppynexus-reseau.ico", "midi")
+        root.protocol("WM_DELETE_WINDOW", self._fermer)
+
+        parent = interface.volet_defilant(root)
+        self._construire(parent)
+        self.demarrer_service(silencieux=True)
+        self._poll()
+
+    # ------------------------------------------------------------------
+    # Construction de l'interface
+    # ------------------------------------------------------------------
+
+    def _construire(self, parent):
+        self._entete(parent)
+        self._bande_controles(parent)
+        self.panels_appareils = []
+        for identifiant, layout in self.layouts.items():
+            self._volet_appareil(parent, identifiant, layout)
+        self._editeur(parent)
+        self._journal_panel(parent)
+
+    def _entete(self, parent):
+        entete = RoundedPanel(parent)
+        entete.pack(fill="x", padx=18, pady=(18, 8))
+        c = entete.content
+        tk.Label(c, text="MIDI — contrôleurs & lanceurs physiques", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 15)).pack(anchor="w")
+        self.statut = tk.Label(c, text="Vérification du service...", bg=PANEL, fg=MUTED,
+                               font=("Segoe UI", 9), anchor="w", justify="left")
+        self.statut.pack(anchor="w", pady=(4, 8))
+        boutons = tk.Frame(c, bg=PANEL)
+        boutons.pack(anchor="w")
+        self.bouton_service = PillButton(boutons, "Arrêter le service", self._basculer_service, "quiet")
+        self.bouton_service.pack(side="left", padx=(0, 8))
+        self.bouton_learn = PillButton(boutons, "Apprendre un contrôle (MIDI Learn)", self._basculer_learn, "accent")
+        self.bouton_learn.pack(side="left")
+        tk.Label(c, text="Appuie sur le pad ou le fader à assigner : il est capté au vol, puis tu choisis son action.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(6, 0))
+
+    def _bande_controles(self, parent):
+        bande = RoundedPanel(parent)
+        bande.pack(fill="x", padx=18, pady=8)
+        c = bande.content
+        ligne = tk.Frame(c, bg=PANEL)
+        ligne.pack(anchor="w")
+        tk.Label(ligne, text="Banque :", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 10)).pack(side="left", padx=(0, 8))
+        self.boutons_banques = {}
+        for b in midi_nexus.BANQUES:
+            bouton = PillButton(ligne, f"Banque {b}", lambda bb=b: self._choisir_banque(bb), "quiet", width=92)
+            bouton.pack(side="left", padx=3)
+            self.boutons_banques[b] = bouton
+        tk.Label(c, text="Le profil des fenêtres (OBS, DAW...) reste automatique : dès qu'une application "
+                         "connue est au premier plan, ses mappings passent devant la banque.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(6, 0))
+
+    def _volet_appareil(self, parent, identifiant, layout):
+        nom = layout.get("name") or identifiant
+        panneau = RoundedPanel(parent)
+        panneau.pack(fill="x", padx=18, pady=8)
+        c = panneau.content
+        tk.Label(c, text=nom, bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(anchor="w")
+        tk.Label(c, text="Clique sur un contrôle pour lui donner une action.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
+
+        hauteur_legende = 46
+        ratio = float(layout.get("aspect_ratio", 3.0))
+        canvas = tk.Canvas(c, bg=PANEL, bd=0, highlightthickness=0, height=200)
+        canvas.pack(fill="x", pady=(6, 0))
+        canvas.hauteur_legende = hauteur_legende
+        canvas.identifiant = identifiant
+        canvas.ratio = ratio
+        canvas.items = {}
+        canvas.bind("<Configure>", lambda event, cv=canvas: self._dessiner_appareil(cv))
+        canvas.bind("<Button-1>", lambda event, cv=canvas: self._clic_appareil(event, cv))
+        self.panels_appareils.append(canvas)
+
+    def _dessiner_appareil(self, canvas: tk.Canvas):
+        canvas.delete("all")
+        canvas.items = {}
+        largeur = canvas.winfo_width()
+        if largeur < 20:
+            return
+        layout = self.layouts[canvas.identifiant]
+        controls = layout.get("controls", [])
+        ratio = float(layout.get("aspect_ratio", 3.0))
+        hauteur = max(80, int(largeur / ratio)) + canvas.hauteur_legende
+        if abs(int(canvas.cget("height")) - hauteur) > 2:
+            canvas.configure(height=hauteur)
+            return
+        h_controles = hauteur - canvas.hauteur_legende
+        marge = 10
+        largeur_utile = largeur - 2 * marge
+
+        canvas.create_rectangle(2, 2, largeur - 3, h_controles + 8, fill="#f4f6fb", outline=LINE)
+
+        for ctrl in controls:
+            rect = ctrl.get("rect") or {}
+            groupe = str(ctrl.get("group", ""))
+            if groupe.startswith("keys"):
+                couleur, texte = "#dfe3ee", ""
+            else:
+                entry = self._entry_vue(ctrl.get("id"), canvas.identifiant)
+                if ctrl.get("id") == self.controle_actif and self.appareil_actif == canvas.identifiant:
+                    couleur = ACCENT
+                elif entry and midi_nexus.entry_valide(entry):
+                    couleur = TEAL
+                else:
+                    couleur = INACTIF
+                texte = str((entry or {}).get("badge") or "")
+            x = marge + float(rect.get("x", 0)) * largeur_utile
+            y = 4 + float(rect.get("y", 0)) * h_controles
+            w = max(6, float(rect.get("w", 0.05)) * largeur_utile)
+            h = max(6, float(rect.get("h", 0.05)) * h_controles)
+            forme = ctrl.get("shape", "rect")
+            if forme == "circle":
+                item = canvas.create_oval(x, y, x + w, y + w * 0.5, fill=couleur, outline="", width=0)
+            else:
+                item = canvas.create_rectangle(x, y, x + w, y + h, fill=couleur,
+                                               outline="#ffffff" if couleur != ACCENT else ACCENT, width=2)
+            canvas.items[item] = ctrl
+            if texte and w > 24:
+                canvas.create_text(x + w / 2, y + h / 2, text=texte, fill="#ffffff",
+                                   font=("Segoe UI", 7), width=w)
+
+    def _clic_appareil(self, event, canvas: tk.Canvas):
+        closest = canvas.find_closest(event.x, event.y)
+        if not closest:
+            return
+        ctrl = canvas.items.get(closest[0])
+        if not ctrl:
+            return
+        self.appareil_actif = canvas.identifiant
+        self.controle_actif = ctrl.get("id")
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+        self._charger_editeur()
+        self._maj_statut()
+
+    def _editeur(self, parent):
+        panneau = RoundedPanel(parent)
+        panneau.pack(fill="x", padx=18, pady=8)
+        c = panneau.content
+        ligne_titre = tk.Frame(c, bg=PANEL)
+        ligne_titre.pack(anchor="w", fill="x")
+        tk.Label(ligne_titre, text="Éditeur d'action", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 11)).pack(side="left")
+        self.label_vue = tk.Label(ligne_titre, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
+        self.label_vue.pack(side="right")
+
+        ligne_vue = tk.Frame(c, bg=PANEL)
+        ligne_vue.pack(anchor="w", pady=(4, 2))
+        tk.Label(ligne_vue, text="Modifier :", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 9)).pack(side="left", padx=(0, 6))
+        self.vue_var = tk.StringVar()
+        self.combo_vue = ttk.Combobox(ligne_vue, textvariable=self.vue_var, state="readonly", width=32)
+        self.combo_vue.pack(side="left")
+        self.combo_vue.bind("<<ComboboxSelected>>", lambda _e: self._maj_tout())
+        tk.Label(c, text="Les mappings mis dans un profil ne s'activent que lorsque cette application est au premier plan.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
+
+        grille = tk.Frame(c, bg=PANEL)
+        grille.pack(fill="x", pady=(8, 0))
+        grille.columnconfigure(1, weight=1)
+
+        tk.Label(grille, text="Nom affiché", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=2)
+        self.champ_titre = ttk.Entry(grille)
+        self.champ_titre.grid(row=0, column=1, sticky="we", padx=8, pady=2)
+
+        tk.Label(grille, text="Type d'action", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=2)
+        self.type_var = tk.StringVar()
+        self.combo_type = ttk.Combobox(grille, textvariable=self.type_var, state="readonly",
+                                       values=[libelle for _t, libelle in TYPES_ACTIONS])
+        self.combo_type.current(0)
+        self.combo_type.grid(row=1, column=1, sticky="we", padx=8, pady=2)
+        self.combo_type.bind("<<ComboboxSelected>>", lambda _e: self._maj_champs_type())
+
+        tk.Label(grille, text="Cible", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=2, column=0, sticky="w", pady=2)
+        ligne_cible = tk.Frame(grille, bg=PANEL)
+        ligne_cible.grid(row=2, column=1, sticky="we", padx=8, pady=2)
+        ligne_cible.columnconfigure(0, weight=1)
+        self.champ_cible = ttk.Entry(ligne_cible)
+        self.champ_cible.grid(row=0, column=0, sticky="we")
+        self.bouton_parcourir = PillButton(ligne_cible, "Parcourir...", self._parcourir, "quiet", height=30)
+        self.bouton_parcourir.grid(row=0, column=1, padx=(6, 0))
+
+        tk.Label(grille, text="Arguments / touches", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=2)
+        self.champ_args = ttk.Entry(grille)
+        self.champ_args.grid(row=3, column=1, sticky="we", padx=8, pady=2)
+
+        tk.Label(grille, text="Badge Rainmeter", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=4, column=0, sticky="w", pady=2)
+        self.champ_badge = ttk.Entry(grille)
+        self.champ_badge.grid(row=4, column=1, sticky="we", padx=8, pady=2)
+
+        self.var_mappe = tk.BooleanVar(value=True)
+        ttk.Checkbutton(grille, text="Action active (mappée)", variable=self.var_mappe).grid(row=5, column=1, sticky="w", pady=(2, 0))
+
+        self.aide_type = tk.Label(c, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=860, justify="left")
+        self.aide_type.pack(anchor="w", pady=(6, 2))
+
+        boutons = tk.Frame(c, bg=PANEL)
+        boutons.pack(anchor="w", pady=(2, 0))
+        PillButton(boutons, "Tester", self._tester, "accent").pack(side="left", padx=(0, 8))
+        PillButton(boutons, "Enregistrer", self._enregistrer, "valider").pack(side="left", padx=(0, 8))
+        PillButton(boutons, "Effacer le mapping", self._effacer, "danger").pack(side="left")
+
+    def _journal_panel(self, parent):
+        panneau = RoundedPanel(parent)
+        panneau.pack(fill="x", padx=18, pady=(8, 18))
+        c = panneau.content
+        tk.Label(c, text="Journal en direct", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 11)).pack(anchor="w")
+        self.zone_journal = tk.Text(c, height=7, bg="#f6f8fc", fg=TEXT, relief="flat",
+                                    font=("Consolas", 8), state="disabled", wrap="word")
+        self.zone_journal.pack(fill="x", pady=(6, 0))
+
+    # ------------------------------------------------------------------
+    # Logique
+    # ------------------------------------------------------------------
+
+    def _vues_disponibles(self) -> list:
+        vues = [f"Banque {b}" for b in midi_nexus.BANQUES]
+        for identifiant in self.layouts:
+            for profil in sorted(self.deck["appareils"].get(identifiant, {}).get("profils", {})):
+                if f"Profil · {profil}" not in vues:
+                    vues.append(f"Profil · {profil}")
+        return vues
+
+    def _vue_courante(self):
+        vue = self.vue_var.get() if getattr(self, "vue_var", None) else ""
+        if vue.startswith("Profil · "):
+            return ("profil", vue[9:])
+        banque = vue[7:] if vue.startswith("Banque ") else self.deck.get("banque", "A")
+        return ("banque", banque)
+
+    def _entry_vue(self, control_id, appareil_id=None):
+        genre, valeur = self._vue_courante()
+        appareil = self.deck["appareils"].setdefault(
+            appareil_id or self.appareil_actif, {"banques": {}, "profils": {}})
+        if genre == "profil":
+            return appareil.get("profils", {}).get(valeur, {}).get(control_id)
+        return appareil.get("banques", {}).get(valeur, {}).get(control_id)
+
+    def _ecrire_vue(self, control_id, entry):
+        genre, valeur = self._vue_courante()
+        appareil = self.deck["appareils"].setdefault(
+            self.appareil_actif, {"banques": {b: {} for b in midi_nexus.BANQUES}, "profils": {}})
+        if genre == "profil":
+            appareil.setdefault("profils", {}).setdefault(valeur, {})[control_id] = entry
+        else:
+            banques = appareil.setdefault("banques", {})
+            for b in midi_nexus.BANQUES:
+                banques.setdefault(b, {})
+            banques[valeur][control_id] = entry
+
+    def _choisir_banque(self, banque):
+        self.deck["banque"] = banque
+        midi_nexus.enregistrer_deck(self.deck)
+        self._maj_tout()
+
+    def _maj_boutons_banque(self):
+        for b, bouton in self.boutons_banques.items():
+            actif = self.deck.get("banque", "A") == b and not self._vue_courante()[0] == "profil"
+            bouton.variant = "accent" if actif else "quiet"
+            bouton._paint(False)
+
+    def _basculer_service(self):
+        if self.dernier_etat.get("actif"):
+            try:
+                urllib.request.urlopen("http://127.0.0.1:8416/arreter", timeout=3).read()
+            except Exception as exc:
+                erreurs.afficher(self.root, "MIDI", exc, "l'arrêt du service")
+            self.service_proc = None
+            self.bouton_service.set_text("Démarrer le service")
+        else:
+            self.demarrer_service()
+
+    def demarrer_service(self, silencieux=False):
+        try:
+            urllib.request.urlopen(URL_ETAT, timeout=1.2).read()
+            if not silencieux:
+                self.statut.config(text="Le service MIDI tourne déjà.", fg=TEAL)
+            return
+        except Exception:
+            pass
+        try:
+            self.service_proc = subprocess.Popen(
+                [sys.executable, str(CHEMIN_SERVICE)], cwd=str(DOSSIER),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception as exc:
+            if not silencieux:
+                erreurs.afficher(self.root, "MIDI", exc, "le démarrage du service")
+            return
+        if not silencieux:
+            self.statut.config(text="Service démarré — connexion aux contrôleurs...", fg=TEAL)
+
+    def _basculer_learn(self):
+        if self.apprentissage:
+            self._stop_learn()
+            return
+        try:
+            FICHIER_LEARN.write_text(json.dumps({"active": True}, indent=2), encoding="utf-8")
+        except OSError as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "l'activation du MIDI Learn")
+            return
+        self.apprentissage = True
+        self.bouton_learn.set_text("Apprentissage... (touche un pad)")
+        self.bouton_learn.variant = "valider"
+        self.bouton_learn._paint(False)
+        self._maj_statut()
+
+    def _stop_learn(self):
+        try:
+            FICHIER_LEARN.unlink(missing_ok=True)
+        except OSError:
+            pass
+        self.apprentissage = False
+        self.bouton_learn.set_text("Apprendre un contrôle (MIDI Learn)")
+        self.bouton_learn.variant = "accent"
+        self.bouton_learn._paint(False)
+
+    def _sur_apprentissage(self, signature: str, port: str):
+        identifiant = appareil_du_port(port)
+        cible = None
+        for id_app, table in midi_nexus.signatures_par_appareil(self.layouts).items():
+            if identifiant and id_app != identifiant:
+                continue
+            if signature in table:
+                cible = (id_app, table[signature])
+                break
+        self._stop_learn()
+        if not cible:
+            self.statut.config(text=f"Message capté ({signature}) : aucun contrôle connu ne correspond.", fg=DANGER)
+            return
+        self.appareil_actif, self.controle_actif = cible
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+        self._charger_editeur()
+        self._maj_statut()
+
+    # --- éditeur ----------------------------------------------------------
+
+    def _charger_editeur(self):
+        if not self.controle_actif:
+            self.label_vue.config(text="Choisis d'abord un contrôle sur un des deux contrôleurs.")
+            return
+        entry = self._entry_vue(self.controle_actif) or {}
+        self.champ_titre.delete(0, "end")
+        self.champ_titre.insert(0, str(entry.get("titre") or ""))
+        type_action = str(entry.get("type") or "none")
+        self.type_var.set(dict(TYPES_ACTIONS).get(type_action, TYPES_ACTIONS[0][1]))
+        self.champ_cible.delete(0, "end")
+        self.champ_cible.insert(0, str(entry.get("cible") or ""))
+        self.champ_args.delete(0, "end")
+        self.champ_args.insert(0, str(entry.get("args") or ""))
+        self.champ_badge.delete(0, "end")
+        self.champ_badge.insert(0, str(entry.get("badge") or ""))
+        self.var_mappe.set(bool(entry.get("mapped", False)))
+        self._maj_champs_type()
+        self._maj_vues()
+
+    def _maj_vues(self):
+        valeurs = self._vues_disponibles()
+        self.combo_vue["values"] = valeurs
+        genre, valeur = self._vue_courante()
+        cible = (f"Profil · {valeur}" if genre == "profil" else f"Banque {valeur}")
+        if cible not in valeurs:
+            cible = valeurs[0]
+        self.combo_vue.set(cible)
+        nom_controle = self.controle_actif or "—"
+        nom_appareil = self.layouts.get(self.appareil_actif, {}).get("name", self.appareil_actif)
+        self.label_vue.config(text=f"{nom_appareil} · {nom_controle}")
+
+    def _maj_champs_type(self):
+        type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
+        if type_action == "launch_exe":
+            self.aide_type.config(text="Chemin du programme à lancer (.exe). Arguments : séparés par des espaces, ex : WMP --minimized.")
+        elif type_action == "disquette":
+            self.aide_type.config(text="Fichier .cfg au format disquette FloppyNexus (type= exe, url ou steam ; app=, url=, appid=...).")
+        elif type_action == "url":
+            self.aide_type.config(text="Adresse complète, ex : https://youtube.com/tv")
+        elif type_action == "hotkey":
+            self.aide_type.config(text="Touches séparées par des espaces, ex : ctrl shift f1 — envoyées à la fenêtre active (OBS, FL Studio...).")
+        else:
+            self.aide_type.config(text="Contrôle libre : il ne déclenche rien mais reste visible et assignable plus tard.")
+
+    def _parcourir(self):
+        type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
+        from tkinter import filedialog
+        if type_action == "launch_exe":
+            chemin = filedialog.askopenfilename(title="Programme à lancer",
+                                                filetypes=[("Programmes", "*.exe"), ("Tous", "*.*")])
+        else:
+            chemin = filedialog.askopenfilename(title="Disquette (fichier .cfg)",
+                                                filetypes=[("Configurations", "*.cfg"), ("Tous", "*.*")])
+        if chemin:
+            self.champ_cible.delete(0, "end")
+            self.champ_cible.insert(0, chemin)
+
+    def _entry_depuis_formulaire(self) -> dict:
+        type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
+        return {
+            "mapped": bool(self.var_mappe.get()) and type_action != "none",
+            "titre": self.champ_titre.get().strip(),
+            "badge": self.champ_badge.get().strip(),
+            "type": type_action,
+            "cible": self.champ_cible.get().strip(),
+            "args": self.champ_args.get().strip(),
+        }
+
+    def _tester(self):
+        if not self.controle_actif:
+            self.statut.config(text="Choisis d'abord un contrôle à tester.", fg=DANGER)
+            return
+        entry = self._entry_depuis_formulaire()
+        ok = midi_nexus.executer_action(entry, self.appareil_actif, self.controle_actif, {})
+        self.statut.config(
+            text=("Action lancée : vérifie le résultat à l'écran." if ok
+                  else "Rien à lancer : choisis un type d'action et une cible valide."),
+            fg=TEAL if ok else DANGER)
+
+    def _enregistrer(self):
+        if not self.controle_actif:
+            self.statut.config(text="Choisis d'abord un contrôle à enregistrer.", fg=DANGER)
+            return
+        self._ecrire_vue(self.controle_actif, self._entry_depuis_formulaire())
+        try:
+            midi_nexus.enregistrer_deck(self.deck)
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement du mapping")
+            return
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+        self._maj_vues()
+        self.statut.config(text=f"Mapping enregistré ({self.controle_actif}) — actif immédiatement, sans redémarrage.", fg=TEAL)
+
+    def _effacer(self):
+        if not self.controle_actif:
+            return
+        self._ecrire_vue(self.controle_actif, {"mapped": False, "titre": "", "badge": "",
+                                               "type": "none", "cible": "", "args": ""})
+        try:
+            midi_nexus.enregistrer_deck(self.deck)
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "l'effacement du mapping")
+            return
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+        self._charger_editeur()
+        self.statut.config(text=f"Mapping effacé ({self.controle_actif}).", fg=TEAL)
+
+    # --- rafraîchissement ---------------------------------------------------
+
+    def _maj_statut(self):
+        etat = self.dernier_etat
+        if not etat.get("actif"):
+            self.statut.config(text="Service MIDI arrêté — les contrôleurs sont ignorés.", fg=DANGER)
+            return
+        if not etat.get("mido"):
+            self.statut.config(text="Bibliothèque mido absente : réinstalle FloppyNexus avec l'option « Contrôleurs MIDI ».", fg=DANGER)
+            return
+        ports = ", ".join(etat.get("ports") or []) or "aucun contrôleur branché"
+        profil = etat.get("profil") or "global"
+        couleur = TEAL if ports != "aucun contrôleur branché" else MUTED
+        self.statut.config(
+            text=f"Service actif · Banque {etat.get('banque', 'A')} · Profil : {profil} · {ports}", fg=couleur)
+
+    def _poll(self):
+        try:
+            with urllib.request.urlopen(URL_ETAT, timeout=1.2) as reponse:
+                etat = json.loads(reponse.read().decode("utf-8"))
+            self.dernier_etat = etat if isinstance(etat, dict) else {}
+            self.bouton_service.set_text("Arrêter le service" if self.dernier_etat.get("actif") else "Démarrer le service")
+        except Exception:
+            self.dernier_etat = {"actif": False}
+
+        if self.apprentissage:
+            try:
+                donnees = json.loads(FICHIER_LEARN.read_text(encoding="utf-8"))
+                if donnees.get("captured_signature"):
+                    self._sur_apprentissage(donnees["captured_signature"], donnees.get("captured_port", ""))
+            except FileNotFoundError:
+                pass
+            except Exception:
+                pass
+
+        self._maj_boutons_banque()
+        self._maj_statut()
+        self._rafraichir_journal()
+        self.root.after(1000, self._poll)
+
+    def _rafraichir_journal(self):
+        lignes = (self.dernier_etat or {}).get("journal") or []
+        texte = "\n".join(lignes[-40:])
+        courant = self.zone_journal.get("1.0", "end").strip()
+        if texte.strip() != courant:
+            self.zone_journal.config(state="normal")
+            self.zone_journal.delete("1.0", "end")
+            self.zone_journal.insert("1.0", texte)
+            self.zone_journal.see("end")
+            self.zone_journal.config(state="disabled")
+
+    def _maj_tout(self):
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+        self._charger_editeur()
+        self._maj_boutons_banque()
+
+    def _fermer(self):
+        try:
+            self.deck = midi_nexus.charger_deck()
+        except Exception:
+            pass
+        self.root.destroy()
+
+
+def main():
+    root = tk.Tk()
+    VoletMidi(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

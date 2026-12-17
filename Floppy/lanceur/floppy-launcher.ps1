@@ -790,6 +790,8 @@ $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
 $itemStockage = [System.Windows.Forms.ToolStripMenuItem]::new("Gestion réseau (disques)")
 [void]$menu.Items.Add($itemStockage)
+$itemMidi = [System.Windows.Forms.ToolStripMenuItem]::new("MIDI (contr" + [char]244 + "leurs)")
+[void]$menu.Items.Add($itemMidi)
 # Toute la partie NFC / QR code est regroupee dans un sous-menu
 $menuNfc = [System.Windows.Forms.ToolStripMenuItem]::new("NFC et QR code")
 [void]$menu.Items.Add($menuNfc)
@@ -862,6 +864,16 @@ $itemStockage.Add_Click({
     } catch {
         Write-Log "  -> ERREUR interface gestion reseau : $($_.Exception.Message)"
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Gestion réseau', 'OK', 'Error') | Out-Null
+    }
+})
+$itemMidi.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Apps 'midi_gui.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Interface introuvable : $guiPath" }
+        Start-FloppyGui -Fichier $guiPath -Titre 'MIDI'
+    } catch {
+        Write-Log "  -> ERREUR interface midi : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'MIDI', 'OK', 'Error') | Out-Null
     }
 })
 $itemDaikin.Add_Click({
