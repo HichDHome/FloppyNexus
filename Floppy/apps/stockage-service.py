@@ -255,7 +255,7 @@ def infos_disque(chemin: str) -> tuple[str, int]:
             libre, total = quota
             texte = f"{libre / 1024 ** 3:.1f} Go libres / {total / 1024 ** 3:.0f} Go".replace(".", ",")
             return texte, int(round(100 - 100 * libre / total))
-        return "Connecté — espace non communiqué par le téléphone", 0
+        return "Connecté (quota inconnu)", 0
     try:
         usage = shutil.disk_usage(chemin)
     except OSError:
