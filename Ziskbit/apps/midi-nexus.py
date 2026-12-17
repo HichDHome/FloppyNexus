@@ -420,7 +420,7 @@ def piloter_voicemeeter(entry, valeur=None):
     """Pilotage Voicemeter : cible = paramètre exact (Strip[0].Gain, Strip[1].Mute...).
 
     Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1),
-    ou vide pour piloter un Gain en continu avec la valeur MIDI (0-127 → -60/+12 dB).
+    ou vide pour piloter un Gain en continu avec la valeur MIDI (0-127 → -60/0 dB).
     """
     dll = voicemeeter_dll()
     if dll is None:
@@ -454,7 +454,8 @@ def piloter_voicemeeter(entry, valeur=None):
                 "(ex : 1), ou laisse vide pour piloter un Gain avec le fader/knob."
             )
     elif ".gain" in parametre.lower():
-        fixe = -60.0 + (max(0, min(127, int(valeur))) / 127.0) * 72.0
+        # Plage -60 → 0 dB : impossible de saturer le gain par accident.
+        fixe = -60.0 + (max(0, min(127, int(valeur))) / 127.0) * 60.0
     else:
         fixe = 1.0 if valeur > 0 else 0.0
     if dll.Voicemeeter_SetParameterFloat(cle, ctypes.c_float(fixe)) < 0:
