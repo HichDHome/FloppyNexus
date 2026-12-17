@@ -204,9 +204,9 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 
 Le PC peut aussi monter **tout le stockage du téléphone** comme un disque réseau (`T:` par défaut), en lecture **et** écriture, sans fil :
 
-- **Le plus simple** : l'**Assistant téléphone** (menu de l'icône → Téléphone → Assistant, ou bouton 📱 de Gestion réseau) affiche les **QR codes des applications Android** à scanner, enregistre la connexion et connecte le lecteur. Les QR sont aussi dans `installateur/qr-apps/` (copiés vers `C:\Ziskbit\qr-apps` par le setup).
+- **Le plus simple** : l'**Assistant téléphone** (menu de l'icône → Gestion réseau → Assistant d'installation, ou bouton 📱 de Gestion réseau) affiche les **QR codes des applications Android** à scanner, enregistre la connexion et connecte le lecteur. Les QR sont aussi dans `installateur/qr-apps/` (copiés vers `C:\Ziskbit\qr-apps` par le setup).
 - **Côté téléphone** : une application serveur **WebDAV** (QR code dans l'assistant) partage le stockage interne (penser à accorder l'autorisation **« Tous les fichiers »**). Note le port affiché par l'app (souvent **8080**).
-- **Côté PC** : icône du Lanceur → menu **Téléphone** → **Connecter**, ou carte **Gestion réseau** → bouton **📱 Téléphone**. Le PC balaie le réseau, trouve le serveur WebDAV et monte `T:` (lecteur persistant).
+- **Côté PC** : icône du Lanceur → menu **Gestion réseau** → **Connecter le téléphone**, ou carte **Gestion réseau** → bouton **📱 Téléphone**. Le PC balaie le réseau, trouve le serveur WebDAV et monte `T:` (lecteur persistant).
 - **Surveillance automatique** : dès que le Lanceur tourne, un petit process caché reconnecte tout seul `T:` quand le téléphone revient sur le Wi-Fi (ballon de notification) et lance l'**import des photos** dès que Syncthing a synchronisé quelques nouveaux fichiers — ou dès que les dossiers du téléphone (`T:`) contiennent de nouvelles photos. Désactivable dans `telephone.json` (`"surveillance": false` ou `"import_auto": false`).
 - **Port** : le port se règle dans `telephone.json` (`"port": 8080` par défaut) ; le script essaie tout seul les formes WebDAV possibles.
 - Détails et dépannage : [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt).
@@ -223,7 +223,7 @@ Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni 
 | Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight** |
 | Climat | Panneau Daikin Onecta | Splits, horaires, programmation hebdomadaire |
 | Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
-| Téléphone | Menu de l'icône / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
+| Téléphone | Menu de l'icône (Gestion réseau) / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
 | Surveillance C411 | `c411_gui.py` | Surveillances, catégories C411, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
 | Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
 | Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN) |
