@@ -25,6 +25,11 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.17
+
+- **Faders MIDI horizontaux** sur la carte : barres fines (12 px, un peu plus épaisses que les jauges de la Gestion réseau) avec le **nom complet de l'automatisation** sous chaque fader. Les knobs restent des molettes rondes (arc 270°), rangées sous les faders. La carte s'adapte (300 px de haut).
+- **Nouvelle carte Psychodata** (colonne droite, sous la Gestion réseau) : bouton **Ouvrir le terminal** qui lance `PsychoData.ps1` — recherche psychologique Wikipédia avec recherche libre, découverte aléatoire, favoris et historique.
+
 ## Nouveautés v1.16.16
 
 - **Faders et knobs en direct sur la carte MIDI** : la carte affiche jusqu'à 4 faders verticaux et 4 knobs (arc 270°) correspondant aux contrôles **assignés dans le volet MIDI** (banque ou profil actif), avec leur position mise à jour en temps réel (rafraîchi chaque seconde depuis le service MIDI Nexus). Slots vides masqués ; un message discret remplace la zone quand rien n'est assigné. La carte s'agrandit (210 px) et la section OUTILS RAPIDES descend d'autant.
