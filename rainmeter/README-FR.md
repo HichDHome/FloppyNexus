@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.22
+
+- **Knobs MIDI en vrais arcs** : la piste grise et l'arc violet sont désormais tracés en secteurs annulaires 270° (Solid=1) au lieu de simples segments radiaux.
+
 ## Nouveautés v1.16.21
 
 - **Knobs MIDI visibles** : les 4 knobs sont répartis sur la largeur de la carte (au lieu d'être entassés à droite), arcs plus grands et plus épais, noms recentrés sous chaque knob.
