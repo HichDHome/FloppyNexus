@@ -16,6 +16,9 @@ dossier = fso.GetParentFolderName(WScript.ScriptFullName)
 ' puis le PATH. Aucune fenetre noire dans tous les cas.
 pythonw = dossier & "\runtime\Python\pythonw.exe"
 If Not fso.FileExists(pythonw) Then
+    pythonw = fso.GetParentFolderName(dossier) & "\runtime\Python\pythonw.exe"
+End If
+If Not fso.FileExists(pythonw) Then
     pythonw = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%\Programs\Python\Python312\pythonw.exe")
 End If
 If Not fso.FileExists(pythonw) Then pythonw = "pythonw.exe"
