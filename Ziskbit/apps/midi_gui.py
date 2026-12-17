@@ -112,6 +112,13 @@ LIBELLES_COURTS = {
 
 
 def _iconer(fenetre, fichier, identifiant):
+    # AppUserModelID : sinon Windows affiche la fenêtre comme « IDLE (Python) »
+    # dans la barre des tâches au lieu du nom et de l'icône Ziskbit.
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
+    except Exception:
+        pass
     try:
         fenetre.iconbitmap(str(DOSSIER / fichier))
     except Exception:
@@ -288,7 +295,7 @@ class VoletMidi:
         root.title(f"Ziskbit · MIDI — {nom}")
         root.configure(bg=BG)
         root.minsize(760, 620)
-        _iconer(root, "ziskbit-reseau.ico", "midi")
+        _iconer(root, "ziskbit-midi.ico", "Ziskbit.MIDI")
 
         parent = interface.volet_defilant(root)
         self._construire(parent)
