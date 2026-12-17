@@ -1,0 +1,9 @@
+QR codes des applications Android utiles a FloppyNexus.
+Scanne-les avec l'appareil photo du telephone pour ouvrir le Play Store / la page de telechargement.
+
+  smb-server.png  -> recherche « SMB Server » (Play Store) : sert le stockage du telephone en disque reseau.
+                     Apres installation : demarre le serveur, partage « Internal », accorde « Tous les fichiers ».
+  syncthing.png   -> Syncthing : synchronise les photos du telephone vers le PC (import automatique).
+  nfc-tools.png   -> NFC Tools : ecrit les URLs dans les tags NFC (lanceur sans fil).
+
+Voir le tutoriel complet : docs/TUTORIELS.md (section Telephone).

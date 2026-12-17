@@ -626,6 +626,7 @@ $itemTelDeconnecter = $menuTelephone.DropDownItems.Add("D" + [char]233 + "connec
 $itemTelStatut = $menuTelephone.DropDownItems.Add("Statut")
 [void]$menuTelephone.DropDownItems.Add("-")
 $itemTelPartage = $menuTelephone.DropDownItems.Add("Partager la Phototh" + [char]232 + "que (PC)")
+$itemTelAssistant = $menuTelephone.DropDownItems.Add("Assistant d'installation (QR codes)")
 [void]$menu.Items.Add("-")
 $itemRestart = $menu.Items.Add("Red" + [char]233 + "marrer")
 $itemQuit    = $menu.Items.Add("Quitter")
@@ -821,6 +822,13 @@ function Invoke-TelephoneDisque {
         '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $script), '-Action', $Action)
 }
 $itemTelConnecter.Add_Click({ Invoke-TelephoneDisque -Action 'connecter' })
+$itemTelAssistant.Add_Click({
+    try {
+        $guiPath = Join-Path $script:Dossier 'telephone_gui.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw "Assistant introuvable : $guiPath" }
+        Start-FloppyGui -Fichier $guiPath -Titre 'Assistant telephone'
+    } catch { [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'FloppyNexus - Telephone', 'OK', 'Error') | Out-Null }
+})
 $itemTelDeconnecter.Add_Click({ Invoke-TelephoneDisque -Action 'deconnecter' })
 $itemTelStatut.Add_Click({ Invoke-TelephoneDisque -Action 'statut' })
 $itemTelPartage.Add_Click({ Invoke-TelephoneDisque -Action 'partager' })
