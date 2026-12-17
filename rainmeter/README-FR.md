@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.3
+
+- **Ligne parasite supprimée** : un trait horizontal hérité de l'ancienne mise en page (704 px, `MeterDivider`) traversait la zone du haut — la ligne des températures « CPU · GPU » et la météo. Il est retiré : les cartes ont déjà leur propre contour, la séparation est nette.
+
 ## Nouveautés v1.16.2
 
 - **Carte NFC : le volet ouvre, plus la page web** : le bouton **Serveur NFC et volet des tags** du panneau Lanceur démarre le serveur s'il ne tourne pas puis ouvre le **volet tkinter « Tags NFC et QR codes »** (fenêtre comme les autres volets : URL, QR codes, Renommer / Copier l'URL / Tester / Supprimer). Il ouvrait l'ancienne page web des tags, supprimée du serveur NFC (PR #72) : la page restée affichée ne répondait plus.
