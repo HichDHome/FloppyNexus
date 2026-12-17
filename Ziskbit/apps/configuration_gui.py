@@ -16,6 +16,8 @@ import migration_appdata
 import os
 import re
 import socket
+import subprocess
+import sys
 import threading
 import tkinter as tk
 import urllib.request
@@ -26,6 +28,7 @@ DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskb
 FICHIER_METEO = DOSSIER_CONFIG / "meteo.json"
 FICHIER_STOCKAGE = DOSSIER_CONFIG / "stockage.json"
 FICHIER_NOTIFS = DOSSIER_CONFIG / "notifications.json"
+FICHIER_CAMERA = DOSSIER_CONFIG / "camera-surveillance.json"
 
 try:
     import notifications as _module_notifs
@@ -207,7 +210,8 @@ class Configuration:
         tk.Label(entete.content, text="Configuration", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 17)).pack(anchor="w")
         tk.Label(entete.content, text="Réglages transverses de Ziskbit : la météo affichée à côté de la date "
-                                      "sur le skin, et le réveil réseau du PC serveur.",
+                                      "sur le skin, le réveil réseau du PC serveur, les bulles de notification "
+                                      "et la surveillance de la caméra IP.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(2, 0))
 
         meteo = RoundedPanel(parent, pad=16)
@@ -290,6 +294,75 @@ class Configuration:
         self.statut_notifs = tk.Label(notifs.content, text=" ", bg=PANEL, fg=MUTED,
                                       font=("Segoe UI", 9), wraplength=600, justify="left")
         self.statut_notifs.pack(anchor="w", pady=(8, 0))
+
+        camera = RoundedPanel(parent, pad=16)
+        camera.pack(fill="x", padx=18, pady=8)
+        tk.Label(camera.content, text="SURVEILLANCE CAMÉRA IP", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
+        tk.Label(camera.content, text="Enregistre des clips vidéo quand la caméra du portail voit une personne, "
+                                      "un animal, ou un véhicule arrêté. Une voiture qui passe ne déclenche rien. "
+                                      "Les clips d'animaux vont dans un sous-dossier « animaux ». "
+                                      "Les clips plus vieux que la durée de conservation sont supprimés automatiquement.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(4, 8))
+        config_camera = lire_json(FICHIER_CAMERA)
+        self.case_camera_active = tk.BooleanVar(value=bool(config_camera.get("actif", True)))
+        ttk.Checkbutton(camera.content, text="Activer la surveillance (le service enregistre les clips)",
+                        variable=self.case_camera_active).pack(anchor="w", pady=(0, 6))
+        lignes_cam = tk.Frame(camera.content, bg=PANEL)
+        lignes_cam.pack(fill="x")
+        lignes_cam.columnconfigure(1, weight=1)
+        tk.Label(lignes_cam, text="Flux caméra", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w")
+        self.champ_flux = ttk.Entry(lignes_cam, style="Champ.TEntry")
+        self.champ_flux.grid(row=0, column=1, sticky="we", padx=(10, 0), pady=2)
+        self.champ_flux.insert(0, str(config_camera.get("stream_url", "rtsp://192.168.1.4:554/11")))
+        tk.Label(lignes_cam, text="Dossier clips", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w")
+        self.champ_dossier = ttk.Entry(lignes_cam, style="Champ.TEntry")
+        self.champ_dossier.grid(row=1, column=1, sticky="we", padx=(10, 0), pady=2)
+        self.champ_dossier.insert(0, str(config_camera.get("dossier", "")))
+        tk.Label(lignes_cam, text="Vide = dossier par défaut (%LOCALAPPDATA%\\Ziskbit\\camera)",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=2, column=1, sticky="w", padx=(10, 0))
+        tk.Label(lignes_cam, text="Sensibilité (1-20)", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w")
+        self.champ_sensibilite = ttk.Entry(lignes_cam, style="Champ.TEntry", width=8)
+        self.champ_sensibilite.grid(row=3, column=1, sticky="w", padx=(10, 0), pady=2)
+        self.champ_sensibilite.insert(0, str(config_camera.get("sensibilite", 6)))
+        tk.Label(lignes_cam, text="1 = détecte tout, 20 = ne détecte que les gros mouvements",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=4, column=1, sticky="w", padx=(10, 0))
+        tk.Label(lignes_cam, text="Voiture arrêtée depuis (s)", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=5, column=0, sticky="w")
+        self.champ_seuil_vehicule = ttk.Entry(lignes_cam, style="Champ.TEntry", width=8)
+        self.champ_seuil_vehicule.grid(row=5, column=1, sticky="w", padx=(10, 0), pady=2)
+        self.champ_seuil_vehicule.insert(0, str(config_camera.get("seuil_arret_vehicule", 6)))
+        tk.Label(lignes_cam, text="Durée d'un véhicule présent avant enregistrement (une qui passe ne compte pas)",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=6, column=1, sticky="w", padx=(10, 0))
+        tk.Label(lignes_cam, text="Poursuite après (s)", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=7, column=0, sticky="w")
+        self.champ_apres = ttk.Entry(lignes_cam, style="Champ.TEntry", width=8)
+        self.champ_apres.grid(row=7, column=1, sticky="w", padx=(10, 0), pady=2)
+        self.champ_apres.insert(0, str(config_camera.get("apres_secondes", 6)))
+        tk.Label(lignes_cam, text="Le clip continue encore ce temps après la dernière détection",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=8, column=1, sticky="w", padx=(10, 0))
+        tk.Label(lignes_cam, text="Conservation (jours)", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=9, column=0, sticky="w")
+        self.champ_conservation = ttk.Entry(lignes_cam, style="Champ.TEntry", width=8)
+        self.champ_conservation.grid(row=9, column=1, sticky="w", padx=(10, 0), pady=2)
+        self.champ_conservation.insert(0, str(config_camera.get("jours_conservation", 7)))
+        tk.Label(lignes_cam, text="Taille max (Mo)", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=10, column=0, sticky="w")
+        self.champ_taille = ttk.Entry(lignes_cam, style="Champ.TEntry", width=8)
+        self.champ_taille.grid(row=10, column=1, sticky="w", padx=(10, 0), pady=2)
+        self.champ_taille.insert(0, str(config_camera.get("taille_max_mo", 2048)))
+        tk.Label(lignes_cam, text="Au-delà, les clips les plus anciens sont supprimés",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=11, column=1, sticky="w", padx=(10, 0))
+        chemin_demarrage = (Path(os.environ.get("APPDATA", "")) /
+                            "Microsoft/Windows/Start Menu/Programs/Startup/camera-demarrer.vbs")
+        self.case_demarrage_auto = tk.BooleanVar(value=chemin_demarrage.exists())
+        ttk.Checkbutton(camera.content, text="Démarrer automatiquement avec Windows",
+                        variable=self.case_demarrage_auto).pack(anchor="w", pady=(6, 0))
+        actions_cam = tk.Frame(camera.content, bg=PANEL)
+        actions_cam.pack(anchor="w", pady=(10, 0))
+        PillButton(actions_cam, "Enregistrer", self.enregistrer_camera, variant="primary").pack(side="left")
+        PillButton(actions_cam, "Tester le flux", self.tester_flux_camera, variant="retro").pack(side="left", padx=(8, 0))
+        PillButton(actions_cam, "Démarrer maintenant", self.demarrer_camera, variant="quiet").pack(side="left", padx=(8, 0))
+        PillButton(actions_cam, "Arrêter", self.arreter_camera, variant="quiet").pack(side="left", padx=(8, 0))
+        self.statut_camera = tk.Label(camera.content, text=" ", bg=PANEL, fg=MUTED,
+                                      font=("Segoe UI", 9), wraplength=600, justify="left")
+        self.statut_camera.pack(anchor="w", pady=(8, 0))
 
     def _statut_notifs(self, message, erreur=False):
         self.statut_notifs.configure(text=message, fg=DANGER if erreur else MUTED)
@@ -403,6 +476,95 @@ class Configuration:
         except OSError as exc:
             self._statut_reveil("Envoi impossible : " + erreurs.court(exc), erreur=True)
             erreurs.afficher(self.root, "Réveil du serveur", exc, "L'envoi du paquet magique")
+
+    def _statut_camera(self, message, erreur=False):
+        self.statut_camera.configure(text=message, fg=DANGER if erreur else MUTED)
+
+    def _lire_champs_camera(self):
+        try:
+            return {
+                "sensibilite": max(1, min(20, int(self.champ_sensibilite.get()))),
+                "seuil_arret_vehicule": max(2, int(self.champ_seuil_vehicule.get())),
+                "apres_secondes": max(1, int(self.champ_apres.get())),
+                "jours_conservation": max(1, int(self.champ_conservation.get())),
+                "taille_max_mo": max(64, int(self.champ_taille.get())),
+            }
+        except ValueError:
+            return None
+
+    def enregistrer_camera(self):
+        valeurs = self._lire_champs_camera()
+        if valeurs is None:
+            self._statut_camera("Les réglages chiffrés (sensibilité, durées, taille) doivent être des nombres.", erreur=True)
+            return
+        config = lire_json(FICHIER_CAMERA)
+        config.update(valeurs)
+        config["actif"] = bool(self.case_camera_active.get())
+        config["stream_url"] = self.champ_flux.get().strip() or "rtsp://192.168.1.4:554/11"
+        config["dossier"] = self.champ_dossier.get().strip()
+        if not ecrire_json(FICHIER_CAMERA, config):
+            self._statut_camera("Écriture du fichier camera-surveillance.json impossible.", erreur=True)
+            return
+        # Case « démarrage auto » : copie ou retire le lanceur de shell:startup.
+        source = Path(__file__).with_name("camera-demarrer.vbs")
+        destination = (Path(os.environ.get("APPDATA", "")) /
+                       "Microsoft/Windows/Start Menu/Programs/Startup/camera-demarrer.vbs")
+        try:
+            if self.case_demarrage_auto.get():
+                if source.is_file():
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_bytes(source.read_bytes())
+            elif destination.exists():
+                destination.unlink()
+        except OSError as exc:
+            self._statut_camera("Réglages enregistrés, mais impossible de mettre à jour le démarrage auto : "
+                                + erreurs.court(exc), erreur=True)
+            return
+        self._statut_camera("Réglages enregistrés ✓ — pris en compte au prochain démarrage du service.")
+
+    def tester_flux_camera(self):
+        self._statut_camera("Test du flux… (jusqu'à 8 secondes)")
+
+        def travail():
+            message, erreur = "Flux OK — la caméra répond et envoie bien l'image.", False
+            try:
+                import cv2
+                os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp"
+                capture = cv2.VideoCapture(self.champ_flux.get().strip())
+                try:
+                    if not capture.isOpened():
+                        raise ConnectionError("la caméra n'a pas répondu sur cette adresse")
+                    ok, _image = capture.read()
+                    if not ok:
+                        raise ConnectionError("le flux s'ouvre mais n'envoie pas d'image")
+                finally:
+                    capture.release()
+            except Exception as exc:
+                message, erreur = "Flux injoignable : " + erreurs.court(exc), True
+
+            self.root.after(0, lambda: self._statut_camera(message, erreur=erreur))
+
+        threading.Thread(target=travail, daemon=True).start()
+
+    def demarrer_camera(self):
+        self.enregistrer_camera()
+        try:
+            stop = DOSSIER_CONFIG / "camera-surveillance.stop"
+            if stop.exists():
+                stop.unlink()
+            script = Path(__file__).with_name("camera-surveillance.py")
+            pythonw = sys.executable.replace("python.exe", "pythonw.exe")
+            subprocess.Popen([pythonw, str(script)], creationflags=subprocess.CREATE_NO_WINDOW)
+            self._statut_camera("Service de surveillance démarré — les clips arrivent dans le dossier configuré.")
+        except OSError as exc:
+            self._statut_camera("Démarrage impossible : " + erreurs.court(exc), erreur=True)
+
+    def arreter_camera(self):
+        try:
+            (DOSSIER_CONFIG / "camera-surveillance.stop").write_text("", encoding="ascii")
+            self._statut_camera("Arrêt demandé — le service se ferme dans quelques secondes.")
+        except OSError as exc:
+            self._statut_camera("Impossible d'écrire le fichier d'arrêt : " + erreurs.court(exc), erreur=True)
 
 
 def main():
