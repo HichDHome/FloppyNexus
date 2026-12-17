@@ -205,8 +205,11 @@ def erreurs_court(exc) -> str:
 # ---------------------------------------------------------------------------
 
 MOTS_CLES_PORTS = {
-    "m-audio-trigger-finger-pro": ("trigger", "m-audio"),
-    "arturia-keylab-essential-49-mk4": ("keylab", "arturia"),
+    # « AIR 192 » : l'interface M-Audio AIR 192|6, par laquelle le Trigger
+    # Finger Pro peut arriver en MIDI DIN. « MIDIControl » : les ports
+    # virtuels d'Arturia MIDI Control Center (KeyLab Essential).
+    "m-audio-trigger-finger-pro": ("trigger", "m-audio", "air 192"),
+    "arturia-keylab-essential-49-mk4": ("keylab", "arturia", "midicontrol"),
 }
 
 
@@ -772,9 +775,6 @@ class MoteurMidi:
         signature = self.signature(msg)
         if not signature:
             return
-        identifiant = appareil_du_port(port)
-        if not identifiant:
-            return
         self.retransmettre(msg)
 
         if apprendre_actif():
@@ -782,7 +782,22 @@ class MoteurMidi:
             journaliser(f"MIDI Learn : {signature} capté ({port})")
             return
 
-        control_id = self.signatures.get(identifiant, {}).get(signature)
+        identifiant = appareil_du_port(port)
+        control_id = None
+        if identifiant and signature in self.signatures.get(identifiant, {}):
+            control_id = self.signatures[identifiant][signature]
+        else:
+            # Repli : plusieurs contrôleurs peuvent partager un même port
+            # (ex : TFP câblé sur l'interface AIR 192). On identifie alors
+            # le contrôle par sa signature dans les tables de tous les
+            # appareils, port en priorité en cas d'ambiguïté.
+            candidats = [(d, t[signature]) for d, t in self.signatures.items()
+                         if signature in t]
+            if candidats:
+                prefered = next((c for c in candidats if c[0] == identifiant),
+                                candidats[0] if len(candidats) == 1 else None)
+                if prefered:
+                    identifiant, control_id = prefered
         if not control_id:
             return
 
