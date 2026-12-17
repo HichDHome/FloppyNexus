@@ -343,7 +343,7 @@ Pour ajouter, renommer, réordonner ou supprimer des disques, ouvre l'applicatio
 """
 
 
-_cache_temperatures = {"t": 0.0, "cpu": -1, "gpu": -1}
+_cache_temperatures = {"t": 0.0, "cpu": -1, "gpu": -1, "gpu_util": -1}
 _verrou_temperatures = threading.Lock()
 
 
@@ -386,8 +386,40 @@ def temperatures() -> tuple[int, int]:
                     gpu = valeur
             if cpu >= 0 and gpu >= 0:
                 break
+        if cpu < 0:
+            # Repli : zones thermiques ACPI (presentes sur la plupart des
+            # cartes meres recentes ; valeur approximative du package CPU).
+            try:
+                sortie = subprocess.run(
+                    ["powershell", "-NoProfile", "-Command",
+                     "(Get-CimInstance -Namespace root/wmi -ClassName "
+                     "MSAcpi_ThermalZoneTemperature | "
+                     "Measure-Object -Property CurrentTemperature -Maximum).Maximum"],
+                    capture_output=True, text=True, timeout=8,
+                ).stdout
+                dixieme_kelvin = float(sortie.strip())
+                cpu = max(0, int(round(dixieme_kelvin / 10.0 - 273.15)))
+            except Exception:
+                pass
         _cache_temperatures["cpu"], _cache_temperatures["gpu"] = cpu, gpu
+        _cache_temperatures["gpu_util"] = gpu_utilisation_nvidia()
         return cpu, gpu
+
+
+def gpu_utilisation_nvidia() -> int:
+    """Utilisation GPU en % via nvidia-smi (cartes NVIDIA), sinon -1."""
+    try:
+        sortie = subprocess.run(
+            ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=6,
+        ).stdout
+        parts = sortie.strip().splitlines()[0].split(",")
+        util = int(parts[0].strip())
+        _cache_temperatures["gpu"] = int(parts[1].strip())
+        return max(0, min(100, util))
+    except Exception:
+        return -1
 
 
 class ServiceHandler(BaseHTTPRequestHandler):
@@ -433,8 +465,8 @@ class ServiceHandler(BaseHTTPRequestHandler):
         elif path == "/meteo":
             self._send(200, corps_meteo(), "text/plain; charset=utf-8")
         elif path == "/systeme":
-            cpu, gpu = temperatures()
-            self._send(200, f"cpu_temp={cpu};gpu_temp={gpu}".encode("utf-8"), "text/plain; charset=utf-8")
+            gpu_util = _cache_temperatures.get("gpu_util", -1)
+            self._send(200, f"cpu_temp={cpu};gpu_temp={gpu};gpu_util={gpu_util}".encode("utf-8"), "text/plain; charset=utf-8")
         elif path == "/status":
             self._json(200, {"service": "stockage", "ok": True, "disques": len(self.config["disques"])})
         else:
