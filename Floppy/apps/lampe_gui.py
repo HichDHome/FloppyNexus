@@ -13,6 +13,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 from concurrent.futures import ThreadPoolExecutor
 
+import erreurs
 import lampe as core
 import tinytuya
 
@@ -173,7 +174,7 @@ class LightController:
             lamps = core.load_lamps()
         except Exception as exc:
             lamps = []
-            self.load_error = str(exc)
+            self.load_error = erreurs.court(exc)
         else:
             self.load_error = None
 
@@ -533,7 +534,7 @@ class LightController:
                             results.append(str(ip))
                 self.events.put(("scan", -1, sorted(set(results))))
             except Exception as exc:
-                self.events.put(("scan_error", -1, str(exc)))
+                self.events.put(("scan_error", -1, erreurs.court(exc)))
         self.pool.submit(run)
 
     def _build(self):
@@ -691,7 +692,7 @@ class LightController:
             import ambilight as module
             self.ambilight_module = module
         except Exception as exc:
-            self.ambilight_erreur = str(exc)
+            self.ambilight_erreur = erreurs.court(exc)
 
     def _ambilight_placement_change(self, nom, variable):
         if not self.ambilight_module:
@@ -745,7 +746,7 @@ class LightController:
         except Exception as exc:
             self.ambilight = None
             self.ambilight_bouton.set_text("▶  Ambilight")
-            self.ambilight_statut.config(text="Ambilight impossible : {}".format(exc), fg=DANGER)
+            self.ambilight_statut.config(text="Ambilight impossible : {}".format(erreurs.court(exc)), fg=DANGER)
 
     def _ambilight_surveiller(self):
         try:
@@ -928,7 +929,7 @@ class LightController:
                     self.events.put(("done", i, (result, cmd)))
                 except Exception as exc:
                     core.write_log("{} : {}".format(target["lamp"]["name"], exc))
-                    self.events.put(("error", i, str(exc)))
+                    self.events.put(("error", i, erreurs.court(exc)))
             self.pool.submit(run)
 
     def apply_all(self, command, args=()):

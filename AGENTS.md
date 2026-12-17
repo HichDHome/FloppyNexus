@@ -34,3 +34,10 @@ Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la mêm
 - Commits et PR en français, un lot cohérent par PR.
 - Aucune donnée personnelle ni secret dans le dépôt (configs utilisateur en `%LOCALAPPDATA%\FloppyNexus`, `~\tuya\devices.json`, logs ignorés).
 - Encodages : `.ps1`/`.nsi` en UTF-8 avec BOM et CRLF ; `.vbs`/`.ini` Rainmeter en UTF-16LE avec BOM et CRLF. Toujours préserver BOM et fins de ligne à l'édition.
+
+## Messages d'erreur
+
+Aucun message brut d'exception ne doit arriver à l'écran (`[WinError 67]…`, `HTTP 500`, trace Python…).
+Pour tout message visible de l'utilisateur, passer par `Floppy/apps/erreurs.py` :
+`erreurs.court(exc)` (une ligne, labels de statut) ou `erreurs.afficher(parent, titre, exc, contexte)` (fenêtre constat / cause / détail technique).
+Les nouveaux codes (Windows, HTTP, services) s'ajoutent aux tables `_CODES` / `_HTTP` du module. Le détail technique reste bienvenu dans les fichiers de log, pas dans l'interface.
