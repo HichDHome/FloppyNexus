@@ -25,6 +25,11 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.8.5
+
+- **« Préparer les appareils » réparé** : le bouton appelait un module qui n'existait pas (`setup_gui.py`) ; il lance maintenant `enregistrer-identifiants-camera.ps1` (identifiants caméra IP, chiffrés pour ce compte Windows).
+- **`Mettre-a-jour-les-applications.vbs` met aussi à jour le skin** dans `Documents\Rainmeter\Skins\FloppyNexusPanel` et rafraîchit Rainmeter : un seul outil pour tout remettre à niveau, plus besoin du rmskin ni de l'ancien `Mettre-a-jour-le-skin.vbs` (qui recopiait de vieilles versions).
+
 ## Nouveautés v1.8.4
 
 - **Bouton Photos intégré à la carte Gestion réseau** : le rond bleu-gris qui flottait devient un carré arrondi pastel (même style que les icônes de cartes), aligné sur la ligne du titre, avec un pictogramme appareil photo dessiné dans la couleur des icônes.
