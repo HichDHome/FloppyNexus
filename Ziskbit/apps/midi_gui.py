@@ -809,6 +809,7 @@ class VoletMidi:
     def _choisir_sortie(self, _event=None):
         choix = self.combo_sortie.get()
         self.deck["port_sortie"] = "" if choix.startswith("(") else choix
+        self.deck["port_sortie_manuel"] = True
         try:
             midi_nexus.enregistrer_deck(self.deck)
         except Exception as exc:
@@ -824,6 +825,21 @@ class VoletMidi:
         sorties = ["(aucune — pas de retransmission)"] + (self.dernier_etat.get("sorties") or [])
         self.combo_sortie["values"] = sorties
         actuelle = self.deck.get("port_sortie") or ""
+        if not actuelle and not self.deck.get("port_sortie_manuel"):
+            # Aucun choix de l'utilisateur : on prend tout seul le port loopMIDI
+            # dès qu'il existe, pour une retransmission sans réglage.
+            auto = next((s for s in sorties if "loopmidi" in s.lower()), "")
+            if auto:
+                self.deck["port_sortie"] = auto
+                try:
+                    midi_nexus.enregistrer_deck(self.deck)
+                except Exception:
+                    pass
+                actuelle = auto
+                self.statut.config(
+                    text=(f"Retransmission active vers : {auto} (port loopMIDI choisi "
+                          f"automatiquement) — FL Studio reçoit tout."),
+                    fg=TEAL)
         cible = actuelle if actuelle in sorties else sorties[0]
         if self.combo_sortie.get() != cible:
             self.combo_sortie.set(cible)
