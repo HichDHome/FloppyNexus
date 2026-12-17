@@ -77,6 +77,8 @@ des qu'une disquette inseree porte un launch.cfg encore inconnu,
 le Lanceur :
     1. conserve une copie dans disquettes/<nom>/launch.cfg
        (nom deduit du cfg, sinon de l'etiquette de la cle) ;
+       une boite de dialogue propose ce nom : modifie-le ou garde-le
+       (Annuler garde la proposition) ;
     2. ajoute l'action equivalente a nfc.json : elle apparait
        aussitot dans la page des tags du serveur NFC ;
     3. cree disquettes/<nom>/qr-<nom>.png, a imprimer.
@@ -91,6 +93,15 @@ Types pris en charge (identiques au launcher de disquettes) :
     - Jeu Xbox / Store (nom, AUMID)  -> shell:AppsFolder\<aumid>
     - Programme (chemin + arguments) -> lancement direct
     - Lien / protocole (zaap://...)  -> ouverture par Windows
+RENOMMER UNE ACTION
+------------------
+Sur la page des tags, chaque action a un bouton "Renommer" :
+tape le nouveau nom (minuscules, chiffres, tirets) et valide.
+nfc.json, le sous-dossier disquette et le QR code sont mis a
+jour. Pratique pour sortir d'un nom du genre disquette-c81df38e.
+Apres renommage, reecris la puce ou reimprime le QR : l'ancienne
+URL ne repond plus.
+
 Le serveur NFC reLit nfc.json a chaque requete : une action generee
 fonctionne immediatement, sans redemarrer le serveur.
 C'est ainsi qu'un simple scan QR ou un tap NFC lance un jeu Steam,
