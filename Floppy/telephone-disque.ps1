@@ -16,13 +16,14 @@ function Write-Log {
 }
 
 function Read-Config {
-    $cfg = @{ ip = ''; lecteur = 'T:'; partage = 'Telephone'; phototheque = ''; surveillance = $true; import_auto = $true }
+    $cfg = @{ ip = ''; lecteur = 'T:'; partage = 'Internal'; port = 4455; phototheque = ''; surveillance = $true; import_auto = $true }
     if (Test-Path -LiteralPath $configPath) {
         try {
             $data = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($data.ip)         { $cfg.ip         = [string]$data.ip }
             if ($data.lecteur)    { $cfg.lecteur    = [string]$data.lecteur }
             if ($data.partage)    { $cfg.partage    = [string]$data.partage }
+            if ($data.port)       { $cfg.port       = [int]$data.port }
             if ($data.phototheque){ $cfg.phototheque= [string]$data.phototheque }
             if ($null -ne $data.surveillance) { $cfg.surveillance = [bool]$data.surveillance }
             if ($null -ne $data.import_auto)  { $cfg.import_auto  = [bool]$data.import_auto }
@@ -38,16 +39,22 @@ function Save-Config {
     $Cfg | ConvertTo-Json | Out-File -FilePath $configPath -Encoding utf8
 }
 
+function Get-UncTelephone {
+    param([string]$Ip, [int]$Port, [string]$Partage)
+    if ($Port -eq 445) { return "\\$Ip\$Partage" }
+    return "\\$Ip@${Port}\$Partage"
+}
+
 function Show-Popup {
     param([string]$Message, [string]$Titre = 'FloppyNexus · Téléphone', [string]$Type = 'Information')
     [System.Windows.Forms.MessageBox]::Show($Message, $Titre, 'OK', $Type) | Out-Null
 }
 
 function Test-PortSmb {
-    param([string]$Adresse, [int]$DelaiMs = 300)
+    param([string]$Adresse, [int]$DelaiMs = 300, [int]$Port = 4455)
     $client = New-Object System.Net.Sockets.TcpClient
     try {
-        $async = $client.BeginConnect($Adresse, 445, $null, $null)
+        $async = $client.BeginConnect($Adresse, $Port, $null, $null)
         if ($async.AsyncWaitHandle.WaitOne($DelaiMs) -and $client.Connected) { return $true }
         return $false
     } catch { return $false }
@@ -77,10 +84,10 @@ function Get-AdressesLocales {
 }
 
 function Find-Telephone {
-    param([string]$Partage)
+    param([int]$Port = 4455)
     foreach ($ip in (Get-AdressesLocales)) {
-        Write-Log "  -> test SMB sur $ip"
-        if (Test-PortSmb -Adresse $ip) { return $ip }
+        Write-Log "  -> test SMB sur $ip (port $Port)"
+        if (Test-PortSmb -Adresse $ip -Port $Port) { return $ip }
     }
     # Recours : balayage du sous-réseau local (port 445 uniquement)
     $locale = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
@@ -91,7 +98,7 @@ function Find-Telephone {
     foreach ($dernier in 1..254) {
         $ip = "$base.$dernier"
         if ($ip -eq $locale) { continue }
-        if (Test-PortSmb -Adresse $ip -DelaiMs 80) { return $ip }
+        if (Test-PortSmb -Adresse $ip -Port $Port -DelaiMs 80) { return $ip }
     }
     return $null
 }
@@ -113,9 +120,9 @@ try {
                 exit 0
             }
             $ip = $cfg.ip
-            if (-not $ip -or -not (Test-PortSmb -Adresse $ip)) {
+            if (-not $ip -or -not (Test-PortSmb -Adresse $ip -Port $cfg.port)) {
                 Write-Log 'Recherche du téléphone sur le réseau...'
-                $ip = Find-Telephone -Partage $cfg.partage
+                $ip = Find-Telephone -Port $cfg.port
                 if ($ip) {
                     $cfg.ip = $ip
                     Save-Config $cfg
@@ -125,7 +132,7 @@ try {
                 Show-Popup "Téléphone introuvable sur le réseau.`n`nVérifie : l'application serveur SMB est active sur le téléphone, le PC et le téléphone sont sur le même Wi-Fi.`n`nTu peux aussi noter l'IP du téléphone dans Floppy\telephone.json (champ « ip »)." 'FloppyNexus · Téléphone' 'Warning'
                 exit 1
             }
-            $unc = "\\$ip\$($cfg.partage)"
+            $unc = Get-UncTelephone -Ip $ip -Port $cfg.port -Partage $cfg.partage
             Write-Log "Connexion de $($cfg.lecteur): vers $unc"
             $resultat = net use "$($cfg.lecteur):" $unc '/persistent:yes' 2>&1
             if ($LASTEXITCODE -ne 0) {
@@ -205,13 +212,13 @@ try {
                     $cfg = Read-Config
                     if ($cfg.surveillance -eq $false) { exit 0 }
                     $ip = $cfg.ip
-                    if (-not $ip -or -not (Test-PortSmb -Adresse $ip)) {
-                        $ip = Find-Telephone -Partage $cfg.partage
+                    if (-not $ip -or -not (Test-PortSmb -Adresse $ip -Port $cfg.port)) {
+                        $ip = Find-Telephone -Port $cfg.port
                         if ($ip) { $cfg.ip = $ip; Save-Config $cfg }
                     }
                     $lecteur = Get-LecteurTelephone -Lecteur $cfg.lecteur
                     if ($ip -and -not $lecteur) {
-                        $unc = "\\$ip\$($cfg.partage)"
+                        $unc = Get-UncTelephone -Ip $ip -Port $cfg.port -Partage $cfg.partage
                         net use "$($cfg.lecteur):" $unc '/persistent:yes' 2>&1 | Out-Null
                         if ($LASTEXITCODE -eq 0) {
                             Write-Log "Auto-montage $($cfg.lecteur): -> $unc"
