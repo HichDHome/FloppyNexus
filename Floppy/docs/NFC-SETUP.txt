@@ -95,7 +95,11 @@ Types pris en charge (identiques au launcher de disquettes) :
     - Lien / protocole (zaap://...)  -> ouverture par Windows
 RENOMMER UNE ACTION
 ------------------
-Sur la page des tags, chaque action a un bouton "Renommer" :
+Le volet "Tags NFC et QR codes" (menu de l'icone du Lanceur) gere
+tout depuis une fenetre : carte par action avec QR, boutons
+Renommer / Copier l'URL / Tester / Supprimer.
+
+Sur la page des tags (web), chaque action a aussi un bouton "Renommer" :
 tape le nouveau nom (minuscules, chiffres, tirets) et valide.
 nfc.json, le sous-dossier disquette et le QR code sont mis a
 jour. Pratique pour sortir d'un nom du genre disquette-c81df38e.

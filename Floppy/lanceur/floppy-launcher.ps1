@@ -785,7 +785,7 @@ $itemStockage = [System.Windows.Forms.ToolStripMenuItem]::new("Gestion réseau (
 $menuNfc = [System.Windows.Forms.ToolStripMenuItem]::new("NFC et QR code")
 [void]$menu.Items.Add($menuNfc)
 $itemNfc = $menuNfc.DropDownItems.Add("Serveur NFC")
-$itemTags = $menuNfc.DropDownItems.Add("Page des tags NFC")
+$itemTags = $menuNfc.DropDownItems.Add("Tags NFC et QR codes (volet)")
 $itemEcrire = $menuNfc.DropDownItems.Add("Ecrire une puce NFC")
 $itemGenerateur = $menuNfc.DropDownItems.Add("G" + [char]233 + "n" + [char]233 + "rateur de lancements")
 [void]$menu.Items.Add("-")
@@ -940,10 +940,12 @@ function Open-PageNfc {
 
 $itemTags.Add_Click({
     try {
-        Open-PageNfc -Chemin 'reglages' -Titre 'tags NFC'
+        $guiPath = Join-Path $script:Apps 'nfc_gui.py'
+        if (-not (Test-Path -LiteralPath $guiPath)) { throw ("Volet Tags NFC introuvable : $guiPath") }
+        Start-FloppyGui -Fichier $guiPath -Titre 'Tags NFC et QR codes'
     } catch {
-        Write-Log "  -> ERREUR page des tags : $($_.Exception.Message)"
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Page des tags NFC', 'OK', 'Error') | Out-Null
+        Write-Log "  -> ERREUR volet tags NFC : $($_.Exception.Message)"
+        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Tags NFC et QR codes', 'OK', 'Error') | Out-Null
     }
 })
 

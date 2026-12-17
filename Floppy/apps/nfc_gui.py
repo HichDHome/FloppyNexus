@@ -1,0 +1,378 @@
+# -*- coding: utf-8 -*-
+"""Interface locale « Tags NFC & QR codes » de FloppyNexus.
+
+Remplace la page web des tags côté PC : chaque action de nfc.json est une
+carte avec son QR code et ses boutons Renommer / Copier l'URL / Tester /
+Supprimer. La page d'écriture, elle, reste une page web — le téléphone
+doit pouvoir l'ouvrir (bouton dédié, serveur démarré au besoin).
+"""
+
+import importlib.util
+import socket
+import subprocess
+import sys
+import tkinter as tk
+import webbrowser
+from pathlib import Path
+from tkinter import messagebox, simpledialog, ttk
+
+import erreurs
+import interface
+
+try:
+    from PIL import Image, ImageTk
+except Exception:
+    Image = None
+    ImageTk = None
+
+try:
+    import qrcode
+except Exception:
+    qrcode = None
+
+BG = "#eff1f7"
+PANEL = "#ffffff"
+TEXT = "#202943"
+MUTED = "#78829a"
+ACCENT = "#5868f5"
+DANGER = "#d65e7c"
+LINE = "#e1e5ef"
+
+
+def _round_points(x1, y1, x2, y2, radius):
+    r = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
+    return [x1+r,y1, x2-r,y1, x2-r/2,y1, x2,y1+r/2,
+            x2,y1+r, x2,y2-r, x2,y2-r/2, x2-r/2,y2,
+            x2-r,y2, x1+r,y2, x1+r/2,y1, x1,y2-r/2,
+            x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
+
+
+def _iconer(fenetre, fichier, identifiant):
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
+    except Exception:
+        pass
+    ico = Path(__file__).with_name(fichier)
+    if ico.is_file():
+        try:
+            fenetre.iconbitmap(default=str(ico))
+        except tk.TclError:
+            pass
+
+
+def charger_serveur():
+    """Charge nfc-serveur.py comme module (nom de fichier avec tiret)."""
+    spec = importlib.util.spec_from_file_location(
+        "nfc_serveur", Path(__file__).with_name("nfc-serveur.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def port_ouvert(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.4)
+        return s.connect_ex(("127.0.0.1", int(port))) == 0
+
+
+class RoundedPanel(tk.Frame):
+    def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
+        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
+        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
+        self.fill, self.pad, self.radius, self.shadow = fill, pad, radius, shadow
+        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
+        self.canvas.pack(fill="both", expand=True)
+        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
+        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
+        self.canvas.bind("<Configure>", self._resize)
+        self.content.bind("<Configure>", self._content_resize)
+        self._background = []
+
+    def _content_resize(self, event=None):
+        height = self.content.winfo_reqheight() + self.pad * 2 + 5
+        if abs(self.canvas.winfo_height() - height) > 2:
+            self.canvas.configure(height=height)
+        self._draw()
+
+    def _resize(self, event):
+        self.canvas.coords(self.window, self.pad, self.pad)
+        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
+        self._draw(event.width, event.height)
+
+    def _draw(self, width=None, height=None):
+        width = width or self.canvas.winfo_width()
+        height = height or self.canvas.winfo_height()
+        if width < 3 or height < 3:
+            return
+        for item in self._background:
+            self.canvas.delete(item)
+        self._background.clear()
+        if self.shadow:
+            shadow_id = self.canvas.create_polygon(
+                *_round_points(3, 5, width-3, height-2, self.radius),
+                smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
+            self._background.append(shadow_id)
+        panel_id = self.canvas.create_polygon(
+            *_round_points(2, 1, width-4, height-6, self.radius),
+            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
+        self._background.append(panel_id)
+        if self.shadow:
+            self.canvas.tag_lower(shadow_id)
+            self.canvas.tag_raise(panel_id, shadow_id)
+        self.canvas.tag_raise(self.window, panel_id)
+
+
+class PillButton(tk.Canvas):
+    PALETTES = {
+        "accent": ("#5868f5", "#ffffff"),
+        "primary": ("#202943", "#ffffff"),
+        "quiet": ("#eff1f7", "#303b58"),
+        "danger": ("#fdeef1", "#b3392f"),
+        "retro": ("#edf4d8", "#52652a"),
+    }
+
+    def __init__(self, parent, text, command, variant="quiet", width=None, height=36):
+        self.label, self.command, self.variant = text, command, variant
+        self.button_width = width or max(72, len(text) * 7 + 28)
+        self.button_height = height
+        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
+        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
+                         highlightthickness=0, bd=0, cursor="hand2")
+        self._paint(False)
+        self.bind("<Enter>", lambda _e: self._paint(True))
+        self.bind("<Leave>", lambda _e: self._paint(False))
+        self.bind("<Button-1>", lambda _e: self.command())
+
+    def _paint(self, survol):
+        fond, texte = self.PALETTES[self.variant]
+        if survol:
+            fond = "#4350d8" if self.variant == "accent" else "#e3e8f5"
+        self.delete("all")
+        w, h, r = self.button_width, self.button_height, h / 2
+        self.create_polygon(r,0, w-r,0, w-r/2,0, w,r/2, w,h-r/2, w-r/2,h,
+                            r,h, r/2,h, 0,h-r/2, 0,r/2, 0,r/2, r/2,0,
+                            smooth=True, fill=fond, outline="")
+        self.create_text(w/2, h/2, text=self.label, fill=texte,
+                         font=("Segoe UI", 10, "bold"))
+
+
+class TagsNfc:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        root.title("FloppyNexus · Tags NFC & QR codes")
+        _iconer(root, "floppynexus-nfc.ico", "FloppyNexus.Nfc")
+        root.configure(bg=BG)
+        root.geometry("740x820")
+        root.minsize(460, 380)
+
+        self.serveur = charger_serveur()
+        self.qr_images: list = []
+        self.port = int(self.serveur.CONFIG_PAR_DEFAUT.get("port", 48721))
+
+        self._style()
+        self._construire()
+        self.rafraichir()
+
+    def _style(self):
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+
+    # --- construction -------------------------------------------------
+    def _construire(self):
+        parent = interface.volet_defilant(self.root)
+
+        entete = RoundedPanel(parent, pad=16)
+        tk.Label(entete.content, text="Tags NFC & QR codes",
+                 font=("Segoe UI", 15, "bold"), bg=PANEL, fg=TEXT).pack(anchor="w")
+        tk.Label(entete.content,
+                 text="Chaque action de nfc.json : écris-la dans un tag NFC ou imprime son QR code.",
+                 font=("Segoe UI", 9), bg=PANEL, fg=MUTED).pack(anchor="w", pady=(2, 8))
+        self.lbl_serveur = tk.Label(entete.content, font=("Segoe UI", 9, "bold"),
+                                    bg=PANEL, fg=MUTED, anchor="w")
+        self.lbl_serveur.pack(fill="x")
+        lignes = tk.Frame(entete.content, bg=PANEL)
+        lignes.pack(anchor="w", pady=(10, 0))
+        PillButton(lignes, "Créer une action…", self.ouvrir_generateur,
+                   variant="accent").pack(side="left", padx=(0, 8))
+        PillButton(lignes, "Page d'écriture (téléphone)",
+                   self.ouvrir_ecriture).pack(side="left", padx=(0, 8))
+        PillButton(lignes, "Rafraîchir", self.rafraichir).pack(side="left")
+
+        self.carte_actions = RoundedPanel(parent, pad=14)
+        self.cadre_cartes = tk.Frame(self.carte_actions.content, bg=PANEL)
+        self.cadre_cartes.pack(fill="x")
+
+        self.lbl_statut = tk.Label(parent, font=("Segoe UI", 9), bg=BG, fg=MUTED,
+                                   anchor="w", justify="left")
+        self.lbl_statut.pack(fill="x", padx=6, pady=(4, 2))
+
+    def _statut(self, texte, erreur=False):
+        self.lbl_statut.config(text=texte, fg=DANGER if erreur else MUTED)
+
+    # --- donnees -------------------------------------------------------
+    def config_actuelle(self) -> dict:
+        config, _cree = self.serveur.charger_config()
+        self.port = int(config.get("port", self.port))
+        return config
+
+    def rafraichir(self):
+        try:
+            config = self.config_actuelle()
+            en_ligne = port_ouvert(self.port)
+            self.lbl_serveur.config(
+                text=(f"Serveur NFC : en ligne sur le port {self.port}" if en_ligne
+                      else f"Serveur NFC : arrêté (port {self.port} — il démarre tout seul quand tu écris une puce)"),
+                fg="#1e7a4c" if en_ligne else DANGER)
+            for enfant in self.cadre_cartes.winfo_children():
+                enfant.destroy()
+            self.qr_images.clear()
+            actions = config.get("actions") if isinstance(config.get("actions"), dict) else {}
+            if not actions:
+                tk.Label(self.cadre_cartes, text="Aucune action déclarée dans nfc.json.",
+                         font=("Segoe UI", 10), bg=PANEL, fg=MUTED).pack(anchor="w", pady=8)
+            for nom, action in actions.items():
+                self._carte(nom, action, config)
+        except Exception as exc:
+            self._statut(erreurs.complet(exc, "Lecture de nfc.json"), erreur=True)
+
+    def _carte(self, nom: str, action: dict, config: dict):
+        carte = RoundedPanel(self.cadre_cartes, fill="#f7f8fc", pad=12, radius=16, shadow=False)
+        carte.pack(fill="x", pady=6)
+        haut = tk.Frame(carte.content, bg=carte.fill)
+        haut.pack(fill="x")
+        tk.Label(haut, text=nom, font=("Segoe UI", 12, "bold"),
+                 bg=carte.fill, fg=TEXT).pack(side="left")
+        type_action = str(action.get("type", "?"))
+        tk.Label(haut, text=f"  {type_action}", font=("Segoe UI", 9),
+                 bg=carte.fill, fg=MUTED).pack(side="left")
+
+        ligne = tk.Frame(carte.content, bg=carte.fill)
+        ligne.pack(fill="x", pady=(6, 0))
+        ip = self.serveur.ip_serveur(config)
+        url = f"http://{ip}:{self.port}/launch/{nom}?t={config.get('token', '')}"
+        tk.Label(ligne, text=url, font=("Segoe UI", 8), bg=carte.fill, fg=MUTED,
+                 wraplength=330, justify="left").pack(side="left", fill="x", expand=True)
+        apercu = self._qr_photo(url)
+        if apercu is not None:
+            tk.Label(ligne, image=apercu, bg=carte.fill).pack(side="right", padx=(8, 0))
+
+        boutons = tk.Frame(carte.content, bg=carte.fill)
+        boutons.pack(anchor="w", pady=(8, 0))
+        PillButton(boutons, "Renommer", lambda n=nom: self.renommer(n),
+                   height=32).pack(side="left", padx=(0, 6))
+        PillButton(boutons, "Copier l'URL", lambda u=url: self.copier(u),
+                   height=32).pack(side="left", padx=(0, 6))
+        PillButton(boutons, "Tester", lambda n=nom: self.tester(n),
+                   height=32).pack(side="left", padx=(0, 6))
+        PillButton(boutons, "Supprimer", lambda n=nom: self.supprimer(n),
+                   variant="danger", height=32).pack(side="left")
+
+    def _qr_photo(self, url: str):
+        if qrcode is None or ImageTk is None:
+            return None
+        try:
+            image = qrcode.make(url, error_correction=qrcode.constants.ERROR_CORRECT_M,
+                                box_size=3, border=2)
+            photo = ImageTk.PhotoImage(image, master=self.root)
+            self.qr_images.append(photo)
+            return photo
+        except Exception:
+            return None
+
+    # --- actions -------------------------------------------------------
+    def renommer(self, nom: str):
+        nouveau = simpledialog.askstring(
+            "Renommer l'action", f"Nouveau nom pour « {nom} » :\n(minuscules, chiffres et tirets)",
+            initialvalue=nom, parent=self.root)
+        if not nouveau or nouveau.strip() == nom:
+            return
+        try:
+            ok, message = self.serveur.renommer_action(nom, nouveau)
+        except Exception as exc:
+            erreurs.afficher(self.root, "Renommer l'action", exc, "Renommage")
+            return
+        if ok:
+            self._statut(f"{message} (réécris la puce ou réimprime le QR.)")
+            self.rafraichir()
+        else:
+            messagebox.showwarning("Renommer l'action", message, parent=self.root)
+
+    def supprimer(self, nom: str):
+        if not messagebox.askyesno(
+                "Supprimer l'action",
+                f"Supprimer « {nom} » ?\n\nLe tag NFC ou le QR code déjà écrits ne "
+                "répondront plus, et le sous-dossier disquette correspondant est supprimé.",
+                parent=self.root):
+            return
+        try:
+            ok, message = self.serveur.supprimer_action(nom)
+        except Exception as exc:
+            erreurs.afficher(self.root, "Supprimer l'action", exc, "Suppression")
+            return
+        if ok:
+            self._statut(message)
+            self.rafraichir()
+        else:
+            messagebox.showwarning("Supprimer l'action", message, parent=self.root)
+
+    def copier(self, url: str):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(url)
+        self._statut("URL copiée : colle-la dans NFC Tools (Écrire > Ajouter un enregistrement > URL).")
+
+    def tester(self, nom: str):
+        try:
+            config = self.config_actuelle()
+            ok, message = self.serveur.lancer_action(nom, config.get("actions") or {})
+        except Exception as exc:
+            erreurs.afficher(self.root, "Tester l'action", exc, f"Test de « {nom} »")
+            return
+        self._statut(message, erreur=not ok)
+
+    def _demarrer_serveur_si_besoin(self):
+        if port_ouvert(self.port):
+            return True
+        script = Path(__file__).with_name("nfc-serveur.py")
+        if not script.is_file():
+            self._statut(f"nfc-serveur.py introuvable : {script}", erreur=True)
+            return False
+        subprocess.Popen([sys.executable, str(script)], cwd=str(script.parent),
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.root.update_idletasks()
+        self.root.after(1200, self.rafraichir)
+        return True
+
+    def ouvrir_ecriture(self):
+        try:
+            config = self.config_actuelle()
+            if not self._demarrer_serveur_si_besoin():
+                return
+            ip = self.serveur.ip_serveur(config)
+            url = f"http://{ip}:{self.port}/ecriture?t={config.get('token', '')}"
+            webbrowser.open(url)
+            self._statut("Page d'écriture ouverte : ouvre-la sur le téléphone (même réseau), ou scanne le QR affiché.")
+            self.rafraichir()
+        except Exception as exc:
+            erreurs.afficher(self.root, "Page d'écriture", exc, "Ouverture de la page d'écriture")
+
+    def ouvrir_generateur(self):
+        script = Path(__file__).with_name("nfc-generateur.py")
+        if not script.is_file():
+            self._statut(f"nfc-generateur.py introuvable : {script}", erreur=True)
+            return
+        subprocess.Popen([sys.executable, str(script)], cwd=str(script.parent),
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def main():
+    root = tk.Tk()
+    TagsNfc(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
