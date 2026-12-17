@@ -397,10 +397,14 @@ def temperatures() -> tuple[int, int]:
                 except ValueError:
                     continue
                 n = nom.lower()
-                if cpu < 0 and "cpu" in n and not n.startswith("gpu"):
+                if "gpu" in n:
+                    # GPU : sonde principale seulement (pas Hot Spot, pas Memoire)
+                    if gpu < 0 and "memory" not in n and "hot spot" not in n:
+                        gpu = valeur
+                elif cpu < 0 and ("tdie" in n or "tctl" in n or "cpu" in n or "ccd" in n):
+                    # CPU : paquet AMD (Tctl/Tdie, CCDx) ou Intel (CPU Package).
+                    # Les Ryzen n'exposent aucun capteur contenant « cpu ».
                     cpu = valeur
-                elif gpu < 0 and n.startswith("gpu") and "memory" not in n:
-                    gpu = valeur
             if cpu >= 0 and gpu >= 0:
                 break
         if cpu < 0:
