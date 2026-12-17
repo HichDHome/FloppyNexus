@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.13
+
+- **Débits réseau lisibles avec leur unité** : l'affichage montrait des octets bruts (`↓ 49610 ↑ 15858`) car les options `AutoScale`/`NumeralFormat` ne sont pas supportées sur les mesures Calc. Nouveau fonctionnement : mesures numériques en Ko et en Mo, et **deux textes superposés** (« ↓ 48,4 Ko/s ↑ 15,5 Ko/s » ou « Mo/s ») basculés automatiquement dès que le débit total dépasse 1 Mo/s (`IfCondition`).
+
 ## Nouveautés v1.16.12
 
 - **Le bouton « Écran du boîtier » ne déborde plus du panneau** : les cartes des outils rapides mesurent en réalité 66 px de haut (le `Padding` vertical de Rainmeter s'ajoute au `H=42`) ; la 3ᵉ rangée descendait à y=876 pour un panneau de 874. Le panneau passe à 884 px.
