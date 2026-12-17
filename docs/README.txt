@@ -1,4 +1,4 @@
-FloppyNexus Daikin module replacement bundle
+Ziskbit Daikin module replacement bundle
 
 Source files for the Daikin dashboard are staged here. Nothing in this folder
-has been installed into C:\FloppyAlpha.
+has been installed into C:\Ziskbit.
