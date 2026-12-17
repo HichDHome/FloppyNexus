@@ -69,7 +69,21 @@ function Wait-Ms($ms) {
 }
 
 function Resolve-FloppyPath($p, $root) {
-    if ([System.IO.Path]::IsPathRooted($p)) { return $p }
+    if ([System.IO.Path]::IsPathRooted($p)) {
+        # Compatibilite vieilles disquettes (avant la reorganisation) :
+        # C:\Floppy\xxx.vbs -> C:\Floppy\apps\xxx.vbs si l'ancien fichier n'existe plus.
+        if (-not (Test-Path -LiteralPath $p)) {
+            $ancien = [regex]::Match($p, '(?i)^(C:\\Floppy)\\([^\\]+\.(vbs|py|ps1))$')
+            if ($ancien.Success) {
+                $nouveau = Join-Path (Join-Path $ancien.Groups[1].Value 'apps') $ancien.Groups[2].Value
+                if (Test-Path -LiteralPath $nouveau) {
+                    Write-Log "  -> ancien chemin $p remplace par $nouveau"
+                    return $nouveau
+                }
+            }
+        }
+        return $p
+    }
     return (Join-Path $root $p)
 }
 
