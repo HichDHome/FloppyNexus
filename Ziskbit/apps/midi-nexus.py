@@ -98,7 +98,7 @@ def deck_par_defaut() -> dict:
         "port_sortie": "",
         "port_sortie_manuel": False,
         "appareils": {
-            identifiant: {"banques": {b: {} for b in BANQUES}, "profils": {}, "couleurs": {}}
+            identifiant: {"actif": True, "banques": {b: {} for b in BANQUES}, "profils": {}, "couleurs": {}}
             for identifiant in _APPAREILS
         },
     }
@@ -129,6 +129,7 @@ def charger_deck() -> dict:
     appareils = deck.setdefault("appareils", {})
     for identifiant in _APPAREILS:
         entree = appareils.setdefault(identifiant, {})
+        entree.setdefault("actif", True)
         banques = entree.setdefault("banques", {})
         for b in BANQUES:
             banques.setdefault(b, {})
@@ -745,6 +746,10 @@ class MoteurMidi:
 
     # --- gestion des ports -------------------------------------------------
 
+    def appareil_actif(self, identifiant: str) -> bool:
+        """Un appareil désactivé (depuis le panneau ou le volet) est ignoré."""
+        return bool(self.deck.get("appareils", {}).get(identifiant, {}).get("actif", True))
+
     def synchro_ports(self):
         if mido is None:
             return
@@ -753,20 +758,23 @@ class MoteurMidi:
         except Exception:
             disponibles = set()
         for nom in list(self.ports):
-            if nom not in disponibles:
+            identifiant = appareil_du_port(nom)
+            if nom not in disponibles or (identifiant and not self.appareil_actif(identifiant)):
                 try:
                     self.ports[nom].close()
                 except Exception:
                     pass
                 del self.ports[nom]
-                journaliser(f"port déconnecté : {nom}")
+                journaliser(f"appareil désactivé, port fermé : {nom}" if identifiant else f"port déconnecté : {nom}")
         for nom in disponibles:
-            if nom not in self.ports and appareil_du_port(nom, self.deck):
-                try:
-                    self.ports[nom] = mido.open_input(nom)
-                    journaliser(f"port connecté : {nom}")
-                except Exception as exc:
-                    journaliser(f"port injoignable {nom} : {erreurs_court(exc)}", "erreur")
+            identifiant = appareil_du_port(nom, self.deck)
+            if nom in self.ports or not identifiant or not self.appareil_actif(identifiant):
+                continue
+            try:
+                self.ports[nom] = mido.open_input(nom)
+                journaliser(f"port connecté : {nom}")
+            except Exception as exc:
+                journaliser(f"port injoignable {nom} : {erreurs_court(exc)}", "erreur")
 
     # --- messages MIDI -----------------------------------------------------
 
@@ -792,6 +800,9 @@ class MoteurMidi:
             return
 
         identifiant = appareil_du_port(port, self.deck)
+        if identifiant and not self.appareil_actif(identifiant):
+            # Appareil désactivé depuis le panneau/volet : on ignore tout.
+            return
         control_id = None
         if identifiant and signature in self.signatures.get(identifiant, {}):
             control_id = self.signatures[identifiant][signature]
@@ -881,12 +892,29 @@ class MoteurMidi:
 moteur_global: MoteurMidi | None = None
 
 
+def _etats_appareils(deck: dict) -> dict:
+    """État actif/inactif par appareil, pour le panneau Rainmeter."""
+    appareils = (deck or {}).get("appareils", {})
+    return {
+        identifiant: 1 if bool(appareils.get(identifiant, {}).get("actif", True)) else 0
+        for identifiant in _APPAREILS
+    }
+
+
 def corps_rainmeter() -> bytes:
     m = moteur_global
     if m is None:
-        return b"midi=OFF;banque=;profil=;badge="
+        try:
+            etats = _etats_appareils(charger_deck())
+        except Exception:
+            etats = {identifiant: 1 for identifiant in _APPAREILS}
+        return (f"midi=OFF;banque=;profil=;badge=;maudio={etats['m-audio-trigger-finger-pro']};"
+                f"arturia={etats['arturia-keylab-essential-49-mk4']}").encode("utf-8")
     badge = m.dernier_badge.get("badge", "") or "prêt"
-    return (f"midi=ON;banque={m.deck.get('banque', 'A')};profil={m.profil};badge={badge}").encode("utf-8")
+    etats = _etats_appareils(m.deck)
+    return (f"midi=ON;banque={m.deck.get('banque', 'A')};profil={m.profil};badge={badge};"
+            f"maudio={etats['m-audio-trigger-finger-pro']};"
+            f"arturia={etats['arturia-keylab-essential-49-mk4']}").encode("utf-8")
 
 
 def corps_etat() -> bytes:
@@ -929,6 +957,7 @@ def corps_etat() -> bytes:
         "journal": etat_journal(),
         "apprentissage": apprendre_actif(),
         "activite": activite,
+        "appareils": _etats_appareils(m.deck if m else None),
         "sorties": sorties,
         "sortie": (m.deck.get("port_sortie", "") if m else ""),
     }
@@ -964,6 +993,36 @@ class ServiceHandler(BaseHTTPRequestHandler):
         else:
             self.send_response(404)
             self.end_headers()
+
+    def do_POST(self):
+        chemin = self.path.split("?")[0]
+        if chemin != "/appareil":
+            self.send_response(404)
+            self.end_headers()
+            return
+        try:
+            taille = int(self.headers.get("Content-Length", 0))
+            donnees = json.loads(self.rfile.read(taille).decode("utf-8")) if taille else {}
+        except Exception:
+            self.send_response(400)
+            self.end_headers()
+            return
+        identifiant = str(donnees.get("appareil", ""))
+        if identifiant not in _APPAREILS:
+            self._envoyer(b'{"ok": false, "erreur": "appareil inconnu"}')
+            return
+        deck = charger_deck()
+        entree = deck.setdefault("appareils", {}).setdefault(identifiant, {})
+        if "actif" in donnees:
+            entree["actif"] = bool(donnees["actif"])
+        else:
+            entree["actif"] = not entree.get("actif", True)
+        enregistrer_deck(deck)
+        if moteur_global:
+            moteur_global.deck = charger_deck()
+        etat = "activé" if entree["actif"] else "désactivé"
+        journaliser(f"{_APPAREILS[identifiant]} : {etat} (panneau/volet)")
+        self._envoyer(json.dumps({"ok": True, "actif": entree["actif"]}, ensure_ascii=False).encode("utf-8"))
 
 
 def main():
