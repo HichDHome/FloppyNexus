@@ -340,13 +340,80 @@ function Start-ScanDrives {
         try {
             $etat.Drives = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" |
                 Where-Object { $_.Size } | ForEach-Object {
-                    [pscustomobject]@{ Device = $_.DeviceID; Serial = [string]$_.VolumeSerialNumber }
+                    [pscustomobject]@{ Device = $_.DeviceID; Serial = [string]$_.VolumeSerialNumber; VolumeName = [string]$_.VolumeName }
                 })
         } catch { $etat.Drives = @() }
         $etat.Busy = $false
     }).AddArgument($script:scan)
     $script:scanJob = $ps.BeginInvoke()
     $script:scanPs = $ps
+}
+
+function Get-CfgSignature($cfg) {
+    ($cfg.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join "`n"
+}
+
+function Get-NomDisquette($cfg, $volume, $serial) {
+    # Nom de dossier : champ name=/titre= du cfg, sinon etiquette de la cle,
+    # sinon "disquette-<serie>". Minuscules, sans accents ni espaces.
+    $brut = @($cfg.name, $cfg.titre, $volume) | Where-Object { $_ } | Select-Object -First 1
+    if (-not $brut) { $brut = "disquette-$serial" }
+    $brut = $brut.ToLower()
+    $brut = $brut -replace '[\u00e0\u00e1\u00e2\u00e3\u00e4]', 'a' -replace '[\u00e9\u00e8\u00ea\u00eb]', 'e' `
+                   -replace '[\u00ee\u00ef]', 'i' -replace '[\u00f4\u00f6]', 'o' `
+                   -replace '[\u00f9\u00fb\u00fc]', 'u' -replace '\u00e7', 'c'
+    $nom = ($brut -replace '[^a-z0-9]+', '-').Trim('-')
+    if (-not $nom) { $nom = "disquette-$serial" }
+    return $nom
+}
+
+function Enregistrer-NouvelleDisquette {
+    # Une cle USB vient de presenter un launch.cfg : s'il ne correspond a
+    # aucune disquette connue, on conserve une copie dans disquettes\<nom>\
+    # et on genere son action NFC + QR code (nfc-generateur.py, sans interface).
+    param([string]$CheminCfg, [hashtable]$Cfg, [string]$Device, [string]$Serial, [string]$Volume)
+
+    if (-not $Cfg -or $Cfg.Count -eq 0) { return }
+    $dossierDisquettes = Join-Path $script:Dossier 'disquettes'
+    $signature = Get-CfgSignature $Cfg
+    foreach ($dossier in @(Get-ChildItem -LiteralPath $dossierDisquettes -Directory -ErrorAction SilentlyContinue)) {
+        $cfgExistant = Join-Path $dossier.FullName 'launch.cfg'
+        if (-not (Test-Path -LiteralPath $cfgExistant)) { continue }
+        $cfgLu = @{}
+        Get-Content -LiteralPath $cfgExistant | ForEach-Object {
+            if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') { $cfgLu[$matches[1].ToLower()] = ($matches[2] -replace '\s+#.*$', '').Trim() }
+        }
+        if ((Get-CfgSignature $cfgLu) -eq $signature) {
+            Write-Log "  -> disquette deja connue : $($dossier.Name)"
+            return
+        }
+    }
+
+    $nom = Get-NomDisquette $Cfg $Volume $Serial
+    $cible = Join-Path $dossierDisquettes $nom
+    $i = 2
+    while (Test-Path -LiteralPath $cible) { $cible = Join-Path $dossierDisquettes "$nom-$i"; $i++ }
+    $nom = Split-Path -Leaf $cible
+    New-Item -ItemType Directory -Force -Path $cible | Out-Null
+    Copy-Item -LiteralPath $CheminCfg -Destination (Join-Path $cible 'launch.cfg') -Force
+    Write-Log "  -> nouvelle disquette enregistree : $cible"
+
+    if ($notify) {
+        try {
+            $notify.BalloonTipTitle = 'FloppyNexus - Disquette enregistree'
+            $notify.BalloonTipText = "$nom : launch.cfg conserve + tag NFC / QR code generes."
+            $notify.ShowBalloonTip(4000)
+        } catch {}
+    }
+
+    $pythonw = Get-PythonW
+    $gen = Join-Path $script:Apps 'nfc-generateur.py'
+    if ($pythonw -and (Test-Path -LiteralPath $gen)) {
+        Start-Process -FilePath $pythonw -WindowStyle Hidden `
+            -ArgumentList ('"{0}" --enregistrer-disquette "{1}" --cfg "{2}" --racine "{3}"' -f $gen, $nom, $CheminCfg, $Device)
+    } else {
+        Write-Log "  -> pythonw ou nfc-generateur.py introuvable : NFC/QR non generes pour $nom"
+    }
 }
 
 function Check-Floppies {
@@ -402,6 +469,11 @@ function Check-Floppies {
 
             # Type de disquette : "steam", "xbox", "url", "ipcamera" ou "exe" (par défaut)
             $type = if ($cfg.type) { $cfg.type.ToLower() } else { 'exe' }
+
+            # --- launch.cfg inconnu ? conserve une copie + genere NFC/QR ---
+            try {
+                Enregistrer-NouvelleDisquette -CheminCfg $cfgPath -Cfg $cfg -Device $d.Device -Serial $d.Serial -Volume $d.VolumeName
+            } catch { Write-Log "  -> enregistrement disquette : $($_.Exception.Message)" }
 
             # ===========================================================
             #  MODE STEAM : launch.cfg contient  type=steam  et  appid=...

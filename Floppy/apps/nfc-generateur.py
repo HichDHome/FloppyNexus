@@ -25,6 +25,7 @@ import os
 import re
 import secrets
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -182,6 +183,87 @@ def ecrire_qr(texte: str, cible: Path) -> bool:
                         box_size=10, border=2)
     image.save(cible)
     return True
+
+
+# ---------------------------------------------------------------------
+#  Enregistrement automatique d'une disquette (appele par le lanceur)
+# ---------------------------------------------------------------------
+def parser_launch_cfg(texte: str) -> dict:
+    """Les cles d'un launch.cfg, meme regles que floppy-launcher.ps1."""
+    champs: dict[str, str] = {}
+    for ligne in texte.splitlines():
+        m = re.match(r"^\s*(\w+)\s*=\s*(.+?)\s*$", ligne)
+        if m:
+            champs[m.group(1).lower()] = re.sub(r"\s+#.*$", "", m.group(2)).strip()
+    return champs
+
+
+def action_depuis_cfg(champs: dict, racine: str = "") -> dict | None:
+    """L'action NFC equivalente a un launch.cfg ; None si type non gere."""
+    t = (champs.get("type") or "exe").lower()
+    if t == "steam" and champs.get("appid", "").isdigit():
+        return {"type": "steam", "appid": champs["appid"]}
+    if t == "xbox":
+        action: dict = {"type": "xbox"}
+        for cle in ("aumid", "productid", "name"):
+            if champs.get(cle):
+                action[cle] = champs[cle]
+        return action
+    if t == "url" and re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*://", champs.get("url", "")):
+        return {"type": "url", "url": champs["url"]}
+    if t == "exe" and champs.get("path"):
+        chemin = champs["path"].strip()
+        if racine and not re.match(r"^[A-Za-z]:[\\/]", chemin) and not chemin.startswith("\\\\"):
+            chemin = racine.rstrip("\\/") + "\\" + chemin.replace("/", "\\")
+        run = [chemin]
+        if champs.get("args"):
+            try:
+                run += shlex.split(champs["args"], posix=False)
+            except ValueError:
+                run.append(champs["args"])
+        return {"type": "script", "run": run}
+    return None
+
+
+def enregistrer_disquette(nom: str, chemin_cfg: Path, racine: str = "", ip: str = "") -> int:
+    """Conserve le launch.cfg d'une nouvelle disquette et cree son tag NFC + QR.
+
+    Appele sans interface par floppy-launcher.ps1 quand une cle USB presente
+    un launch.cfg encore inconnu (option --enregistrer-disquette). La page
+    « Ecriture des tags » du serveur NFC liste automatiquement la nouvelle
+    action, avec son QR code.
+    """
+    nom = nom_valide(nom)
+    if not nom:
+        log("Disquette : nom vide, enregistrement annule")
+        return 2
+    if not Path(chemin_cfg).is_file():
+        log(f"Disquette '{nom}' : launch.cfg introuvable : {chemin_cfg}")
+        return 2
+    dossier = DOSSIER / "disquettes" / nom
+    dossier.mkdir(parents=True, exist_ok=True)
+    cfg_cible = dossier / "launch.cfg"
+    shutil.copyfile(chemin_cfg, cfg_cible)
+
+    champs = parser_launch_cfg(cfg_cible.read_text(encoding="utf-8-sig", errors="replace"))
+    action = action_depuis_cfg(champs, racine)
+    if action is None:
+        log(f"Disquette '{nom}' conservee dans {cfg_cible} ; "
+            "type de launch.cfg non gere pour NFC/QR (copie seule).")
+        return 0
+    if not NFC_CONFIG.exists():
+        creer_nfc_config()
+    ajouter_action_nfc(nom, action)
+    config = lire_nfc_config()
+    url = url_action(ip or ip_locale(), int(config.get("port", 48721)),
+                     str(config.get("token", "")), nom)
+    qr = dossier / f"qr-{nom}.png"
+    if ecrire_qr(url, qr):
+        log(f"Disquette '{nom}' enregistree : launch.cfg + action NFC + {qr.name}")
+    else:
+        log(f"Disquette '{nom}' enregistree : launch.cfg + action NFC "
+            "(QR indisponible : python -m pip install qrcode pillow)")
+    return 0
 
 
 def log(message: str) -> None:
@@ -636,6 +718,25 @@ class Generateur:
 
 
 def main() -> int:
+    if "--enregistrer-disquette" in sys.argv:
+        # Mode sans interface, appele par floppy-launcher.ps1 a l'insertion
+        # d'une cle USB portant un launch.cfg encore inconnu.
+        import argparse
+        parser = argparse.ArgumentParser(
+            description="Enregistre une nouvelle disquette : copie du launch.cfg + action NFC + QR code.")
+        parser.add_argument("--enregistrer-disquette", dest="nom", required=True,
+                            help="Nom de la disquette (dossier dans disquettes/)")
+        parser.add_argument("--cfg", required=True, help="Chemin du launch.cfg sur la cle USB")
+        parser.add_argument("--racine", default="",
+                            help="Racine de la cle USB (resout un path= relatif)")
+        parser.add_argument("--ip", default="", help="IP du PC pour l'URL des tags")
+        args = parser.parse_args()
+        try:
+            return enregistrer_disquette(args.nom, Path(args.cfg), args.racine, args.ip)
+        except Exception as exc:
+            log(f"ERREUR enregistrement disquette : {exc}")
+            return 1
+
     try:
         Generateur().run()
     except Exception:
