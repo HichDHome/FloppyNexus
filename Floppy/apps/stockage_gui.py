@@ -36,6 +36,7 @@ DISQUES_DEFAUT = [
 ]
 FICHIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "FloppyNexus" / "stockage.json"
 PORT_DEFAUT = 8415
+FICHIER_METEO = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "FloppyNexus" / "meteo.json"
 
 
 def _round_points(x1, y1, x2, y2, radius):
@@ -222,6 +223,7 @@ class GestionReseau:
         PillButton(boutons, "Actualiser", self.charger_disques).pack(side="left", padx=(8, 0))
         PillButton(boutons, "📱 Téléphone", self.connecter_telephone).pack(side="left", padx=(8, 0))
         PillButton(boutons, "⇪ Photos", self.importer_photos, variant="retro").pack(side="left", padx=(8, 0))
+        PillButton(boutons, "🌤 Météo", self.configurer_meteo).pack(side="left", padx=(8, 0))
         PillButton(boutons, "⚡ Réveil serveur", self.reveiller_serveur).pack(side="left", padx=(8, 0))
         self.statut = tk.Label(entete.content, text=" ", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
         self.statut.pack(anchor="w", pady=(8, 0))
@@ -580,6 +582,85 @@ class GestionReseau:
             self._statut("Paquet magique envoyé — le serveur démarre dans quelques secondes.")
         except OSError as exc:
             self._statut(f"Envoi WOL impossible : {exc}", erreur=True)
+
+    def configurer_meteo(self):
+        fen = tk.Toplevel(self.root)
+        fen.title("Météo locale")
+        fen.configure(bg=PANEL)
+        fen.transient(self.root)
+        tk.Label(fen, text="MÉTÉO DU PANNEAU", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=18, pady=(14, 4))
+        tk.Label(fen, text="Température et picto affichés à côté de la date sur le skin.\n"
+                           "Entrez votre code postal, puis choisissez votre commune.",
+                 bg=PANEL, fg=TEXT, justify="left").pack(anchor="w", padx=18)
+        ligne = tk.Frame(fen, bg=PANEL)
+        ligne.pack(fill="x", padx=18, pady=10)
+        champ = tk.Entry(ligne, width=10, font=("Segoe UI", 11))
+        champ.pack(side="left")
+        champ.focus_set()
+        statut = tk.Label(fen, text="", bg=PANEL, fg=MUTED, wraplength=380, justify="left")
+        statut.pack(anchor="w", padx=18)
+        liste = tk.Listbox(fen, width=44, height=6, font=("Segoe UI", 10))
+        liste.pack(padx=18, pady=6)
+        etat_communes = {"communes": []}
+
+        def rechercher():
+            cp = champ.get().strip()
+            if not (cp.isdigit() and len(cp) == 5):
+                statut.config(text="Entrez un code postal à 5 chiffres.", fg=DANGER)
+                return
+            statut.config(text="Recherche…", fg=MUTED)
+
+            def travail():
+                trouvées = []
+                try:
+                    url = f"https://geo.api.gouv.fr/communes?codePostal={cp}&fields=nom,centre&format=json"
+                    with urllib.request.urlopen(url, timeout=8) as reponse:
+                        data = json.loads(reponse.read().decode("utf-8"))
+                    for c in data:
+                        centre = c.get("centre", {}).get("coordinates", [])
+                        if len(centre) == 2:
+                            trouvées.append((c["nom"], centre[1], centre[0]))
+                except Exception:
+                    trouvées = []
+
+                def afficher():
+                    etat_communes["communes"] = trouvées
+                    liste.delete(0, "end")
+                    for nom, _, _ in trouvées:
+                        liste.insert("end", nom)
+                    if trouvées:
+                        statut.config(text=f"{len(trouvées)} commune(s) trouvée(s) — cliquez la vôtre puis Enregistrer.", fg=MUTED)
+                    else:
+                        statut.config(text="Aucune commune trouvée pour ce code postal.", fg=DANGER)
+
+                self.root.after(0, afficher)
+
+            threading.Thread(target=travail, daemon=True).start()
+
+        def enregistrer():
+            selection = liste.curselection()
+            if not selection:
+                statut.config(text="Choisissez d'abord votre commune dans la liste.", fg=DANGER)
+                return
+            nom, lat, lon = etat_communes["communes"][selection[0]]
+            FICHIER_METEO.parent.mkdir(parents=True, exist_ok=True)
+            FICHIER_METEO.write_text(json.dumps(
+                {"code_postal": champ.get().strip(), "nom": nom, "lat": lat, "lon": lon},
+                ensure_ascii=False), encoding="utf-8")
+            self._statut(f"Météo réglée sur {nom} — le skin se mettra à jour sous 10 minutes.")
+            fen.destroy()
+
+        def rejeter(event=None):
+            fen.destroy()
+
+        actions = tk.Frame(fen, bg=PANEL)
+        actions.pack(fill="x", padx=18, pady=(6, 16))
+        PillButton(actions, "Rechercher", rechercher, variant="accent").pack(side="left")
+        PillButton(actions, "Enregistrer", enregistrer, variant="primary").pack(side="left", padx=(8, 0))
+        PillButton(actions, "Fermer", rejeter).pack(side="left", padx=(8, 0))
+        liste.bind("<Double-Button-1>", lambda e: enregistrer())
+        champ.bind("<Return>", lambda e: rechercher())
 
     def verifier_sante(self):
         def tester(hote, port):
