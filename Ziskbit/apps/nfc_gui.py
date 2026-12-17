@@ -187,6 +187,7 @@ class TagsNfc:
         parent = interface.volet_defilant(self.root)
 
         entete = RoundedPanel(parent, pad=16)
+        entete.pack(fill="x", padx=18, pady=(18, 8))
         tk.Label(entete.content, text="Tags NFC & QR codes",
                  font=("Segoe UI", 15, "bold"), bg=PANEL, fg=TEXT).pack(anchor="w")
         tk.Label(entete.content,
@@ -204,6 +205,7 @@ class TagsNfc:
         PillButton(lignes, "Rafraîchir", self.rafraichir).pack(side="left")
 
         self.carte_actions = RoundedPanel(parent, pad=14)
+        self.carte_actions.pack(fill="x", padx=18, pady=(0, 8))
         self.cadre_cartes = tk.Frame(self.carte_actions.content, bg=PANEL)
         self.cadre_cartes.pack(fill="x")
 
