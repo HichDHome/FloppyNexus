@@ -361,19 +361,26 @@ Pour ajouter, renommer, réordonner ou supprimer des disques, ouvre l'applicatio
 
 _cache_temperatures = {"t": 0.0, "cpu": -1, "gpu": -1, "gpu_util": -1}
 _verrou_temperatures = threading.Lock()
+_derniere_relance_lhm = 0.0
+
+# Tache planifiee (ONLOGON, privileges eleves) qui lance LibreHardwareMonitor.
+# « schtasks /run » la declenche sans invite UAC depuis un processus normal.
+TACHE_LHM = "Ziskbit - LibreHardwareMonitor"
 
 
 def temperatures() -> tuple[int, int]:
     """Températures CPU/GPU via WMI (LibreHardwareMonitor ou OpenHardwareMonitor).
 
     Renvoie (-1, -1) quand aucun des deux outils ne tourne : le skin Rainmeter
-    affiche alors un repli « — ». Résultat mis en cache 30 s.
+    affiche alors un repli « — ». Résultat mis en cache 30 s. Si le WMI ne
+    publie plus rien (LibreHardwareMonitor fermé), il est relancé une fois via
+    la tâche planifiée, puis les capteurs sont relus.
     """
-    with _verrou_temperatures:
-        if time.time() - _cache_temperatures["t"] < 30:
-            return _cache_temperatures["cpu"], _cache_temperatures["gpu"]
-        _cache_temperatures["t"] = time.time()
+    global _derniere_relance_lhm
+
+    def lire_capteurs() -> tuple[int, int, bool]:
         cpu = gpu = -1
+        capteurs_lus = False
         for espace in ("root\\LibreHardwareMonitor", "root\\OpenHardwareMonitor"):
             requete = (
                 "Get-CimInstance -Namespace %s -ClassName Sensor "
@@ -388,6 +395,8 @@ def temperatures() -> tuple[int, int]:
                 ).stdout
             except Exception:
                 continue
+            if sortie.strip():
+                capteurs_lus = True
             for ligne in sortie.splitlines():
                 if "|" not in ligne:
                     continue
@@ -407,9 +416,42 @@ def temperatures() -> tuple[int, int]:
                     cpu = valeur
             if cpu >= 0 and gpu >= 0:
                 break
+        return cpu, gpu, capteurs_lus
+
+    with _verrou_temperatures:
+        if time.time() - _cache_temperatures["t"] < 30:
+            return _cache_temperatures["cpu"], _cache_temperatures["gpu"]
+        _cache_temperatures["t"] = time.time()
+        cpu, gpu, capteurs_lus = lire_capteurs()
+        if not capteurs_lus and time.time() - _derniere_relance_lhm > 600:
+            # LibreHardwareMonitor n'est pas (ou plus) lance : le WMI ne
+            # publie aucun capteur. Relance via la tache planifiee (l'outil
+            # doit tourner en eleve pour lire les sondes ; /run n'affiche
+            # pas d'UAC), puis relecture apres son temps de demarrage. On
+            # verifie d'abord qu'il ne demarre pas deja (sinon double
+            # instance).
+            _derniere_relance_lhm = time.time()
+            try:
+                deja_lance = "LibreHardwareMonitor.exe" in subprocess.run(
+                    ["tasklist", "/fi", "IMAGENAME eq LibreHardwareMonitor.exe"],
+                    capture_output=True, text=True, timeout=10,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                ).stdout
+                if not deja_lance:
+                    subprocess.run(
+                        ["schtasks", "/run", "/tn", TACHE_LHM],
+                        capture_output=True, timeout=10,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                    time.sleep(12)
+                    cpu, gpu, capteurs_lus = lire_capteurs()
+            except Exception:
+                pass
         if cpu < 0:
             # Repli : zones thermiques ACPI (presentes sur la plupart des
             # cartes meres recentes ; valeur approximative du package CPU).
+            # Les zones desactivees renvoient 0 : on ne garde qu'une
+            # valeur plausible pour un processeur.
             try:
                 sortie = subprocess.run(
                     ["powershell", "-NoProfile", "-Command",
@@ -420,7 +462,9 @@ def temperatures() -> tuple[int, int]:
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 ).stdout
                 dixieme_kelvin = float(sortie.strip())
-                cpu = max(0, int(round(dixieme_kelvin / 10.0 - 273.15)))
+                celsius = int(round(dixieme_kelvin / 10.0 - 273.15))
+                if 10 <= celsius <= 110:
+                    cpu = celsius
             except Exception:
                 pass
         _cache_temperatures["cpu"], _cache_temperatures["gpu"] = cpu, gpu
