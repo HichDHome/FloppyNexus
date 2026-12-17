@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.20
+
+- Correction de l'affichage du pourcentage des faders (un seul « % » au lieu de deux).
+
 ## Nouveautés v1.16.19
 
 - **Pourcentage sur les faders MIDI** : la valeur de chaque fader est affichée en pourcentage (0-100 %), alignée à droite sur la ligne du nom, mise à jour en temps réel. Les emplacements vides restent masqués.
