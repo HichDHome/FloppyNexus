@@ -73,6 +73,41 @@ S'il n'y a pas encore de nfc.json, le generateur le cree tout seul
 Boutons "Parcourir" : fichier pour les programmes, liste des jeux
 Steam installes et des applis Xbox/Store du PC pour les autres.
 
+6. BIBLIOTHEQUES DE JEUX : STEAM, FAMILLE, XBOX, GOG, AMAZON...
+--------------------------------------------------------------
+Le bouton "Choisir un jeu dans les bibliotheques..." du generateur
+liste d'un coup tous tes jeux connus, installes ou non, avec leur
+classification PEGI affichee :
+    - Jeux Steam possedes (meme non installes) : via l'API Steam.
+      Configuration (bouton "Configurer Steam" du generateur) :
+      1) cree une cle API gratuite sur steamcommunity.com/dev/apikey
+         (connecte-toi a Steam, copie la cle) ;
+      2) le SteamID (17 chiffres) est detecte automatiquement.
+      Les deux sont enregistres dans nfc.json, sur ce PC uniquement.
+    - Famille Steam et nombre de licences du compte : optionnel,
+      demande le jeton de session du navigateur (cookie
+      steamLoginSecure, colle dans "Configurer Steam"). Ce jeton vaut
+      connexion au compte : il reste sur ce PC et est a recoller
+      quand Steam l'invalide (changement de mot de passe...). Sans
+      lui, tout le reste fonctionne ; les jeux partages restent
+      visibles si Playnite les connait.
+    - Playnite (s'il est installe) : toutes les bibliotheques qu'il
+      connait - Xbox, Epic, GOG, Amazon, Ubisoft Connect, EA... -
+      avec la classification PEGI qu'il a telechargee.
+Le bouton "Actualiser la bibliotheque" relance le scan : les achats
+recents apparaissent (Playnite rafraichit sa base quand on le lance).
+
+Ce que produit chaque choix (formulaire rempli automatiquement) :
+    - jeu Steam ou partage en famille  -> type Steam + AppID ;
+    - jeu Xbox / Store                 -> type Xbox + AUMID + nom ;
+    - GOG, Epic, Amazon, Ubisoft, EA.. -> type Lien, URL
+      playnite://playnite/startgame/<id> : le lancement passe par
+      Playnite (le lanceur de disquettes comme le serveur NFC ouvrent
+      ce lien sans réglage ; Playnite demarre si besoin et lance le
+      jeu avec le bon lanceur source).
+La classification affichee (PEGI + descripteurs de contenu Steam)
+reste indicative : verifie la page boutique pour la decision finale.
+
 ENREGISTREMENT AUTOMATIQUE DES DISQUETTES
 -----------------------------------------
 Pas besoin de passer par le generateur pour chaque nouvelle cle :
