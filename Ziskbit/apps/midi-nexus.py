@@ -593,7 +593,7 @@ _LAMPE_THREAD = None
 
 # Cible du champ « Cible » du mapping → paramètre lampe. Cible vide ou
 # inconnue = luminosité (comportement par défaut).
-PARAMETRES_LAMPE = ("luminosite", "temperature", "couleur", "saturation")
+PARAMETRES_LAMPE = ("luminosite", "temperature", "couleur", "saturation", "onoff")
 
 
 def parametre_lampe(entry) -> str:
@@ -633,6 +633,15 @@ def piloter_lampe(entry, valeur=None):
     global _LAMPE_CIBLE, _LAMPE_THREAD
     args = str(entry.get("args") or "").strip().lower().replace(",", ".")
     parametre = parametre_lampe(entry)
+    if parametre == "onoff" and args == "toggle":
+        # Bouton on/off : chaque appui inverse l'etat general des lampes.
+        with _LAMPE_VERROU:
+            _LAMPE_CIBLE = (parametre, "toggle")
+        if _LAMPE_THREAD is None:
+            _LAMPE_THREAD = threading.Thread(target=_fil_lampe, daemon=True, name="lampe-knob")
+            _LAMPE_THREAD.start()
+        _LAMPE_REVEIL.set()
+        return
     plafond = 360.0 if parametre == "couleur" else 100.0
     if valeur is None:
         try:
