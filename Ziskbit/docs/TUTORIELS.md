@@ -110,12 +110,12 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
 
    ```
    C:\Ziskbit\runtime\Python\python.exe -m pip install tinytuya
-   C:\Ziskbit\runtime\Python\python.exe C:\Ziskbit\apps\lampe.py --setup
+   C:\Ziskbit\runtime\Python\python.exe -m tinytuya wizard
    ```
 
    L'assistant crée `%USERPROFILE%\tuya\devices.json` (id + clé locale de chaque lampe).
-3. **Déclarer les lampes** dans `C:\Ziskbit\apps\lampe.py` (dict `LAMPS`) : nom, `ip` (fixe à la box, comme le téléphone), protocole (3.3/3.5).
-4. **Tester** : `python lampe.py --liste` puis `python lampe.py --on "Ceiling Lamp RGB"`.
+3. **Déclarer les lampes** : dans le volet Éclairage, bouton **« ＋ Lumière » → Lampe Tuya (devices.json)** — choisis l'appareil, son nom affiché et sa pièce. La liste complète vit dans `%USERPROFILE%\tuya\lampe_lampes.json` (créé au premier lancement ; éditable à la main : nom + `ip` fixe à la box, comme le téléphone). Retirer une lumière : carte → **Plus ▾ → Supprimer cette lumière**.
+4. **Tester** : `python lampe.py status` puis `python lampe.py on`.
 5. **Barre LED LSC** (Battletron) : si `set_colour` ne fait rien, lance le diagnostic et envoie la sortie :
 
    ```
@@ -142,6 +142,8 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
 4. Coche **« Démarrer le serveur SDK au lancement »** dans OpenRGB, et mets un raccourci d'OpenRGB dans `shell:startup`.
 5. Dans le panneau Éclairage, la lampe virtuelle **PC RVB** se pilote comme une lampe Tuya (couleur, effet, intensité).
 6. Piège connu : si un autre logiciel RGB tourne (Gigabyte RGB Fusion, SignalRGB…), ils se battent pour le SMBus — n'en garde qu'un.
+7. **Ajouter une sortie précise du PC** (ventilateur du CPU, ruban d'un header…) : volet Éclairage → **« ＋ Lumière » → RVB du PC (OpenRGB)**. Choisis l'appareil détecté puis la zone ; le champ **LED** force le nombre de LED quand OpenRGB affiche « 0 LED » sur la zone (fréquent sur un header ARGB, où le contrôleur ne peut pas deviner ce qui est branché).
+8. **Limite matérielle connue** (cartes Gigabyte B850M, contrôleur ITE 5711) : OpenRGB détecte les headers ARGB mais ne peut pas encore les piloter (bug OpenRGB #5031, zones à « 0 LED »). Une écriture forcée (champ **LED**) est envoyée quand même, mais tant que le bug n'est pas corrigé côté OpenRGB/firmware ITE, ces sorties restent sur leur couleur d'origine. Test simple : change la couleur d'un mode (ex. Static) dans l'interface OpenRGB elle-même — si la sortie ne réagit pas là non plus, le pilotage logiciel n'est pas encore possible.
 
 ## 5. Climat Daikin Onecta
 
@@ -237,6 +239,8 @@ Les mappings sont enregistrés dans `%LOCALAPPDATA%\Ziskbit\midi-deck.json`. Un 
 | Jauges du skin à zéro | Service correspondant lancé ? (c411 : 8412, stockage : 8415) — `/status` dans le navigateur |
 | Ambilight ne bouge pas | Lampes allumées, bon écran choisi, `pip install mss`, journal console `python ambilight.py` |
 | PC RVB noir | Serveur SDK OpenRGB démarré (port 6742) ? OpenRGB en admin ? |
+| Fan/header ARGB du PC ne change jamais de couleur | Section 4 point 8 : bug OpenRGB #5031 (Gigabyte B850M / ITE 5711) — teste le mode Static dans OpenRGB ; si aucune réaction, aucun logiciel ne peut piloter cette sortie pour l'instant |
+| Une lampe n'apparaît plus / en trop dans le volet | Ajout : bouton « ＋ Lumière » ; suppression : carte → Plus ▾ → Supprimer ; liste complète : `%USERPROFILE%\tuya\lampe_lampes.json` |
 | Téléphone / `T:` | Section 1.4 ci-dessus |
 | Erreur « Pillow n'est pas installé » | `python -m pip install pillow pillow-heif` |
 | Réinstaller proprement le skin | `Mettre-a-jour-les-applications.vbs` (ou le `.rmskin`) — l'ancien `Mettre-a-jour-le-skin.vbs` n'existe plus |
