@@ -1,4 +1,4 @@
-﻿﻿﻿# ============================================================
+﻿# ============================================================
 #  Lanceur de Disquettes (Ziskbit Launcher)
 # ============================================================
 #        Ouvrir le journal  /  Redemarrer  /  Quitter
@@ -22,7 +22,8 @@ $script:busy = $false
 $script:status = "En veille"
 $script:ram_usage = "0 Mo"
 $script:lastTip = ""
-$script:Dossier = Split-Path -Parent $PSScriptRoot
+$script:Dossier = Split-Path -Parent $PSScriptRoot
+
 $script:Apps = Join-Path $script:Dossier 'apps'
 $script:Chemin  = $PSCommandPath
 $script:cameraWindow = $null
@@ -378,8 +379,34 @@ function Start-ScanDrives {
     [void]$ps.AddScript({
         param($etat)
         try {
-            $etat.Drives = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" |
-                Where-Object { $_.Size } | ForEach-Object {
+            # Disques amovibles + cles USB declarees comme disques fixes
+            # (nombreuses cles USB 3.0 et SSD externes) : on relie les lecteurs
+            # logiques aux disques physiques d'interface USB via les partitions.
+            $lecteurs = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2")
+            $disquesUsb = @(Get-CimInstance Win32_DiskDrive | Where-Object {
+                $_.InterfaceType -eq 'USB' -or ($_.MediaType -and $_.MediaType -match 'Removable|External')
+            })
+            if ($disquesUsb.Count) {
+                $partitions = @(Get-CimInstance Win32_DiskDriveToDiskPartition)
+                $liaisons = @(Get-CimInstance Win32_LogicalDiskToPartition)
+                $lettresUsb = @()
+                foreach ($d in $disquesUsb) {
+                    $idDisque = [regex]::Escape($d.DeviceID)
+                    foreach ($p in ($partitions | Where-Object { $_.Antecedent -match $idDisque })) {
+                        $idPart = [regex]::Escape($p.Dependent)
+                        foreach ($l in ($liaisons | Where-Object { $_.Antecedent -match $idPart })) {
+                            $lettre = [regex]::Match($l.Dependent, '"([A-Z]:)"').Groups[1].Value
+                            if ($lettre) { $lettresUsb += $lettre }
+                        }
+                    }
+                }
+                $deja = @($lecteurs | ForEach-Object { $_.DeviceID })
+                $supplement = @(Get-CimInstance Win32_LogicalDisk | Where-Object {
+                    ($lettresUsb -contains $_.DeviceID) -and ($deja -notcontains $_.DeviceID)
+                })
+                $lecteurs = @($lecteurs) + $supplement
+            }
+            $etat.Drives = @($lecteurs | Where-Object { $_.Size } | ForEach-Object {
                     [pscustomobject]@{ Device = $_.DeviceID; Serial = [string]$_.VolumeSerialNumber; VolumeName = [string]$_.VolumeName }
                 })
         } catch { $etat.Drives = @() }
@@ -809,8 +836,7 @@ function New-ZiskbitIcon {
 }
 
 $menu        = New-Object System.Windows.Forms.ContextMenuStrip
-$menuC411 = [System.Windows.Forms.ToolStripMenuItem]::new("C411 - Surveillance")
-[void]$menu.Items.Add($menuC411)
+$menuC411 = [System.Windows.Forms.ToolStripMenuItem]::new("C411 (surveillance)")
 $itemC411Start = $menuC411.DropDownItems.Add("Démarrer")
 $itemC411Stop = $menuC411.DropDownItems.Add("Arrêter")
 $itemC411Pause = $menuC411.DropDownItems.Add("Suspendre la surveillance")
@@ -821,16 +847,26 @@ $itemC411Gui = $menuC411.DropDownItems.Add("Fenêtre de bureau")
 $itemC411Config = $menuC411.DropDownItems.Add("Configurer C411")
 $itemC411Dashboard = $menuC411.DropDownItems.Add("Tableau de bord")
 $itemC411Logs = $menuC411.DropDownItems.Add("Journaux")
-[void]$menu.Items.Add("-")
 $itemCamera = $menu.Items.Add("Cam" + [char]233 + "ra IP")
 $itemCamera.Enabled = $false  # visible toujours, sera désactivé si pas de disquette IP active
 $itemLights = $menu.Items.Add(([char]201 + "clairage..."))
 $itemDaikin = [System.Windows.Forms.ToolStripMenuItem]::new("Climat")
 [void]$menu.Items.Add($itemDaikin)
-$itemStockage = [System.Windows.Forms.ToolStripMenuItem]::new("Gestion réseau (disques)")
-[void]$menu.Items.Add($itemStockage)
 $itemMidi = [System.Windows.Forms.ToolStripMenuItem]::new("MIDI (contr" + [char]244 + "leurs)")
 [void]$menu.Items.Add($itemMidi)
+# C411 est un volet comme les autres : il rejoint la liste (plus de groupe a part).
+[void]$menu.Items.Add($menuC411)
+# Disques et telephone reunis dans un seul sous-menu « Gestion réseau ».
+$menuGestionReseau = [System.Windows.Forms.ToolStripMenuItem]::new("Gestion r" + [char]233 + "seau")
+[void]$menu.Items.Add($menuGestionReseau)
+$itemStockage = $menuGestionReseau.DropDownItems.Add("Disques (volet)")
+[void]$menuGestionReseau.DropDownItems.Add("-")
+$itemTelConnecter = $menuGestionReseau.DropDownItems.Add("Connecter le t" + [char]233 + "l" + [char]233 + "phone")
+$itemTelDeconnecter = $menuGestionReseau.DropDownItems.Add("D" + [char]233 + "connecter le t" + [char]233 + "l" + [char]233 + "phone")
+$itemTelStatut = $menuGestionReseau.DropDownItems.Add("Statut du t" + [char]233 + "l" + [char]233 + "phone")
+[void]$menuGestionReseau.DropDownItems.Add("-")
+$itemTelPartage = $menuGestionReseau.DropDownItems.Add("Partager la Phototh" + [char]232 + "que (PC)")
+$itemTelAssistant = $menuGestionReseau.DropDownItems.Add("Assistant d'installation (QR codes)")
 # Toute la partie NFC / QR code est regroupee dans un sous-menu
 $menuNfc = [System.Windows.Forms.ToolStripMenuItem]::new("NFC et QR code")
 [void]$menu.Items.Add($menuNfc)
@@ -838,15 +874,6 @@ $itemNfc = $menuNfc.DropDownItems.Add("Serveur NFC")
 $itemTags = $menuNfc.DropDownItems.Add("Tags NFC et QR codes (volet)")
 $itemEcrire = $menuNfc.DropDownItems.Add("Ecrire une puce NFC")
 $itemGenerateur = $menuNfc.DropDownItems.Add("G" + [char]233 + "n" + [char]233 + "rateur de lancements")
-[void]$menu.Items.Add("-")
-$menuTelephone = [System.Windows.Forms.ToolStripMenuItem]::new("T" + [char]233 + "l" + [char]233 + "phone (disque r" + [char]233 + "seau)")
-[void]$menu.Items.Add($menuTelephone)
-$itemTelConnecter = $menuTelephone.DropDownItems.Add("Connecter le disque")
-$itemTelDeconnecter = $menuTelephone.DropDownItems.Add("D" + [char]233 + "connecter")
-$itemTelStatut = $menuTelephone.DropDownItems.Add("Statut")
-[void]$menuTelephone.DropDownItems.Add("-")
-$itemTelPartage = $menuTelephone.DropDownItems.Add("Partager la Phototh" + [char]232 + "que (PC)")
-$itemTelAssistant = $menuTelephone.DropDownItems.Add("Assistant d'installation (QR codes)")
 [void]$menu.Items.Add("-")
 $itemConfig = [System.Windows.Forms.ToolStripMenuItem]::new("Configuration")
 [void]$menu.Items.Add($itemConfig)
@@ -1045,7 +1072,7 @@ $itemGenerateur.Add_Click({
     }
 })
 
-# --- Menu : Telephone (disque reseau) ---
+# --- Menu : Gestion réseau (actions téléphone) ---
 function Invoke-TelephoneDisque {
     param([string]$Action)
     $script = Join-Path $script:Apps 'telephone-disque.ps1'

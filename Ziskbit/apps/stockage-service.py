@@ -384,6 +384,7 @@ def temperatures() -> tuple[int, int]:
                 sortie = subprocess.run(
                     ["powershell", "-NoProfile", "-Command", requete],
                     capture_output=True, text=True, timeout=8,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 ).stdout
             except Exception:
                 continue
@@ -396,10 +397,14 @@ def temperatures() -> tuple[int, int]:
                 except ValueError:
                     continue
                 n = nom.lower()
-                if cpu < 0 and "cpu" in n and not n.startswith("gpu"):
+                if "gpu" in n:
+                    # GPU : sonde principale seulement (pas Hot Spot, pas Memoire)
+                    if gpu < 0 and "memory" not in n and "hot spot" not in n:
+                        gpu = valeur
+                elif cpu < 0 and ("tdie" in n or "tctl" in n or "cpu" in n or "ccd" in n):
+                    # CPU : paquet AMD (Tctl/Tdie, CCDx) ou Intel (CPU Package).
+                    # Les Ryzen n'exposent aucun capteur contenant « cpu ».
                     cpu = valeur
-                elif gpu < 0 and n.startswith("gpu") and "memory" not in n:
-                    gpu = valeur
             if cpu >= 0 and gpu >= 0:
                 break
         if cpu < 0:
@@ -412,6 +417,7 @@ def temperatures() -> tuple[int, int]:
                      "MSAcpi_ThermalZoneTemperature | "
                      "Measure-Object -Property CurrentTemperature -Maximum).Maximum"],
                     capture_output=True, text=True, timeout=8,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 ).stdout
                 dixieme_kelvin = float(sortie.strip())
                 cpu = max(0, int(round(dixieme_kelvin / 10.0 - 273.15)))
@@ -429,6 +435,7 @@ def gpu_utilisation_nvidia() -> int:
             ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu",
              "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=6,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).stdout
         parts = sortie.strip().splitlines()[0].split(",")
         # Certaines versions de nvidia-smi renvoient des decimales ("42.20")

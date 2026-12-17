@@ -14,11 +14,12 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 4. [Les disquettes fournies](#les-disquettes-fournies)
 5. [Lancer depuis le téléphone : NFC et QR codes](#lancer-depuis-le-téléphone--nfc-et-qr-codes)
 6. [Le téléphone comme disque réseau](#le-téléphone-comme-disque-réseau)
-7. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
-8. [Configuration et journaux](#configuration-et-journaux)
-9. [Sécurité et vie privée](#sécurité-et-vie-privée)
-10. [Dépannage](#dépannage)
-11. [Structure du dépôt](#structure-du-dépôt)
+7. [Le volet MIDI : contrôleurs en lanceurs physiques](#le-volet-midi--contrôleurs-en-lanceurs-physiques)
+8. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
+9. [Configuration et journaux](#configuration-et-journaux)
+10. [Sécurité et vie privée](#sécurité-et-vie-privée)
+11. [Dépannage](#dépannage)
+12. [Structure du dépôt](#structure-du-dépôt)
 
 ---
 
@@ -37,7 +38,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
                               └─────────────────────────────┘
 ```
 
-- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre). Toutes les 2 secondes, il scanne les lecteurs amovibles. Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
+- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre). Toutes les 2 secondes, il scanne les lecteurs amovibles **et les clés USB déclarées comme disques fixes** (fréquent sur les clés USB 3.0 / SSD externes : elles apparaissent alors en « Disque local » dans Gestion des disques). Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
 - À l'insertion d'une clé, il cherche un **`launch.cfg`** à sa racine (ou dans `CAM IP\`). Selon le `type=` déclaré, il lance le programme, l'URL, le jeu Steam/Xbox ou le flux caméra.
 - Au **retrait** de la clé, les effets liés (musique, journal de détection) s'arrêtent proprement.
 - Le **menu clic droit** de l'icône donne accès aux applications permanentes (lampe, climat, caméra) et au journal.
@@ -204,12 +205,59 @@ Tap NFC / scan QR  →  URL http://<IP-DU-PC>:48721/launch/<action>?t=<token>
 
 Le PC peut aussi monter **tout le stockage du téléphone** comme un disque réseau (`T:` par défaut), en lecture **et** écriture, sans fil :
 
-- **Le plus simple** : l'**Assistant téléphone** (menu de l'icône → Téléphone → Assistant, ou bouton 📱 de Gestion réseau) affiche les **QR codes des applications Android** à scanner, enregistre la connexion et connecte le lecteur. Les QR sont aussi dans `installateur/qr-apps/` (copiés vers `C:\Ziskbit\qr-apps` par le setup).
+- **Le plus simple** : l'**Assistant téléphone** (menu de l'icône → Gestion réseau → Assistant d'installation, ou bouton 📱 de Gestion réseau) affiche les **QR codes des applications Android** à scanner, enregistre la connexion et connecte le lecteur. Les QR sont aussi dans `installateur/qr-apps/` (copiés vers `C:\Ziskbit\qr-apps` par le setup).
 - **Côté téléphone** : une application serveur **WebDAV** (QR code dans l'assistant) partage le stockage interne (penser à accorder l'autorisation **« Tous les fichiers »**). Note le port affiché par l'app (souvent **8080**).
-- **Côté PC** : icône du Lanceur → menu **Téléphone** → **Connecter**, ou carte **Gestion réseau** → bouton **📱 Téléphone**. Le PC balaie le réseau, trouve le serveur WebDAV et monte `T:` (lecteur persistant).
+- **Côté PC** : icône du Lanceur → menu **Gestion réseau** → **Connecter le téléphone**, ou carte **Gestion réseau** → bouton **📱 Téléphone**. Le PC balaie le réseau, trouve le serveur WebDAV et monte `T:` (lecteur persistant).
 - **Surveillance automatique** : dès que le Lanceur tourne, un petit process caché reconnecte tout seul `T:` quand le téléphone revient sur le Wi-Fi (ballon de notification) et lance l'**import des photos** dès que Syncthing a synchronisé quelques nouveaux fichiers — ou dès que les dossiers du téléphone (`T:`) contiennent de nouvelles photos. Désactivable dans `telephone.json` (`"surveillance": false` ou `"import_auto": false`).
 - **Port** : le port se règle dans `telephone.json` (`"port": 8080` par défaut) ; le script essaie tout seul les formes WebDAV possibles.
 - Détails et dépannage : [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt).
+
+---
+
+## Le volet MIDI : contrôleurs en lanceurs physiques
+
+Les contrôleurs MIDI branchés au PC deviennent des **lanceurs physiques** : chaque pad, fader, knob ou bouton déclenche une action — lancer un programme, monter une disquette, ouvrir un site, envoyer un raccourci clavier — **tout en continuant de jouer normalement dans FL Studio ou un autre DAW**.
+
+| M-Audio Trigger Finger Pro | Arturia KeyLab Essential 49 MK4 |
+|---|---|
+| ![M-Audio Trigger Finger Pro](Ziskbit/apps/materiel/trigger-finger-pro.png) | ![Arturia KeyLab Essential 49 MK4](Ziskbit/apps/materiel/keylab-essential-49.png) |
+
+### Le volet
+
+Le volet **MIDI** (carte « Contrôleurs MIDI » du panneau Rainmeter, ou menu de l'icône du Lanceur) dessine chaque contrôleur en **réplique photo-réaliste** : le rendu est posé sur la **photo officielle du constructeur** (vues de face ci-dessus), avec les zones cliquables — pads, faders, knobs, transport, pas-à-pas, touches — calibrées **au bouton près** par-dessus. Les deux contrôleurs sont présentés **en onglets** (« Contrôleur affiché : »), un seul à la fois pour donner à chaque machine tout l'espace. Sans Pillow, le volet retombe sur un dessin vectoriel stylisé.
+
+- **À l'appui réel sur le matériel, le contrôle s'illumine dans l'interface** (pads, touches, faders et knobs réagissent en direct) — et inversement, un clic dans le volet joue l'action comme si le contrôle était touché.
+- **Bouton gauche = déclencher / configurer**, et la **couleur de chaque contrôle** se personnalise (palette façon matériel, reproduisant les couleurs RVB des pads du Trigger Finger Pro, + couleur libre).
+
+### Les actions
+
+Un clic sur un contrôle (ou un **MIDI Learn** — bouton dédié, puis touche le contrôle sur le matériel : le volet bascule tout seul sur le bon onglet) ouvre l'**éditeur d'action** :
+
+| Type d'action | Effet |
+|---|---|
+| **Programme** (.exe) | Lance le programme, avec arguments optionnels (ex : `WMP --minimized`) |
+| **Disquette** (.cfg) | Monte une disquette : réutilise les formats `launch.cfg` (`exe`, `url`, `steam`) — une disquette devient un pad |
+| **Site web** | Ouvre l'URL dans le navigateur par défaut |
+| **Raccourci clavier** | Envoie la combinaison à la **fenêtre active** (ex : `Ctrl+R` pour OBS) |
+| **OBS Studio** (obs-websocket) | Contrôle **natif** d'OBS : changer de **scène**, démarrer/arrêter **enregistrement** ou **stream**, couper une **source audio**, **volume** d'une source piloté par fader/knob (0-127 → −60/+6 dB), **buffer de replay**. À activer une fois dans OBS : Outils → **WebSocket Server Settings** (port 4455, mot de passe réglable dans le volet, bouton « Tester OBS ») |
+| **Voicemeeter** (paramètre) | Fader/knob → volume Voicemeeter en direct, bouton → on/off |
+
+### Banques et profils automatiques
+
+- **4 banques (A/B/C/D)** par contrôleur : chaque contrôle porte jusqu'à 4 actions différentes, sélectionnées depuis le volet ou depuis le matériel (touche **Pad Bank**).
+- **Profils automatiques** : quand une application passe au premier plan (OBS, FL Studio…), le profil correspondant s'active tout seul — le même pad lance une scène OBS quand OBS est au premier plan, et autre chose sinon.
+
+### Jouer dans FL Studio en même temps
+
+Avec une **sortie MIDI virtuelle [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html)** installée, **tous les messages du contrôleur sont retransmis vers le DAW** : dès qu'un port loopMIDI existe, Ziskbit le choisit **automatiquement** (choix manuel possible dans le volet) — FL Studio reçoit tout en même temps que Ziskbit exécute ses mappings, sans rien couper ni débrancher.
+
+### Service et configuration
+
+- Le volet démarre tout seul **`midi-nexus.py`** (service résident, port **8416**, `127.0.0.1` uniquement) qui écoute les contrôleurs et sert l'état au volet et au skin (`/etat`, `/rainmeter` : banque active, dernier déclenchement, activité des contrôles).
+- Layouts calibrés : [`Ziskbit/apps/layouts/`](Ziskbit/apps/layouts/) (`m-audio-trigger-finger-pro.json`, `arturia-keylab-essential-49-mk4.json`) ; cartes MIDI par défaut, numéros de notes/CC et réglages matériel documentés.
+- L'ancien `C:\Ziskbit\midi-deck.json` est **importé automatiquement** au premier lancement.
+- Fiches techniques complètes du matériel (dimensions, messages MIDI par défaut, réglage des couleurs sur le matériel, manuels PDF) : [`docs/materiel/MIDI-MATERIEL.md`](docs/materiel/MIDI-MATERIEL.md).
+- **Guide illustré pas à pas du volet** (captures d'écran, premier mapping, types d'actions, banques, profils, couleurs, retransmission, dépannage) : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md).
 
 ---
 
@@ -223,7 +271,7 @@ Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni 
 | Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight**, lumières ajoutables/supprimables dans le volet |
 | Climat | Panneau Daikin Onecta | Splits, horaires, programmation hebdomadaire |
 | Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
-| Téléphone | Menu de l'icône / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
+| Téléphone | Menu de l'icône (Gestion réseau) / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
 | Surveillance C411 | `c411_gui.py` | Surveillances, catégories C411, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
 | Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
 | Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN) |
@@ -231,11 +279,11 @@ Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni 
 
 Deux **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
 
-- **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`.
+- **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`. À chaque **nouveau téléchargement démarré sur qBittorrent**, une **bulle de notification Windows** s'affiche en bas à droite (nom du torrent, taille ; une seule bulle récapitulative si plusieurs d'un coup).
 - **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI (M-Audio Trigger Finger Pro, Arturia KeyLab Essential 49 MK4) ; sert l'état au volet et au panneau via `/etat` et `/rainmeter`.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\HICHEM\j`, `\\HICHEM\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (à déposer dans `shell:startup`). Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**.
 
-Les **contrôleurs MIDI** deviennent des lanceurs physiques : le volet **MIDI** dessine chaque contrôleur en **réplique photo-réaliste** (rendu constructeur de face, contrôles calibrés au bouton près), et un clic sur un pad (ou un MIDI Learn) ouvre l'éditeur d'action — programme (.exe), disquette (.cfg, formats exe/url/steam), site web ou raccourci clavier envoyé à la fenêtre active. **À l'appui, le contrôle s'illumine dans l'interface** (pads, touches, faders et knobs réagissent en direct). La **couleur de chaque pad** se personnalise (palette façon matériel + couleur libre). Chaque contrôleur gère 4 banques, et des **profils automatiques** s'activent quand une application est au premier plan (ex : pad = scène OBS quand OBS est au premier plan). Avec une **sortie MIDI virtuelle loopMIDI**, **tous les messages sont retransmis au DAW** : dès qu'un port loopMIDI existe, Ziskbit le choisit automatiquement (choix manuel possible dans le volet) et FL Studio reçoit tout en même temps que Ziskbit exécute ses mappings. Le panneau affiche la banque active et le dernier déclenchement. L'ancien `C:\Ziskbit\midi-deck.json` est importé automatiquement au premier lancement. **Guide complet pas à pas (captures d'écran, mapping, banques, profils, couleurs, retransmission)** : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md). Fiches et manuels du matériel : [`docs/materiel/MIDI-MATERIEL.md`](docs/materiel/MIDI-MATERIEL.md).
+Les **contrôleurs MIDI** ont leur section dédiée : [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) (réplique photo-réaliste, actions, banques, profils, retransmission loopMIDI vers FL Studio). Le panneau affiche la banque active et le dernier déclenchement via la carte **Contrôleurs MIDI**. **Guide illustré pas à pas** (captures d'écran, mapping, banques, profils, couleurs, retransmission) : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md).
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
 
@@ -283,6 +331,8 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Symptôme | Cause probable / solution |
 |---|---|
 | « pas de launch.cfg a la racine » dans le journal | Le fichier s'appelle `launch.cfg.txt` (extensions masquées) ou n'est pas à la racine |
+| La disquette est visible dans Ce PC mais pas dans le lanceur | Clé USB 3.0 / SSD externe déclarée « Disque local » ? C'est géré depuis la mise à jour du 17/12 : mettez la copie à jour (`Mettre-a-jour-les-applications.vbs`). Sinon, vérifiez que `launch.cfg` est bien à la racine |
+| Des fenêtres noires (console) clignotent toutes les quelques secondes | Anciennes versions interrogeaient les températures avec des fenêtres visibles : corrigé — mettez la copie à jour (`Mettre-a-jour-les-applications.vbs`) |
 | `appid manquant ou invalide` (Steam) | Le `appid=` doit contenir uniquement des chiffres ; les commentaires doivent être sur leur propre ligne |
 | Le chemin avec accents n'est pas trouvé (ex. `Pokémon`) | Enregistrez le `.cfg` en **UTF-8 avec BOM** (Notepad : encodage « UTF-8 avec BOM ») |
 | La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez le nom et l'IP dans `~\tuya\lampe_lampes.json` (modifiable aussi dans le volet) |

@@ -422,6 +422,92 @@ def boucle_sync_qbittorrent() -> None:
             break
 
 
+INTERVALLE_NOTIFICATIONS = 60
+TAILLE_MAX_NOTIFICATION = 3
+
+VUS_NOTIFICATIONS: set[tuple[str, int]] = set()
+
+
+def _bulle_nouveaux_torrents(nouveaux: list[dict]) -> None:
+    """Une bulle pour un seul téléchargement, une seule bulle pour un lot."""
+    try:
+        import notifications
+    except Exception:
+        return
+    if len(nouveaux) == 1:
+        t = nouveaux[0]
+        taille = _fmt_taille(int(t.get("taille") or 0))
+        notifications.notifier(
+            "Ziskbit · C411 — Nouveau téléchargement",
+            f"{t.get('nom', '')}\n{taille}" if taille else str(t.get("nom", "")),
+        )
+        return
+    noms = [str(t.get("nom", "")) for t in nouveaux]
+    affiches = noms[:TAILLE_MAX_NOTIFICATION]
+    reste = len(noms) - len(affiches)
+    message = "\n".join("• " + n for n in affiches)
+    if reste > 0:
+        message += f"\n… et {reste} autre(s)"
+    notifications.notifier(
+        "Ziskbit · C411 — Nouveaux téléchargements",
+        f"{len(nouveaux)} nouveaux téléchargements\n{message}",
+    )
+
+
+def _fmt_taille(n) -> str:
+    n = float(n or 0)
+    if n <= 0:
+        return ""
+    for unite in ("o", "Ko", "Mo", "Go", "To"):
+        if n < 1024 or unite == "To":
+            return f"{n:.0f} {unite}" if unite == "o" else f"{n:.1f} {unite}"
+        n /= 1024
+
+
+def verifier_nouveaux_telechargements() -> list[dict]:
+    """Compare les torrents qBittorrent aux précédents ; renvoie les nouveaux."""
+    resultat = torrents_payload()
+    if not resultat.get("ok"):
+        return []
+    actuels = set()
+    nouveaux = []
+    for t in resultat.get("torrents", []):
+        cle = (str(t.get("nom", "")), int(t.get("ajoute") or 0))
+        if cle in VUS_NOTIFICATIONS:
+            actuels.add(cle)
+            continue
+        actuels.add(cle)
+        nouveaux.append(t)
+    VUS_NOTIFICATIONS.clear()
+    VUS_NOTIFICATIONS.update(actuels)
+    return nouveaux
+
+
+def boucle_notifications_qbittorrent() -> None:
+    """Bulle Windows à chaque nouveau téléchargement qBittorrent.
+
+    Premier passage silencieux : les torrents déjà présents au démarrage
+    du service ne déclenchent pas de notification (pas de doublon après
+    un redémarrage).
+    """
+    time.sleep(30)
+    verifier_nouveaux_telechargements()  # premier tour : mémorise sans prévenir
+    write_service_log("Notifications « nouveau téléchargement » actives (qBittorrent).")
+    while not STOP_EVENT.is_set():
+        if STOP_EVENT.wait(INTERVALLE_NOTIFICATIONS):
+            break
+        try:
+            nouveaux = verifier_nouveaux_telechargements()
+            if nouveaux:
+                _bulle_nouveaux_torrents(nouveaux)
+                write_service_log(
+                    "Nouveau(x) téléchargement(s) qBittorrent : "
+                    + "; ".join(str(t.get("nom", "")) for t in nouveaux)
+                )
+        except Exception as exc:
+            write_service_log("Notifications qBittorrent : " + str(exc))
+
+
 def _fmt_vitesse(n) -> str:
     n = float(n or 0)
     if n < 1024:
@@ -826,6 +912,7 @@ def main() -> int:
         http_thread = threading.Thread(target=HTTP_SERVER.serve_forever, name="api-c411", daemon=True)
         http_thread.start()
         threading.Thread(target=boucle_sync_qbittorrent, name="sync-qbittorrent", daemon=True).start()
+        threading.Thread(target=boucle_notifications_qbittorrent, name="notifications-qbittorrent", daemon=True).start()
         write_service_log(f"API locale disponible sur http://127.0.0.1:{PORT}/")
         while not STOP_EVENT.is_set():
             write_status()
