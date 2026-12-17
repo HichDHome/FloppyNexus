@@ -554,6 +554,11 @@ class ServiceHandler(BaseHTTPRequestHandler):
             gpu = _cache_temperatures["gpu"]
             gpu_util = _cache_temperatures.get("gpu_util", -1)
             self._send(200, f"cpu_temp={cpu};gpu_temp={gpu};gpu_util={gpu_util}".encode("utf-8"), "text/plain; charset=utf-8")
+        elif path == "/lcd":
+            if _module_ecran is None:
+                self._json(200, {"connecte": False, "absent": True})
+            else:
+                self._json(200, _module_ecran.etat())
         elif path == "/status":
             self._json(200, {"service": "stockage", "ok": True, "disques": len(self.config["disques"])})
         else:
@@ -598,8 +603,12 @@ def reinitialiser_cache() -> None:
         _dernieres_mesures = []
 
 
+_module_ecran = None
+
+
 def demarrer_ecran() -> None:
     """Lance (silencieusement) l'affichage de l'écran du boîtier (lcd-soeyi)."""
+    global _module_ecran
     try:
         import importlib.util
         chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lcd-soeyi.py")
@@ -607,6 +616,7 @@ def demarrer_ecran() -> None:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         if module.demarrer():
+            _module_ecran = module
             ecrire_log("Écran du boîtier (lcd-soeyi) démarré.")
         else:
             ecrire_log("Écran du boîtier absent : affichage non démarré.")
