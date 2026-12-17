@@ -132,6 +132,70 @@
       }
     },
     {
+      "id": "bouton_bleu_1",
+      "label": "Bouton bleu 1",
+      "group": "boutons_assignables",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.0925,
+        "y": 0.549,
+        "w": 0.044,
+        "h": 0.03
+      },
+      "midi": {
+        "default_message": "cc:1:40"
+      }
+    },
+    {
+      "id": "bouton_bleu_2",
+      "label": "Bouton bleu 2",
+      "group": "boutons_assignables",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.177,
+        "y": 0.549,
+        "w": 0.044,
+        "h": 0.03
+      },
+      "midi": {
+        "default_message": "cc:1:41"
+      }
+    },
+    {
+      "id": "bouton_bleu_3",
+      "label": "Bouton bleu 3",
+      "group": "boutons_assignables",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.262,
+        "y": 0.549,
+        "w": 0.044,
+        "h": 0.03
+      },
+      "midi": {
+        "default_message": "cc:1:42"
+      }
+    },
+    {
+      "id": "bouton_bleu_4",
+      "label": "Bouton bleu 4",
+      "group": "boutons_assignables",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.348,
+        "y": 0.549,
+        "w": 0.044,
+        "h": 0.03
+      },
+      "midi": {
+        "default_message": "cc:1:43"
+      }
+    },
+    {
       "id": "pad_01",
       "label": "Pad 01",
       "group": "pads_4x4",
