@@ -59,6 +59,10 @@ SOURCES_4_CHIFFRES = {
     "cpu_w": "Puissance CPU (W)",
     "gpu_w": "Puissance GPU (W)",
     "ram_mo": "RAM utilisée (Mo)",
+    "fan_rpm": "Ventilateur (RPM)",
+    "net_down": "Réseau descendant (Mb/s)",
+    "net_up": "Réseau montant (Mb/s)",
+    "heure": "Heure (HH:MM)",
 }
 CONFIG_DEFAUT = {"actif": True, "haut": "cpu_temp", "quatre": "cpu_mhz", "bas": "gpu_temp"}
 
@@ -253,16 +257,19 @@ def _clampler(valeur: int, maximum: int) -> int:
 
 
 def _lire_lhm() -> dict:
-    """Tous les capteurs utiles en UNE requête WMI (Temp/Clock/Power/Load/Data)."""
+    """Tous les capteurs utiles en UNE requête WMI + débit réseau."""
     mesures = {
         "cpu_temp": -1, "cpu_mhz": 0, "cpu_w": 0, "cpu_usage": -1,
         "gpu_temp": -1, "gpu_mhz": 0, "gpu_w": 0, "gpu_usage": -1,
-        "ram_usage": -1, "ram_mo": 0, "lhm_ok": False,
+        "ram_usage": -1, "ram_mo": 0, "fan_rpm": 0,
+        "net_down": 0.0, "net_up": 0.0, "lhm_ok": False,
     }
     requete = (
         "$ErrorActionPreference='SilentlyContinue';"
         "Get-CimInstance -Namespace root\\LibreHardwareMonitor -ClassName Sensor | "
-        "ForEach-Object { \"{0}|{1}|{2}\" -f $_.SensorType,$_.Name,$_.Value }"
+        "ForEach-Object { \"{0}|{1}|{2}\" -f $_.SensorType,$_.Name,$_.Value };"
+        "Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface | "
+        "ForEach-Object { \"NET|{0}|{1}\" -f $_.BytesReceivedPersec,$_.BytesSentPersec }"
     )
     try:
         sortie = subprocess.run(
@@ -321,7 +328,19 @@ def _lire_lhm() -> dict:
                 mesures["gpu_usage"] = valeur
             elif n == "memory":
                 mesures["ram_usage"] = valeur
-    mesures["lhm_ok"] = bool(sortie.strip())
+        elif type_capteur == "Fan":
+            mesures["fan_rpm"] = max(mesures["fan_rpm"], int(valeur))
+        elif morceaux[0] == "NET" and len(morceaux) == 3:
+            # type_capteur est ici « NET » avec nom = octets/s reçus, valeur
+            # = octets/s envoyés (lignes du compteur réseau Windows).
+            try:
+                receptions, envois = float(nom), float(brut)
+                # octets/s → Mb/s
+                mesures["net_down"] = round(receptions * 8 / 1_000_000, 1)
+                mesures["net_up"] = round(envois * 8 / 1_000_000, 1)
+            except ValueError:
+                pass
+    mesures["lhm_ok"] = bool(sortie.strip() and "NET" in sortie)
     mesures.pop("_cores", None)
     mesures["ram_mo"] = _ram_utilisee_mo()
     return mesures
@@ -505,6 +524,7 @@ def _boucle() -> None:
                 if mesures is None or maintenant >= prochaine_mesure:
                     mesures = lire_mesures()
                     prochaine_mesure = maintenant + INTERVALLE_MESURES
+                mesures["heure"] = int(time.strftime("%H%M"))  # ex. 17:15 → 1715
                 trame = construire_trame(mesures, config)
             _maj_etat(config={k: config[k] for k in ("actif", "haut", "quatre", "bas")})
             if mesures:
