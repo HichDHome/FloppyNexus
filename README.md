@@ -160,7 +160,7 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 |---|---|---|
 | `disquettes/CAM IP/` | `ipcamera` | Ouvre le flux RTSP de la caméra dans VLC |
 | `disquettes/dofus/` | `url` | Lance Dofus 3 via l'Ankama Launcher |
-| `disquettes/ecrans/` | `exe` | Bascule 3 écrans ↔ WQHD seul (`ecrans.ps1 -Action toggle`) |
+| `disquettes/ecrans/` | `exe` | Bascule tous les écrans ↔ WQHD seul (`ecrans.ps1 -Action toggle`, s'adapte au nombre branché) |
 | `disquettes/GameRoulette/` | `steam` | Lance un jeu aléatoire via Playnite (`GameRoulette.ps1`) |
 | `disquettes/lumiere/` | `exe` | Inverse l'état des lampes Tuya (`lampe.py toggle`) |
 | `disquettes/photos/` | `exe` | Importe les photos du téléphone (`photos.vbs` → `photos.py`) |
@@ -175,7 +175,7 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 - **`telephone-disque.ps1` — Le téléphone comme disque réseau.** Via une application serveur **WebDAV** sur le téléphone (stockage complet, lecture/écriture — SMB est impossible : Windows n'y accède qu'au port 445, qu'Android ne peut pas ouvrir sans root), le script détecte le téléphone sur le Wi-Fi (table ARP puis balayage), mémorise son IP et monte un lecteur persistant (`T:` par défaut) visible dans Ce PC. La **Photothèque du PC** peut aussi être partagée en lecture seule sur le réseau. Guide : [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt).
 - **`lampe.py` / `lampe_gui.py` — Éclairage.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu). La liste des lumières se règle **directement dans le volet** (bouton **« ＋ Lumière »** : lampe Tuya de `devices.json` ou sortie RVB du PC via OpenRGB, avec ciblage appareil/zone et nombre de LED à forcer) ou par carte via **Plus ▾ → Supprimer** ; elle est mémorisée dans `~\tuya\lampe_lampes.json` (créé au premier lancement). Identifiants Tuya dans `~\tuya\devices.json` (hors dépôt).
 - **`scripts/dashboard/` — Panneau Climat Daikin Onecta.** Client OAuth maison (`lib/integration.py`) : jetons chiffrés **DPAPI**, renouvellement automatique, gestion du quota (200 appels/jour). Commandes cloud et **programmation hebdomadaire** avec validation stricte des plannings (`lib/automation.py`). Voir [`scripts/dashboard/INSTALLATION.md`](Ziskbit/scripts/dashboard/INSTALLATION.md).
-- **`ecrans.ps1` — Écrans.** Bascule les profils d'affichage (3 écrans ↔ WQHD seul) via le module `DisplayConfig`, profils dans `ecrans/*.xml`.
+- **`ecrans.ps1` — Écrans.** Bascule les profils d'affichage (tous les écrans ↔ WQHD seul, quel que soit leur nombre) via le module `DisplayConfig` ; profils dans `ecrans/*.xml`, à (re)créer avec `-Action setup` quand la configuration change.
 - **`musique.ps1` — Jukebox.** Toute la bibliothèque Windows Media Player en aléatoire, montée progressive du volume, **fondu et arrêt au retrait de la disquette**.
 - **`PsychoData.ps1` — Terminal Wikipedia.** Menu console de recherche/favoris/historique sur l'API Wikipedia francophone (données dans `favoris.json` / `historique.json`).
 
@@ -380,7 +380,7 @@ Ziskbit/                                        # Le programme installé dans C:
 │   ├── stockage-demarrer.vbs                  # Démarrage auto du service gestion réseau
 │   ├── telephone-disque.ps1 / telephone_gui.py  # Téléphone en disque réseau (T:)
 │   ├── nfc-serveur.py / nfc-generateur.py     # Tags NFC & QR codes
-│   ├── ecrans.ps1 / ecrans.vbs / ecrans/*.xml # Bascule 3 écrans ↔ WQHD
+│   ├── ecrans.ps1 / ecrans.vbs / ecrans/*.xml # Bascule tous les écrans ↔ WQHD
 │   ├── musique.ps1 / musique.vbs              # Jukebox WMP
 │   ├── GameRoulette.ps1 / PsychoData.ps1
 │   ├── ipcamera_funcs.ps1 / enregistrer-identifiants-camera.ps1
