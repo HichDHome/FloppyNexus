@@ -420,6 +420,16 @@ def boucle_sync_qbittorrent() -> None:
             break
 
 
+def _fmt_vitesse(n) -> str:
+    n = float(n or 0)
+    if n < 1024:
+        return "—"
+    n /= 1024
+    for unite in ("Ko/s", "Mo/s", "Go/s"):
+        if n < 1024 or unite == "Go/s":
+            return f"{n:.1f} {unite}"
+        n /= 1024
+
 def torrents_payload() -> dict:
     """Liste détaillée des torrents qBittorrent, la plus récente d'abord."""
     try:
@@ -727,7 +737,8 @@ class Handler(BaseHTTPRequestHandler):
                     upspeed = sum(int(t.get("vitesse_up", 0) or 0) for t in torrents.get("torrents", []))
             except Exception:
                 pass
-            body = f"state={state};ratio={ratio};last={last};dlspeed={dlspeed};upspeed={upspeed}".encode("utf-8")
+            body = (f"state={state};ratio={ratio};last={last};dlspeed={dlspeed};upspeed={upspeed}"
+                    f";dltxt={_fmt_vitesse(dlspeed)};uptxt={_fmt_vitesse(upspeed)}").encode("utf-8")
             self._send(200, body, "text/plain; charset=utf-8")
         else:
             self._json(404, {"ok": False, "error": "Introuvable."})
