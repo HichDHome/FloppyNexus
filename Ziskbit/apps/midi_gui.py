@@ -560,15 +560,40 @@ class VoletMidi:
             elif genre == "fader":
                 niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else None
                 couleur = couleur_perso or TEAL
-                epaisseur = max(3, round(largeur_utile / 220))
                 if niveau is not None:
                     y_niveau = y + h - niveau * h
-                    canvas.create_line(x + w * 0.1, y_niveau, x + w * 0.9, y_niveau,
-                                       fill=couleur, width=epaisseur)
-                    rayon = max(3, epaisseur // 1)
-                    canvas.create_oval(x + w / 2 - rayon, y_niveau - rayon,
-                                       x + w / 2 + rayon, y_niveau + rayon,
-                                       fill=couleur, outline="")
+                    if frais:
+                        # lueur de mouvement le long de la piste
+                        canvas.create_line(x + w * 0.15, y_niveau, x + w * 0.85, y_niveau,
+                                           fill=couleur, width=max(2, round(largeur_utile / 300)))
+                    # curseur photoréaliste qui coulisse sur la piste
+                    cap_l = max(11.0, w * 1.7)
+                    cap_h = max(9.0, h * 0.15)
+                    cx0 = x + w / 2 - cap_l / 2
+                    cy0 = y_niveau - cap_h / 2
+                    est_tfp = "m-audio" in str(canvas.identifiant)
+                    # ombre portée sous le curseur
+                    canvas.create_line(cx0 + 2, cy0 + cap_h + 2, cx0 + cap_l - 1, cy0 + cap_h + 2,
+                                       fill="#000000", stipple="gray50", width=3)
+                    corps = self._polygone_arrondi(canvas, cx0, cy0, cx0 + cap_l, cy0 + cap_h,
+                                                   min(4, cap_h / 3))
+                    if est_tfp:
+                        canvas.itemconfig(corps, fill="#171a20", outline="#05070a")
+                        canvas.create_line(cx0 + 2, cy0 + 2, cx0 + cap_l - 2, cy0 + 2,
+                                           fill="#454b57", width=1)  # reflet haut
+                        canvas.create_line(cx0 + 2, cy0 + cap_h - 2, cx0 + cap_l - 2, cy0 + cap_h - 2,
+                                           fill="#0b0d12", width=1)  # ombre bas
+                        trait, couleur_trait = (couleur_perso or "#f2f4f8"), max(2, round(cap_h * 0.16))
+                    else:
+                        canvas.itemconfig(corps, fill="#e6e8ec", outline="#9aa0ab")
+                        canvas.create_line(cx0 + 2, cy0 + 2, cx0 + cap_l - 2, cy0 + 2,
+                                           fill="#f8f9fb", width=1)
+                        canvas.create_line(cx0 + 2, cy0 + cap_h - 2, cx0 + cap_l - 2, cy0 + cap_h - 2,
+                                           fill="#b8bdc6", width=1)
+                        trait, couleur_trait = (couleur_perso or "#20242c"), max(2, round(cap_h * 0.18))
+                    # trait central du curseur (la ligne blanche/noire de la photo)
+                    canvas.create_line(cx0 + 2, y_niveau, cx0 + cap_l - 2, y_niveau,
+                                       fill=trait, width=couleur_trait)
                     if frais:
                         texte_valeur(x + w / 2, y - 9, niveau, bulle=True)
                 if frais:
