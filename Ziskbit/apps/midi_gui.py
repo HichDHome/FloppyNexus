@@ -563,6 +563,12 @@ class VoletMidi:
             h = max(5, float(rect.get("h", 0.05)) * h_controles)
             return x, y, w, h
 
+        # Écran du contrôleur (layout « ecran ») : le LCD de la photo est
+        # recouvert et réécrit en dynamique, dans son style d'origine.
+        ecran = layout.get("ecran")
+        if ecran:
+            self._dessiner_ecran_photo(canvas, ecran, geom)
+
         def texte_valeur(tx, ty, niveau, bulle=False):
             """Valeur MIDI 0-127 pendant le mouvement ; bulle sombre optionnelle
             pour rester lisible posée sur la photo."""
@@ -706,6 +712,64 @@ class VoletMidi:
                 etiquette_action(x + w / 2, y + h + 10, libelle)
                 canvas.create_oval(x + w - 3, y - 3, x + w + 3, y + 3,
                                    fill=TEAL, outline="#0e1116")
+
+    def _dessiner_ecran_photo(self, canvas, rect, geom):
+        """Réécrit l'écran LCD du contrôleur (rect « ecran » du layout) en
+        dynamique, dans le style de l'affichage d'origine : mono cyan sur noir."""
+        x, y, w, h = geom({"rect": rect})
+        canvas.create_rectangle(x, y, x + w, y + h, fill="#04070b", outline="#0b1016")
+        taille = max(8, int(h / 5.6))
+        interligne = h / 3.9
+        pas_caractere = taille * 0.60
+        maxi = max(12, int((w - taille) / pas_caractere))
+        for indice, ligne in enumerate(self._textes_ecran()):
+            yy = y + (indice + 0.5) * interligne
+            ligne = ligne[:maxi]
+            # léger décalage sombre : effet de profondeur des pixels LCD
+            canvas.create_text(x + taille * 0.6 + 1, yy + 1, text=ligne, anchor="w",
+                               fill="#0a3a44", font=("Consolas", taille, "bold"))
+            canvas.create_text(x + taille * 0.6, yy, text=ligne, anchor="w",
+                               fill="#8ee9ff", font=("Consolas", taille, "bold"))
+
+    def _textes_ecran(self):
+        """Les 3 lignes affichées sur l'écran du contrôleur : banque/profil,
+        dernier contrôle touché avec sa valeur, action mappée en face avant."""
+        etat = self.dernier_etat or {}
+        banque = etat.get("banque") or "A"
+        profil = etat.get("profil") or "global"
+        ligne1 = f"-BANKS- {banque}   PROFIL : {profil}"
+        activite = (etat.get("activite") or {}).get(self.identifiant) or {}
+        recent = None
+        for control_id, info in activite.items():
+            if recent is None or info.get("age", 99) < recent[1].get("age", 99):
+                recent = (control_id, info)
+        if recent and recent[1].get("age", 99) < 30:
+            control_id, info = recent
+            nom = self._nom_controle_lisible(control_id)
+            valeur = int(round(max(0.0, min(1.0, float(info.get("valeur", 0)))) * 127))
+            ligne2 = f"{nom:<12} {valeur:03d} / 127"
+            entry_vue = self._entry_vue(control_id, self.identifiant)
+            if midi_nexus.entry_valide(entry_vue):
+                titre = (str(entry_vue.get("titre") or "").strip()
+                         or LIBELLES_COURTS.get(str(entry_vue.get("type") or ""), "Mappé"))
+                ligne3 = f"ACTION : {titre}"
+            else:
+                ligne3 = "NON ASSIGNÉ — CLIC DROIT POUR MAPPER"
+        else:
+            ligne2 = "PRÊT — EN ATTENTE DE MOUVEMENT"
+            dm = etat.get("dernier") or {}
+            titre = str(dm.get("titre") or "").strip()
+            quand = str(dm.get("quand") or "").strip()
+            ligne3 = f"DERNIER : {titre} À {quand}" if titre else "ZISKBIT · SERVICE ACTIF"
+        return ligne1, ligne2, ligne3
+
+    @staticmethod
+    def _nom_controle_lisible(control_id):
+        """« kl_fader_5 » → « FADER 5 », « pad_01 » → « PAD 1 »."""
+        morceaux = [m for m in str(control_id).split("_") if m and not m.startswith("kl")]
+        if len(morceaux) >= 2 and morceaux[-1].isdigit():
+            return f"{morceaux[0].upper()} {int(morceaux[-1])}"
+        return str(control_id).upper()
 
     def _dessiner_appareil_vectoriel(self, canvas):
         canvas.delete("all")
@@ -1710,6 +1774,14 @@ class VoletMidi:
         # 120 ms pendant 60 s après chaque toucher, même sans mouvement.
         empreinte = json.dumps(
             {k: v.get("valeur") for k, v in activite.items()}, sort_keys=True)
+        # + l'écran LCD : banque, profil, dernier badge, dernier message récent.
+        dm = self.dernier_etat.get("dernier_message") or {}
+        empreinte += "|" + json.dumps({
+            "b": self.dernier_etat.get("banque"),
+            "p": self.dernier_etat.get("profil"),
+            "d": (self.dernier_etat.get("dernier") or {}).get("titre"),
+            "m": dm.get("signature") if dm.get("age", 99) < 10 else "",
+        }, sort_keys=True)
         if empreinte != getattr(self, "_empreinte_activite", None):
             self._empreinte_activite = empreinte
             self.redessiner()
