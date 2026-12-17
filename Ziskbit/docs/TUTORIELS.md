@@ -253,3 +253,5 @@ Le panneau affiche en haut, à côté de CPU et RAM : l'**utilisation GPU** (nat
 4. Pour un lancement automatique : dans LibreHardwareMonitor, Options → **Start minimized** ; puis copie un raccourci dans `shell:startup` (Win+R → `shell:startup`).
 
 Le service Gestion réseau (port 8415) interroge LibreHardwareMonitor toutes les 30 s (`/systeme`) et le skin lit cette valeur. OpenHardwareMonitor (ancêtre) est aussi reconnu.
+
+**Cartes NVIDIA** : sans LibreHardwareMonitor, le service lit quand même l'utilisation et la température du GPU via `nvidia-smi` (inclus avec les pilotes NVIDIA). Le CPU, lui, a toujours besoin de LibreHardwareMonitor (ou des zones ACPI, accessibles seulement en admin).
