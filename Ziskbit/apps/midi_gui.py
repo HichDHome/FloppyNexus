@@ -54,6 +54,7 @@ TYPES_ACTIONS = [
     ("commande", "Commande Windows / script"),
     ("voicemeeter", "Voicemeter (paramètre)"),
     ("obs", "OBS Studio (obs-websocket)"),
+    ("lampe", "Lampes (luminosité / couleur)"),
 ]
 
 MOTS_CLES_PORTS = {
@@ -1524,6 +1525,13 @@ class VoletMidi:
             self.aide_type.config(text="Commande complète exécutée par Windows, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 avec ses arguments.")
         elif type_action == "voicemeeter":
             self.aide_type.config(text="Clique sur « Liste Voicemeter… » : le volet interroge Voicemeter et te propose tous ses paramètres (volumes, mutes...) à choisir dans une liste — plus besoin de taper Strip[0].Gain à la main. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Volume avec le fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
+        elif type_action == "lampe":
+            self.aide_type.config(text=(
+                "Cible = luminosite (vide = luminosité), temperature, couleur (teinte 0-360) "
+                "ou saturation — appliqué à TOUTES les lampes du volet Éclairage (Tuya + PC RVB). "
+                "Knob/fader : 0-127 → 0-100 % (teinte 0-360). Arguments : valeur fixe (bouton « scène tamisée »...). "
+                "Exemple : 4 knobs = luminosite / temperature / couleur / saturation."
+            ))
         elif type_action == "obs":
             self.aide_type.config(text=(
                 "« Commande OBS… » propose les 6 commandes (scène, record, stream, mute, volume, replay) ; "
