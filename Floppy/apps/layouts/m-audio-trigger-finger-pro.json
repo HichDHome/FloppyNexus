@@ -1,0 +1,727 @@
+{
+  "device_id": "m-audio-trigger-finger-pro",
+  "name": "M-Audio Trigger Finger Pro",
+  "aspect_ratio": 1.06,
+  "controls": [
+    {
+      "id": "fader_1",
+      "label": "Fader 1",
+      "group": "faders",
+      "kind": "fader",
+      "shape": "rect",
+      "rect": {
+        "x": 0.05,
+        "y": 0.1,
+        "w": 0.06,
+        "h": 0.34
+      },
+      "midi": {
+        "default_message": "cc:1:20"
+      }
+    },
+    {
+      "id": "knob_1",
+      "label": "Knob 1",
+      "group": "knobs",
+      "kind": "knob",
+      "shape": "circle",
+      "rect": {
+        "x": 0.055,
+        "y": 0.5,
+        "w": 0.05,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:30"
+      }
+    },
+    {
+      "id": "fader_2",
+      "label": "Fader 2",
+      "group": "faders",
+      "kind": "fader",
+      "shape": "rect",
+      "rect": {
+        "x": 0.16,
+        "y": 0.1,
+        "w": 0.06,
+        "h": 0.34
+      },
+      "midi": {
+        "default_message": "cc:1:21"
+      }
+    },
+    {
+      "id": "knob_2",
+      "label": "Knob 2",
+      "group": "knobs",
+      "kind": "knob",
+      "shape": "circle",
+      "rect": {
+        "x": 0.165,
+        "y": 0.5,
+        "w": 0.05,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:31"
+      }
+    },
+    {
+      "id": "fader_3",
+      "label": "Fader 3",
+      "group": "faders",
+      "kind": "fader",
+      "shape": "rect",
+      "rect": {
+        "x": 0.27,
+        "y": 0.1,
+        "w": 0.06,
+        "h": 0.34
+      },
+      "midi": {
+        "default_message": "cc:1:22"
+      }
+    },
+    {
+      "id": "knob_3",
+      "label": "Knob 3",
+      "group": "knobs",
+      "kind": "knob",
+      "shape": "circle",
+      "rect": {
+        "x": 0.275,
+        "y": 0.5,
+        "w": 0.05,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:32"
+      }
+    },
+    {
+      "id": "fader_4",
+      "label": "Fader 4",
+      "group": "faders",
+      "kind": "fader",
+      "shape": "rect",
+      "rect": {
+        "x": 0.38,
+        "y": 0.1,
+        "w": 0.06,
+        "h": 0.34
+      },
+      "midi": {
+        "default_message": "cc:1:23"
+      }
+    },
+    {
+      "id": "knob_4",
+      "label": "Knob 4",
+      "group": "knobs",
+      "kind": "knob",
+      "shape": "circle",
+      "rect": {
+        "x": 0.385,
+        "y": 0.5,
+        "w": 0.05,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:33"
+      }
+    },
+    {
+      "id": "pad_01",
+      "label": "Pad 01",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.51,
+        "y": 0.1,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:48"
+      }
+    },
+    {
+      "id": "pad_02",
+      "label": "Pad 02",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.62,
+        "y": 0.1,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:49"
+      }
+    },
+    {
+      "id": "pad_03",
+      "label": "Pad 03",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.73,
+        "y": 0.1,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:50"
+      }
+    },
+    {
+      "id": "pad_04",
+      "label": "Pad 04",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.84,
+        "y": 0.1,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:51"
+      }
+    },
+    {
+      "id": "pad_05",
+      "label": "Pad 05",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.51,
+        "y": 0.28,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:44"
+      }
+    },
+    {
+      "id": "pad_06",
+      "label": "Pad 06",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.62,
+        "y": 0.28,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:45"
+      }
+    },
+    {
+      "id": "pad_07",
+      "label": "Pad 07",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.73,
+        "y": 0.28,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:46"
+      }
+    },
+    {
+      "id": "pad_08",
+      "label": "Pad 08",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.84,
+        "y": 0.28,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:47"
+      }
+    },
+    {
+      "id": "pad_09",
+      "label": "Pad 09",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.51,
+        "y": 0.46,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:40"
+      }
+    },
+    {
+      "id": "pad_10",
+      "label": "Pad 10",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.62,
+        "y": 0.46,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:41"
+      }
+    },
+    {
+      "id": "pad_11",
+      "label": "Pad 11",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.73,
+        "y": 0.46,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:42"
+      }
+    },
+    {
+      "id": "pad_12",
+      "label": "Pad 12",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.84,
+        "y": 0.46,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:43"
+      }
+    },
+    {
+      "id": "pad_13",
+      "label": "Pad 13",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.51,
+        "y": 0.64,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:36"
+      }
+    },
+    {
+      "id": "pad_14",
+      "label": "Pad 14",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.62,
+        "y": 0.64,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:37"
+      }
+    },
+    {
+      "id": "pad_15",
+      "label": "Pad 15",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.73,
+        "y": 0.64,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:38"
+      }
+    },
+    {
+      "id": "pad_16",
+      "label": "Pad 16",
+      "group": "pads_4x4",
+      "kind": "pad",
+      "shape": "rect",
+      "rect": {
+        "x": 0.84,
+        "y": 0.64,
+        "w": 0.095,
+        "h": 0.14
+      },
+      "midi": {
+        "default_message": "note_on:1:39"
+      }
+    },
+    {
+      "id": "transport_rew",
+      "label": "Transport REW",
+      "group": "transport",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.05,
+        "y": 0.66,
+        "w": 0.095,
+        "h": 0.08
+      },
+      "midi": {
+        "default_message": "cc:1:110"
+      }
+    },
+    {
+      "id": "transport_ff",
+      "label": "Transport FF",
+      "group": "transport",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.16,
+        "y": 0.66,
+        "w": 0.095,
+        "h": 0.08
+      },
+      "midi": {
+        "default_message": "cc:1:111"
+      }
+    },
+    {
+      "id": "transport_stop",
+      "label": "Transport STOP",
+      "group": "transport",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.27,
+        "y": 0.66,
+        "w": 0.095,
+        "h": 0.08
+      },
+      "midi": {
+        "default_message": "cc:1:112"
+      }
+    },
+    {
+      "id": "transport_play",
+      "label": "Transport PLAY",
+      "group": "transport",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.38,
+        "y": 0.66,
+        "w": 0.095,
+        "h": 0.08
+      },
+      "midi": {
+        "default_message": "cc:1:113"
+      }
+    },
+    {
+      "id": "transport_rec",
+      "label": "Transport REC",
+      "group": "transport",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.49,
+        "y": 0.66,
+        "w": 0.095,
+        "h": 0.08
+      },
+      "midi": {
+        "default_message": "cc:1:114"
+      }
+    },
+    {
+      "id": "step_01",
+      "label": "Step 01",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.05,
+        "y": 0.78,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:60"
+      }
+    },
+    {
+      "id": "step_02",
+      "label": "Step 02",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.16,
+        "y": 0.78,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:61"
+      }
+    },
+    {
+      "id": "step_03",
+      "label": "Step 03",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.27,
+        "y": 0.78,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:62"
+      }
+    },
+    {
+      "id": "step_04",
+      "label": "Step 04",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.38,
+        "y": 0.78,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:63"
+      }
+    },
+    {
+      "id": "step_05",
+      "label": "Step 05",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.49,
+        "y": 0.78,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:64"
+      }
+    },
+    {
+      "id": "step_06",
+      "label": "Step 06",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.6,
+        "y": 0.78,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:65"
+      }
+    },
+    {
+      "id": "step_07",
+      "label": "Step 07",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.71,
+        "y": 0.78,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:66"
+      }
+    },
+    {
+      "id": "step_08",
+      "label": "Step 08",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.82,
+        "y": 0.78,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:67"
+      }
+    },
+    {
+      "id": "step_09",
+      "label": "Step 09",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.05,
+        "y": 0.87,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:68"
+      }
+    },
+    {
+      "id": "step_10",
+      "label": "Step 10",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.16,
+        "y": 0.87,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:69"
+      }
+    },
+    {
+      "id": "step_11",
+      "label": "Step 11",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.27,
+        "y": 0.87,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:70"
+      }
+    },
+    {
+      "id": "step_12",
+      "label": "Step 12",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.38,
+        "y": 0.87,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:71"
+      }
+    },
+    {
+      "id": "step_13",
+      "label": "Step 13",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.49,
+        "y": 0.87,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:72"
+      }
+    },
+    {
+      "id": "step_14",
+      "label": "Step 14",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.6,
+        "y": 0.87,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:73"
+      }
+    },
+    {
+      "id": "step_15",
+      "label": "Step 15",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.71,
+        "y": 0.87,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:74"
+      }
+    },
+    {
+      "id": "step_16",
+      "label": "Step 16",
+      "group": "step_sequencer",
+      "kind": "button",
+      "shape": "rect",
+      "rect": {
+        "x": 0.82,
+        "y": 0.87,
+        "w": 0.09,
+        "h": 0.07
+      },
+      "midi": {
+        "default_message": "cc:1:75"
+      }
+    }
+  ]
+}
