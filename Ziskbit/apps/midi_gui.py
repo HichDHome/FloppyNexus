@@ -370,6 +370,8 @@ class VoletMidi:
         self.bouton_service.pack(side="left", padx=(0, 8))
         self.bouton_actualiser = PillButton(boutons, "Actualiser le matériel", self._actualiser_materiel, "quiet")
         self.bouton_actualiser.pack(side="left", padx=(0, 8))
+        self.bouton_guide = PillButton(boutons, "Guide", self._ouvrir_guide, "quiet")
+        self.bouton_guide.pack(side="left", padx=(0, 8))
         self.bouton_learn = PillButton(boutons, "Apprendre un contrôle (MIDI Learn)", self._basculer_learn, "accent")
         self.bouton_learn.pack(side="left")
         tk.Label(c, text="Appuie sur le pad ou le fader à assigner : il est capté au vol, puis tu choisis son action.",
@@ -1081,6 +1083,126 @@ class VoletMidi:
             return
         self._rafraichir_apres_poll()
         self.statut.config(text=f"Matériel actualisé — {len(self.dernier_etat.get('ports') or [])} port(s) ouvert(s).", fg=TEAL)
+
+    def _ouvrir_guide(self):
+        """Ouvre la notice d'utilisation (GUIDE-VOLET-MIDI) dans le navigateur."""
+        candidats = [
+            DOSSIER.parent / "docs" / "GUIDE-VOLET-MIDI.md",
+            DOSSIER / "docs" / "GUIDE-VOLET-MIDI.md",
+            DOSSIER.parent.parent / "docs" / "GUIDE-VOLET-MIDI.md",
+        ]
+        chemin = next((c for c in candidats if c.is_file()), None)
+        if chemin is None:
+            erreurs.afficher(self.root, "MIDI", FileNotFoundError("GUIDE-VOLET-MIDI.md introuvable"),
+                             "l'ouverture du guide")
+            return
+        try:
+            html_chemin = chemin.with_suffix(".html")
+            html_chemin.write_text(self._markdown_vers_html(chemin), encoding="utf-8")
+            os.startfile(str(html_chemin))
+        except Exception:
+            try:
+                os.startfile(str(chemin))  # repli : ouvrir le markdown brut
+            except Exception as exc:
+                erreurs.afficher(self.root, "MIDI", exc, "l'ouverture du guide")
+
+    @staticmethod
+    def _markdown_vers_html(chemin_md):
+        """Convertisseur markdown minimal (titres, tables, listes, images,
+        gras, code, citations) suffisant pour la notice du volet."""
+        import html as module_html
+        import re as module_re
+        lignes = chemin_md.read_text(encoding="utf-8-sig").splitlines()
+        base = chemin_md.parent.resolve()
+
+        def en_ligne(t):
+            t = module_html.escape(t, quote=False)
+            t = module_re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+            t = module_re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
+            t = module_re.sub(r"!\[([^\]]*)\]\(([^)]+)\)",
+                              lambda m: f'<img src="{m.group(2)}" alt="{m.group(1)}" style="max-width:96%">', t)
+            t = module_re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r'<a href="\2">\1</a>', t)
+            return t
+
+        def chemin_image(t):
+            # rend les chemins d'images absolus pour le navigateur
+            def remplacer(m):
+                src = (base / m.group(2)).as_uri()
+                return f'<img src="{src}" alt="{m.group(1)}" style="max-width:96%">'
+            return module_re.sub(r'(<img src=")([^"]+)(")', remplacer, t)
+
+        hors = []
+        i = 0
+        while i < len(lignes):
+            l = lignes[i]
+            nu = l.strip()
+            if not nu:
+                i += 1
+                continue
+            if nu.startswith("|"):
+                rangées = []
+                while i < len(lignes) and lignes[i].strip().startswith("|"):
+                    cellules = [c.strip() for c in lignes[i].strip().strip("|").split("|")]
+                    if not all(module_re.fullmatch(r":?-{3,}:?", c) for c in cellules):
+                        rangées.append(cellules)
+                    i += 1
+                if rangées:
+                    t = ["<table>"]
+                    for j, r in enumerate(rangées):
+                        bal = "th" if j == 0 else "td"
+                        t.append("<tr>" + "".join(f"<{bal}>{en_ligne(c)}</{bal}>" for c in r) + "</tr>")
+                    t.append("</table>")
+                    hors.append("".join(t))
+                continue
+            if nu.startswith("#"):
+                niveau = min(3, len(nu) - len(nu.lstrip("#")))
+                hors.append(f"<h{niveau}>{en_ligne(nu.lstrip('#').strip())}</h{niveau}>")
+                i += 1
+                continue
+            if module_re.fullmatch(r"-{3,}", nu):
+                hors.append("<hr>")
+                i += 1
+                continue
+            if nu.startswith(">"):
+                bloc = []
+                while i < len(lignes) and lignes[i].strip().startswith(">"):
+                    bloc.append(en_ligne(lignes[i].strip().lstrip(">").strip()))
+                    i += 1
+                hors.append("<blockquote><p>" + "<br>".join(bloc) + "</p></blockquote>")
+                continue
+            if module_re.match(r"[-*]\s", nu):
+                items = []
+                while i < len(lignes) and module_re.match(r"[-*]\s", lignes[i].strip()):
+                    items.append("<li>" + en_ligne(lignes[i].strip()[2:]) + "</li>")
+                    i += 1
+                hors.append("<ul>" + "".join(items) + "</ul>")
+                continue
+            if module_re.match(r"\d+\.\s", nu):
+                items = []
+                while i < len(lignes) and module_re.match(r"\d+\.\s", lignes[i].strip()):
+                    items.append("<li>" + en_ligne(module_re.sub(r"^\d+\.\s", "", lignes[i].strip())) + "</li>")
+                    i += 1
+                hors.append("<ol>" + "".join(items) + "</ol>")
+                continue
+            paragraphe = []
+            while i < len(lignes) and lignes[i].strip() and not module_re.match(
+                    r"(#|\||>|\d+\.\s|[-*]\s|-{3,}$)", lignes[i].strip()):
+                paragraphe.append(en_ligne(lignes[i].strip()))
+                i += 1
+            hors.append("<p>" + "<br>".join(paragraphe) + "</p>")
+        corps = "\n".join(chemin_image(h) for h in hors)
+        return ("<!DOCTYPE html><html lang='fr'><head><meta charset='utf-8'>"
+                "<title>Guide du volet MIDI — Ziskbit</title><style>"
+                "body{font-family:'Segoe UI',sans-serif;max-width:960px;margin:24px auto;"
+                "padding:0 16px;color:#1c1f26;line-height:1.55;background:#fbfbfa}"
+                "h1{color:#0e5f58}h2{color:#0e5f58;border-bottom:2px solid #6ef0dd;padding-bottom:4px}"
+                "code{background:#eef1f4;border-radius:4px;padding:1px 5px;font-family:Consolas,monospace}"
+                "table{border-collapse:collapse;width:100%;margin:12px 0}"
+                "th,td{border:1px solid #d8dce2;padding:6px 10px;text-align:left;vertical-align:top}"
+                "th{background:#eef4f3}blockquote{border-left:4px solid #6ef0dd;background:#f0f7f6;"
+                "margin:12px 0;padding:8px 14px;border-radius:0 8px 8px 0}"
+                "img{border-radius:8px;border:1px solid #d8dce2;margin:8px 0}"
+                "a{color:#0e5f58}</style></head><body>" + corps + "</body></html>")
 
     def _choisir_port_appareil(self, _event=None):
         """Affectation manuelle : ce port d'entrée appartient à CE contrôleur."""
