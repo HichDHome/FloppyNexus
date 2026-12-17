@@ -23,7 +23,15 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 ## Météo locale (v1.8.0)
 
-À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : application **Gestion réseau** → bouton **🌤 Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
+À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
+
+## Nouveautés v1.8.2
+
+- **Bouton ⚙ Configuration** dans la rangée « Outils rapides » : ouvre le nouveau volet Configuration (météo, réveil serveur).
+- **Badge de version** « Floppy N - [version] - [date de mise à jour] » en bas à droite du panneau.
+- **Panneau réparé** : des fins de ligne avaient fusionné des réglages `X=`/`Y=`/`W=` — c'est ce qui faisait « se balader » des pictos et disparaître des jauges Gestion réseau. Tout est recollé.
+- **Libellé « CONTRÔLE DE LA MAISON »** supprimé.
+- **Bouton Photos** : picto appareil photo dessiné (Shape) au lieu de l'emoji 📷, rendu identique sur tous les PC.
 
 ## Nouveautés v1.8.0
 
