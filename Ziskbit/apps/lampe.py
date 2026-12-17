@@ -469,8 +469,8 @@ def appliquer_lumiere(parametre, valeur, connections=None):
     if connections is None:
         connections = {}
     parametre = str(parametre or "luminosite").strip().lower()
-    if parametre not in ("luminosite", "temperature", "couleur", "saturation"):
-        raise RuntimeError("paramètre lampe inconnu : {} (luminosite/temperature/couleur/saturation)".format(parametre))
+    if parametre not in ("luminosite", "temperature", "couleur", "saturation", "onoff"):
+        raise RuntimeError("paramètre lampe inconnu : {} (luminosite/temperature/couleur/saturation/onoff)".format(parametre))
     lamps = load_lamps()
     protocols = load_protocols()
     tasks = []
@@ -502,12 +502,27 @@ def appliquer_lumiere(parametre, valeur, connections=None):
         ETAT_LUMIERE["sat"] = max(0, min(100, int(valeur)))
     elif parametre == "luminosite":
         ETAT_LUMIERE["luminosite"] = max(0, min(100, int(valeur)))
-    else:
+    elif parametre != "onoff":
         ETAT_LUMIERE["temperature"] = max(0, min(100, int(valeur)))
+
+    if parametre == "onoff":
+        # valeur : 1 = allumer, 0 = eteindre, "toggle" (ou None) = inverser
+        # l'etat general : si une lampe est allumee, tout eteindre, sinon
+        # tout allumer (meme semantique que « python lampe.py toggle »).
+        if valeur is None or str(valeur).strip().lower() == "toggle":
+            etats = run_parallel(tasks, lambda lamp, d: is_on(d))
+            valeur = 0 if any(r for _, r, err in etats if err is None and r) else 1
+        cible_on = 1 if int(valeur) > 0 else 0
 
     etat = dict(ETAT_LUMIERE)
 
     def pour_lampe(lamp, d):
+        if parametre == "onoff":
+            if cible_on:
+                d.turn_on()
+            else:
+                d.turn_off()
+            return cible_on
         d.turn_on()
         if parametre == "luminosite":
             d.set_brightness_percentage(etat["luminosite"])
@@ -521,7 +536,7 @@ def appliquer_lumiere(parametre, valeur, connections=None):
         return etat[parametre]
 
     run_parallel(tasks, pour_lampe)
-    return etat[parametre]
+    return cible_on if parametre == "onoff" else etat[parametre]
 
 
 def is_on(d):

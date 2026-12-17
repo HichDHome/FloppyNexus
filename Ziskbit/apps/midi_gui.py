@@ -1530,7 +1530,8 @@ class VoletMidi:
             self.aide_type.config(text="Clique sur « Liste Voicemeter… » : le volet interroge Voicemeter et te propose tous ses paramètres (volumes, mutes...) à choisir dans une liste — plus besoin de taper Strip[0].Gain à la main. Plusieurs paramètres à la fois : sépare-les par | (ex : Strip[3].Gain|Strip[4].Gain), le fader pilote les deux ensemble. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Volume avec le fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
         elif type_action == "lampe":
             self.aide_type.config(text=(
-                "Clique sur « Réglage lumière… » et choisis : luminosité, température du blanc, "
+                "Clique sur « Réglage lumière… » et choisis : on/off (bouton tout allume/éteint, "
+                "mets « toggle » en Arguments), luminosité, température du blanc, "
                 "couleur (teinte) ou saturation — appliqué à TOUTES les lampes du volet Éclairage "
                 "(Tuya + PC RVB). Knob/fader : 0-127 → 0-100 % (teinte 0-360). "
                 "Arguments : valeur fixe (bouton « scène tamisée »...). "
@@ -1624,6 +1625,7 @@ class VoletMidi:
 
     def _choisir_lampe_param(self):
         reglages = [
+            ("onoff", "On/Off — bouton : tout allume ou tout éteint (Arguments : toggle)"),
             ("luminosite", "Luminosité — 0-100 % (knob bas = éteint)"),
             ("temperature", "Température du blanc — froid ↔ chaud"),
             ("couleur", "Couleur — teinte arc-en-ciel (0-360)"),
