@@ -88,7 +88,7 @@ Section /o "Serveur NFC et QR codes" SEC_NFC
 SectionEnd
 
 Section /o "Controleurs MIDI (pads-lanceurs)" SEC_MIDI
-    StrCpy $PKG_LIST "$PKG_LIST mido python-rtmidi"
+    StrCpy $PKG_LIST "$PKG_LIST mido python-rtmidi pillow"
 SectionEnd
 
 Section /o "Rainmeter (panneau de bureau)" SEC_RAINMETER
@@ -180,6 +180,7 @@ SectionEnd
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_PHOTOS} "Import automatique des photos du telephone et album HTML. Installe pillow et pillow-heif."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_DAIKIN} "Panneau climat Daikin Onecta. Installe aiohttp."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_NFC} "Lancement d'applications par tags NFC ou QR codes depuis un telephone. Installe qrcode."
+    !insertmacro MUI_DESCRIPTION_TEXT ${SEC_MIDI} "Pads, faders et knobs en lanceurs physiques, rendu photo-realiste des controleurs. Installe mido, python-rtmidi et pillow."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_STARTUP} "Ziskbit demarre tout seul a l'ouverture de la session."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_MENU} "Raccourcis dans le menu Demarrer (lancer, desinstaller)."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_FW} "Autorise le telephone a joindre le serveur NFC sur les reseaux prives."

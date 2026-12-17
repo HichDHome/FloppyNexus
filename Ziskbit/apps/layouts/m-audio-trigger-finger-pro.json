@@ -1,7 +1,7 @@
 {
   "device_id": "m-audio-trigger-finger-pro",
   "name": "M-Audio Trigger Finger Pro",
-  "aspect_ratio": 1.06,
+  "aspect_ratio": 1.0955,
   "controls": [
     {
       "id": "fader_1",
@@ -10,10 +10,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.05,
-        "y": 0.1,
-        "w": 0.06,
-        "h": 0.34
+        "x": 0.0855,
+        "y": 0.3,
+        "w": 0.058,
+        "h": 0.198
       },
       "midi": {
         "default_message": "cc:1:20"
@@ -26,10 +26,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.055,
-        "y": 0.5,
-        "w": 0.05,
-        "h": 0.07
+        "x": 0.0885,
+        "y": 0.217,
+        "w": 0.052,
+        "h": 0.052
       },
       "midi": {
         "default_message": "cc:1:30"
@@ -42,10 +42,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.16,
-        "y": 0.1,
-        "w": 0.06,
-        "h": 0.34
+        "x": 0.17,
+        "y": 0.3,
+        "w": 0.058,
+        "h": 0.198
       },
       "midi": {
         "default_message": "cc:1:21"
@@ -58,10 +58,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.165,
-        "y": 0.5,
-        "w": 0.05,
-        "h": 0.07
+        "x": 0.173,
+        "y": 0.217,
+        "w": 0.052,
+        "h": 0.052
       },
       "midi": {
         "default_message": "cc:1:31"
@@ -74,10 +74,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.27,
-        "y": 0.1,
-        "w": 0.06,
-        "h": 0.34
+        "x": 0.255,
+        "y": 0.3,
+        "w": 0.058,
+        "h": 0.198
       },
       "midi": {
         "default_message": "cc:1:22"
@@ -90,10 +90,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.275,
-        "y": 0.5,
-        "w": 0.05,
-        "h": 0.07
+        "x": 0.258,
+        "y": 0.217,
+        "w": 0.052,
+        "h": 0.052
       },
       "midi": {
         "default_message": "cc:1:32"
@@ -106,10 +106,10 @@
       "kind": "fader",
       "shape": "rect",
       "rect": {
-        "x": 0.38,
-        "y": 0.1,
-        "w": 0.06,
-        "h": 0.34
+        "x": 0.341,
+        "y": 0.3,
+        "w": 0.058,
+        "h": 0.198
       },
       "midi": {
         "default_message": "cc:1:23"
@@ -122,10 +122,10 @@
       "kind": "knob",
       "shape": "circle",
       "rect": {
-        "x": 0.385,
-        "y": 0.5,
-        "w": 0.05,
-        "h": 0.07
+        "x": 0.344,
+        "y": 0.217,
+        "w": 0.052,
+        "h": 0.052
       },
       "midi": {
         "default_message": "cc:1:33"
@@ -138,10 +138,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.51,
-        "y": 0.1,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.514,
+        "y": 0.669,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:48"
@@ -154,10 +154,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.62,
-        "y": 0.1,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.625,
+        "y": 0.669,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:49"
@@ -170,10 +170,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.73,
-        "y": 0.1,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.737,
+        "y": 0.669,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:50"
@@ -186,10 +186,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.84,
-        "y": 0.1,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.848,
+        "y": 0.669,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:51"
@@ -202,10 +202,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.51,
-        "y": 0.28,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.514,
+        "y": 0.546,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:44"
@@ -218,10 +218,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.62,
-        "y": 0.28,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.625,
+        "y": 0.546,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:45"
@@ -234,10 +234,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.73,
-        "y": 0.28,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.737,
+        "y": 0.546,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:46"
@@ -250,10 +250,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.84,
-        "y": 0.28,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.848,
+        "y": 0.546,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:47"
@@ -266,10 +266,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.51,
-        "y": 0.46,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.514,
+        "y": 0.424,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:40"
@@ -282,10 +282,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.62,
-        "y": 0.46,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.625,
+        "y": 0.424,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:41"
@@ -298,10 +298,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.73,
-        "y": 0.46,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.737,
+        "y": 0.424,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:42"
@@ -314,10 +314,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.84,
-        "y": 0.46,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.848,
+        "y": 0.424,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:43"
@@ -330,10 +330,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.51,
-        "y": 0.64,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.514,
+        "y": 0.301,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:36"
@@ -346,10 +346,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.62,
-        "y": 0.64,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.625,
+        "y": 0.301,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:37"
@@ -362,10 +362,10 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.73,
-        "y": 0.64,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.737,
+        "y": 0.301,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:38"
@@ -378,45 +378,13 @@
       "kind": "pad",
       "shape": "rect",
       "rect": {
-        "x": 0.84,
-        "y": 0.64,
-        "w": 0.095,
-        "h": 0.14
+        "x": 0.848,
+        "y": 0.301,
+        "w": 0.079,
+        "h": 0.087
       },
       "midi": {
         "default_message": "note_on:1:39"
-      }
-    },
-    {
-      "id": "transport_rew",
-      "label": "Transport REW",
-      "group": "transport",
-      "kind": "button",
-      "shape": "rect",
-      "rect": {
-        "x": 0.05,
-        "y": 0.66,
-        "w": 0.095,
-        "h": 0.08
-      },
-      "midi": {
-        "default_message": "cc:1:110"
-      }
-    },
-    {
-      "id": "transport_ff",
-      "label": "Transport FF",
-      "group": "transport",
-      "kind": "button",
-      "shape": "rect",
-      "rect": {
-        "x": 0.16,
-        "y": 0.66,
-        "w": 0.095,
-        "h": 0.08
-      },
-      "midi": {
-        "default_message": "cc:1:111"
       }
     },
     {
@@ -426,10 +394,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.27,
-        "y": 0.66,
-        "w": 0.095,
-        "h": 0.08
+        "x": 0.302,
+        "y": 0.742,
+        "w": 0.041,
+        "h": 0.046
       },
       "midi": {
         "default_message": "cc:1:112"
@@ -442,10 +410,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.38,
-        "y": 0.66,
-        "w": 0.095,
-        "h": 0.08
+        "x": 0.367,
+        "y": 0.742,
+        "w": 0.041,
+        "h": 0.046
       },
       "midi": {
         "default_message": "cc:1:113"
@@ -458,10 +426,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.49,
-        "y": 0.66,
-        "w": 0.095,
-        "h": 0.08
+        "x": 0.436,
+        "y": 0.742,
+        "w": 0.041,
+        "h": 0.046
       },
       "midi": {
         "default_message": "cc:1:114"
@@ -474,10 +442,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.05,
-        "y": 0.78,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.083,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:60"
@@ -490,10 +458,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.16,
-        "y": 0.78,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.136,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:61"
@@ -506,10 +474,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.27,
-        "y": 0.78,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.189,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:62"
@@ -522,10 +490,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.38,
-        "y": 0.78,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.242,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:63"
@@ -538,10 +506,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.49,
-        "y": 0.78,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.295,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:64"
@@ -554,10 +522,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.6,
-        "y": 0.78,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.347,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:65"
@@ -570,10 +538,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.71,
-        "y": 0.78,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.4,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:66"
@@ -586,10 +554,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.82,
-        "y": 0.78,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.453,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:67"
@@ -602,10 +570,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.05,
-        "y": 0.87,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.507,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:68"
@@ -618,10 +586,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.16,
-        "y": 0.87,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.56,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:69"
@@ -634,10 +602,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.27,
-        "y": 0.87,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.613,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:70"
@@ -650,10 +618,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.38,
-        "y": 0.87,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.666,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:71"
@@ -666,10 +634,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.49,
-        "y": 0.87,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.719,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:72"
@@ -682,10 +650,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.6,
-        "y": 0.87,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.771,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:73"
@@ -698,10 +666,10 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.71,
-        "y": 0.87,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.824,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:74"
@@ -714,14 +682,15 @@
       "kind": "button",
       "shape": "rect",
       "rect": {
-        "x": 0.82,
-        "y": 0.87,
-        "w": 0.09,
-        "h": 0.07
+        "x": 0.877,
+        "y": 0.845,
+        "w": 0.036,
+        "h": 0.084
       },
       "midi": {
         "default_message": "cc:1:75"
       }
     }
-  ]
+  ],
+  "photo": "materiel/trigger-finger-pro.png"
 }

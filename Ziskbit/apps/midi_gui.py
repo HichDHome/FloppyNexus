@@ -23,6 +23,11 @@ from tkinter import ttk
 import erreurs
 import interface
 
+try:
+    from PIL import Image, ImageTk
+except ImportError:  # rendu vectoriel de secours si Pillow absent
+    Image = ImageTk = None
+
 DOSSIER = Path(__file__).resolve().parent
 CHEMIN_SERVICE = DOSSIER / "midi-nexus.py"
 URL_ETAT = "http://127.0.0.1:8416/etat"
@@ -201,6 +206,10 @@ class PillButton(tk.Canvas):
         self.label = text
         self._paint(False)
 
+    def set_variant(self, variant):
+        self.variant = variant
+        self._paint(False)
+
 
 class VoletMidi:
     def __init__(self, root: tk.Tk):
@@ -212,6 +221,11 @@ class VoletMidi:
         self.apprentissage = False
         self.service_proc = None
         self.dernier_etat = {}
+        self._cache_photos = {}
+        self.panneaux_appareils = {}
+        self.boutons_onglets = {}
+        self.appareil_affiche = self.appareil_actif
+        self.panneau_editeur = None
 
         root.title("Ziskbit · MIDI")
         root.configure(bg=BG)
@@ -232,6 +246,7 @@ class VoletMidi:
     def _construire(self, parent):
         self._entete(parent)
         self._bande_controles(parent)
+        self._barre_onglets(parent)
         self.panels_appareils = []
         for identifiant, layout in self.layouts.items():
             self._volet_appareil(parent, identifiant, layout)
@@ -282,6 +297,53 @@ class VoletMidi:
         tk.Label(c, text="Choisis un port virtuel loopMIDI : tous les messages du contrôleur y sont retransmis, "
                          "et FL Studio continue de tout recevoir en parallèle des mappings Ziskbit.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
+    def _barre_onglets(self, parent):
+        """Barre d'onglets : un seul contrôleur affiché à la fois."""
+        bande = RoundedPanel(parent)
+        bande.pack(fill="x", padx=18, pady=8)
+        c = bande.content
+        tk.Label(c, text="Contrôleur affiché :", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 10)).pack(side="left", padx=(0, 10))
+        self.boutons_onglets = {}
+        for identifiant, layout in self.layouts.items():
+            nom = layout.get("name") or identifiant
+            bouton = PillButton(c, nom, lambda iid=identifiant: self._choisir_appareil(iid), "quiet")
+            bouton.pack(side="left", padx=3)
+            self.boutons_onglets[identifiant] = bouton
+        self._maj_onglets()
+
+    def _maj_onglets(self):
+        for identifiant, bouton in self.boutons_onglets.items():
+            bouton.set_variant("accent" if identifiant == self.appareil_actif else "quiet")
+
+    def _choisir_appareil(self, identifiant):
+        if identifiant == self.appareil_actif:
+            return
+        self.appareil_actif = identifiant
+        self.controle_actif = None
+        self._basculer_appareil(identifiant)
+        self._charger_editeur()
+        self._maj_statut()
+
+    def _basculer_appareil(self, identifiant):
+        """Affiche le volet du contrôleur demandé, masque les autres."""
+        self.appareil_affiche = identifiant
+        for iid, panneau in self.panneaux_appareils.items():
+            if iid == identifiant:
+                if self.panneau_editeur is not None:
+                    panneau.pack(fill="x", padx=18, pady=8, before=self.panneau_editeur)
+                else:
+                    panneau.pack(fill="x", padx=18, pady=8)
+            else:
+                panneau.pack_forget()
+        self._maj_onglets()
+        for cv in self.panels_appareils:
+            self._dessiner_appareil(cv)
+
+    def _assurer_appareil_affiche(self):
+        if self.appareil_actif != self.appareil_affiche:
+            self._basculer_appareil(self.appareil_actif)
+
     def _volet_appareil(self, parent, identifiant, layout):
         nom = layout.get("name") or identifiant
         panneau = RoundedPanel(parent)
@@ -302,14 +364,133 @@ class VoletMidi:
         canvas.bind("<Configure>", lambda event, cv=canvas: self._dessiner_appareil(cv))
         canvas.bind("<Button-1>", lambda event, cv=canvas: self._clic_appareil(event, cv))
         self.panels_appareils.append(canvas)
+        self.panneaux_appareils[identifiant] = panneau
+        if identifiant != self.appareil_affiche:
+            panneau.pack_forget()
 
     def _polygone_arrondi(self, canvas, x1, y1, x2, y2, rayon):
         return canvas.create_polygon(_round_points(x1, y1, x2, y2, max(2, rayon)),
                                      fill=CORPS_FOND, outline="", smooth=True)
 
     def _dessiner_appareil(self, canvas):
+        """Dessine le contrôleur : photo réelle + surcouches réactives si
+        Pillow est disponible, sinon dessin vectoriel de secours."""
         canvas.delete("all")
         canvas.items = {}
+        canvas.hotspots = {}
+        largeur = canvas.winfo_width()
+        if largeur < 20:
+            return
+        layout = self.layouts[canvas.identifiant]
+        photo = layout.get("photo")
+        if photo and ImageTk is not None:
+            self._dessiner_appareil_photo(canvas, layout, photo)
+        else:
+            self._dessiner_appareil_vectoriel(canvas)
+
+    def _image_photo(self, identifiant, relatif, largeur_cible, hauteur_cible):
+        """Photo mise à l'échelle de la zone (mise en cache)."""
+        cle = (identifiant, largeur_cible, hauteur_cible)
+        if cle in self._cache_photos:
+            return self._cache_photos[cle]
+        chemin = DOSSIER / relatif
+        try:
+            image = Image.open(chemin).convert("RGBA")
+            image = image.resize((largeur_cible, hauteur_cible), Image.LANCZOS)
+            photo_tk = ImageTk.PhotoImage(image)
+        except Exception as exc:
+            midi_nexus.journaliser(f"photo du contrôleur illisible ({relatif}) : {exc}", "erreur")
+            return None
+        # On ne remplace que les tailles de CE contrôleur : l'autre appareil
+        # garde sa PhotoImage référencée (sinon son image devient blanche).
+        for ancienne in [c for c in self._cache_photos if c[0] == identifiant]:
+            del self._cache_photos[ancienne]
+        self._cache_photos[cle] = photo_tk
+        return photo_tk
+
+    def _dessiner_appareil_photo(self, canvas, layout, relatif):
+        controls = layout.get("controls", [])
+        ratio = float(layout.get("aspect_ratio", 3.0))
+        largeur = canvas.winfo_width()
+        h_controles = max(80, int(largeur / ratio))
+        hauteur = h_controles + canvas.hauteur_legende
+        if abs(int(canvas.cget("height")) - hauteur) > 2:
+            canvas.configure(height=hauteur)
+            return
+        marge = 10
+        largeur_utile = largeur - 2 * marge
+        couleurs_appareil = self.deck["appareils"].get(canvas.identifiant, {}).get("couleurs", {})
+        activite = (self.dernier_etat.get("activite") or {}).get(canvas.identifiant, {})
+
+        photo_tk = self._image_photo(canvas.identifiant, relatif, largeur_utile, h_controles)
+        if photo_tk is None:
+            self._dessiner_appareil_vectoriel(canvas)
+            return
+        canvas.create_image(marge, 6, anchor="nw", image=photo_tk)
+
+        def geom(ctrl):
+            rect = ctrl.get("rect") or {}
+            x = marge + float(rect.get("x", 0)) * largeur_utile
+            y = 6 + float(rect.get("y", 0)) * h_controles
+            w = max(5, float(rect.get("w", 0.05)) * largeur_utile)
+            h = max(5, float(rect.get("h", 0.05)) * h_controles)
+            return x, y, w, h
+
+        for ctrl in controls:
+            genre = str(ctrl.get("kind", ""))
+            groupe = str(ctrl.get("group", ""))
+            identifiant_ctrl = ctrl.get("id")
+            x, y, w, h = geom(ctrl)
+            canvas.hotspots[identifiant_ctrl] = (x + w / 2, y + h / 2, w / 2, h / 2)
+            if genre == "key" or groupe.startswith("keys"):
+                continue  # la photo montre déjà les touches
+            info = activite.get(identifiant_ctrl) or {}
+            valeur = info.get("valeur")
+            frais = bool(info) and (info.get("age", 99) < 0.45)
+            mappe = bool(midi_nexus.entry_valide(self._entry_vue(identifiant_ctrl, canvas.identifiant)))
+            couleur_perso = couleurs_appareil.get(identifiant_ctrl)
+
+            if genre == "pad":
+                if frais:
+                    canvas.create_rectangle(x, y, x + w, y + h, fill="#ffffff",
+                                            outline="#ffffff", stipple="gray50")
+                if couleur_perso and not frais:
+                    canvas.create_rectangle(x, y, x + w, y + h, fill=couleur_perso,
+                                            outline=couleur_perso, stipple="gray75")
+                if mappe or frais or couleur_perso:
+                    canvas.create_rectangle(x, y, x + w, y + h,
+                                            fill="", outline="#ffffff" if frais else TEAL, width=2)
+            elif genre == "fader":
+                niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else None
+                couleur = couleur_perso or TEAL
+                if niveau is not None:
+                    y_niveau = y + h - niveau * h
+                    canvas.create_line(x + w * 0.15, y_niveau, x + w * 0.85, y_niveau,
+                                       fill=couleur, width=3)
+                    canvas.create_oval(x + w / 2 - 3, y_niveau - 3, x + w / 2 + 3, y_niveau + 3,
+                                       fill=couleur, outline="")
+                if frais:
+                    canvas.create_rectangle(x, y, x + w, y + h, fill="",
+                                            outline="#ffffff", width=2)
+            elif genre == "knob":
+                niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else 0.5
+                couleur = couleur_perso or TEAL
+                canvas.create_arc(x - 2, y - 2, x + w + 2, y + h + 2, start=125,
+                                  extent=-270 * niveau, style="arc", outline=couleur, width=3)
+                if frais:
+                    canvas.create_oval(x - 1, y - 1, x + w + 1, y + h + 1,
+                                       fill="", outline="#ffffff", width=3)
+            else:
+                if frais:
+                    canvas.create_rectangle(x, y, x + w, y + h, fill="#ffffff",
+                                            outline="#ffffff", stipple="gray50")
+                if mappe and not frais:
+                    canvas.create_rectangle(x, y, x + w, y + h, fill="", outline=TEAL, width=2)
+
+    def _dessiner_appareil_vectoriel(self, canvas):
+        canvas.delete("all")
+        canvas.items = {}
+        canvas.hotspots = {}
         largeur = canvas.winfo_width()
         if largeur < 20:
             return
@@ -391,6 +572,7 @@ class VoletMidi:
             genre = str(ctrl.get("kind", ""))
             groupe = str(ctrl.get("group", ""))
             identifiant_ctrl = ctrl.get("id")
+            canvas.hotspots[identifiant_ctrl] = (x + w / 2, y + h / 2, w / 2, h / 2)
             info = activite.get(identifiant_ctrl) or {}
             valeur = info.get("valeur")
             frais = bool(info) and (info.get("age", 99) < 0.45)
@@ -460,14 +642,26 @@ class VoletMidi:
                                    font=("Segoe UI", 7), width=w)
 
     def _clic_appareil(self, event, canvas: tk.Canvas):
-        closest = canvas.find_closest(event.x, event.y)
-        if not closest:
-            return
-        ctrl = canvas.items.get(closest[0])
-        if not ctrl:
-            return
+        ctrl = None
+        hotspots = getattr(canvas, "hotspots", None)
+        if hotspots:
+            candidates = []
+            for identifiant_ctrl, (cx, cy, dx, dy) in hotspots.items():
+                if abs(event.x - cx) <= dx + 7 and abs(event.y - cy) <= dy + 7:
+                    candidates.append(((event.x - cx) ** 2 + (event.y - cy) ** 2, identifiant_ctrl))
+            if candidates:
+                _distance, identifiant_ctrl = min(candidates)
+                ctrl = {"id": identifiant_ctrl}
+        if ctrl is None:
+            closest = canvas.find_closest(event.x, event.y)
+            if not closest:
+                return
+            ctrl = canvas.items.get(closest[0])
+            if not ctrl:
+                return
         self.appareil_actif = canvas.identifiant
         self.controle_actif = ctrl.get("id")
+        self._assurer_appareil_affiche()
         for cv in self.panels_appareils:
             self._dessiner_appareil(cv)
         self._charger_editeur()
@@ -475,6 +669,7 @@ class VoletMidi:
 
     def _editeur(self, parent):
         panneau = RoundedPanel(parent)
+        self.panneau_editeur = panneau
         panneau.pack(fill="x", padx=18, pady=8)
         c = panneau.content
         ligne_titre = tk.Frame(c, bg=PANEL)
@@ -702,6 +897,7 @@ class VoletMidi:
             self.statut.config(text=f"Message capté ({signature}) : aucun contrôle connu ne correspond.", fg=DANGER)
             return
         self.appareil_actif, self.controle_actif = cible
+        self._assurer_appareil_affiche()
         for cv in self.panels_appareils:
             self._dessiner_appareil(cv)
         self._charger_editeur()
