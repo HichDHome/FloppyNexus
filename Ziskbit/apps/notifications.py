@@ -78,6 +78,7 @@ def notifier(titre: str, message: str, erreur: bool = False, service=None) -> bo
             "Add-Type -AssemblyName System.Drawing;"
             "$n = New-Object System.Windows.Forms.NotifyIcon;"
             f"$n.Icon = [System.Drawing.SystemIcons]::{icone};"
+            "$n.Text = 'Ziskbit';"
             "$n.Visible = $true;"
             f"$n.BalloonTipTitle = {titre_ps};"
             f"$n.BalloonTipText = {message_ps};"
