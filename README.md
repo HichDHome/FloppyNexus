@@ -296,8 +296,8 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | L'ambilight ne suit pas le bon écran | Choisissez l'écran dans le panneau lumière (section AMBILIGHT) ; testez avec `python apps\ambilight.py --test` |
 | Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur WebDAV du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Floppy/docs/TELEPHONE-SETUP.txt) |
 | « Erreur système 67 » en connectant le téléphone | Si l'application du téléphone est un serveur **SMB**, c'est normal : Windows ne peut pas s'y connecter hors port 445. Installe une application **WebDAV Server** (QR code de l'assistant) et note son port |
-| Le skin annonce « module non présent » (Configuration, Préparer les appareils…) | Le skin est à jour mais `C:\Floppy\apps` est ancien : lance `rainmeter\Mettre-a-jour-les-applications.vbs` (ou réinstalle le setup) |
-| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\FloppyNexusPanel` : relance `rainmeter\Mettre-a-jour-les-applications.vbs` (ou réinstalle le dernier `FloppyNexus-Panel.rmskin`) ; tout ancien script de mise à jour du skin resté sur le PC est obsolète et doit être supprimé |
+| Le skin annonce « module non présent » (Configuration, Préparer les appareils…) | Le skin est à jour mais `C:\Floppy\apps` est ancien : lance `Mettre-a-jour-les-applications.vbs` à la racine du dépôt (ou réinstalle le setup) |
+| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\FloppyNexusPanel` : relance `Mettre-a-jour-les-applications.vbs` à la racine du dépôt (ou réinstalle le dernier `FloppyNexus-Panel.rmskin`) ; tout ancien script de mise à jour du skin resté sur le PC est obsolète et doit être supprimé |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
