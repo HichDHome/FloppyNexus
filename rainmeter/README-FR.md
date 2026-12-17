@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.5
+
+- **Fenêtre Lanceur supprimée** : le panneau séparé « FLOPPYNEXUS / Lanceur » (qui s'ouvrait sur le mauvais écran) n'existe plus. Ses quatre options sont maintenant des **icônes directement sur la carte Lanceur** du panneau, comme sur Gestion réseau : ▶ Générateur de lancements, ◉ Serveur NFC et volet des tags, ▣ Icône de lancement, ▤ Journal du lanceur. L'icône en zone de notification et la surveillance des disquettes ne changent pas. L'installeur retire le panneau Lanceur des installations existantes.
+
 ## Nouveautés v1.16.4
 
 - **Carte MIDI : bouton dessous** : « Ouvrir le volet » se place maintenant sous le titre, comme sur les autres cartes (la carte passe à la même hauteur, 132 px). Le bas du panneau (Outils rapides, boutons, version) est décalé en conséquence.
