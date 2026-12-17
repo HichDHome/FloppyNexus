@@ -14,7 +14,7 @@ import socket
 import urllib.error
 
 _CODES = {
-    67: "Appareil ou dossier réseau introuvable — vérifie qu'il est allumé, sur le même réseau, et le chemin exact (ex : \\\\HICHEM\\p).",
+    67: "Appareil ou dossier réseau introuvable — vérifie qu'il est allumé, sur le même réseau, et le chemin exact (ex : \\\\NAS\\p).",
     53: "Chemin réseau introuvable — appareil éteint, hors ligne, ou nom mal orthographié.",
     5: "Accès refusé — il faut des droits supplémentaires, ou l'appareil refuse l'accès invité.",
     1219: "Le PC a déjà une connexion ouverte vers cet appareil avec d'autres identifiants — déconnecte d'abord le lecteur concerné.",

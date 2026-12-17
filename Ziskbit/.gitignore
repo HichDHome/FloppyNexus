@@ -8,3 +8,6 @@ __pycache__/
 
 # Donnees utilisateur generees par les scripts
 historique.json
+
+# Config locale par disquette (IP de camera, chemins personnels)
+launch.cfg

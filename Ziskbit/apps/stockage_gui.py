@@ -34,8 +34,8 @@ DANGER = "#d65e7c"
 LINE = "#e1e5ef"
 COULEURS_BARRE = ["#3b82f6", "#14b8a6", "#9b59b6", "#f39c12"]
 DISQUES_DEFAUT = [
-    {"nom": "Cloud (J)", "chemin": "\\\\HICHEM\\j"},
-    {"nom": "Plex (P)", "chemin": "\\\\HICHEM\\p"},
+    {"nom": "Cloud (J)", "chemin": "\\\\NAS\\j"},
+    {"nom": "Plex (P)", "chemin": "\\\\NAS\\p"},
 ]
 import migration_appdata
 
@@ -243,7 +243,7 @@ class GestionReseau:
         entete.pack(fill="x", padx=18, pady=(18, 8))
         tk.Label(entete.content, text="Gestion réseau", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 17)).pack(anchor="w")
-        tk.Label(entete.content, text="Disques surveillés par le panneau Rainmeter — partages réseau (\\\\HICHEM\\j) ou disques locaux (C:\\). Les 4 premiers apparaissent sur le skin.",
+        tk.Label(entete.content, text="Disques surveillés par le panneau Rainmeter — partages réseau (\\\\NAS\\j) ou disques locaux (C:\\). Les 4 premiers apparaissent sur le skin.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=640, justify="left").pack(anchor="w", pady=(2, 8))
         boutons = tk.Frame(entete.content, bg=PANEL)
         boutons.pack(anchor="w")
@@ -290,7 +290,7 @@ class GestionReseau:
         tk.Label(sante.content, text="SANTÉ DU RÉSEAU", bg=PANEL, fg=MUTED,
                  font=("Segoe UI Semibold", 9)).pack(anchor="w")
         self.sante_lignes = {}
-        for cle, libelle in [("serveur", "Serveur HICHEM"),
+        for cle, libelle in [("serveur", "Serveur NAS"),
                              ("stockage", "Service stockage (8415)")]:
             ligne = tk.Frame(sante.content, bg=PANEL)
             ligne.pack(fill="x", pady=(6, 0))
@@ -440,7 +440,7 @@ class GestionReseau:
         nom = self.champ_nom.get().strip()
         chemin = self.champ_chemin.get().strip()
         if not chemin:
-            self._statut("Indique un chemin (ex : \\\\HICHEM\\p ou C:\\).", erreur=True)
+            self._statut("Indique un chemin (ex : \\\\NAS\\p ou C:\\).", erreur=True)
             return
         disque = {"nom": nom or chemin, "chemin": chemin}
         if 0 <= self.editee < len(self.disques):
@@ -624,7 +624,7 @@ class GestionReseau:
                 return False
 
         def travail():
-            host = "HICHEM"
+            host = "NAS"
             for disque in self.disques:
                 m = re.match(r"^\\\\([^\\]+)", disque.get("chemin", ""))
                 if m:

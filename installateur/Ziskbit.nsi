@@ -1,4 +1,4 @@
-﻿﻿﻿; =====================================================================
+﻿; =====================================================================
 ;  Ziskbit.nsi - Installeur Windows .exe de Ziskbit (NSIS)
 ;
 ;  Compile avec makensis depuis la racine du depot :
@@ -97,7 +97,7 @@ Section /o "Surveillance camera IP (personnes, animaux, vehicules arretes)" SEC_
     StrCpy $PKG_LIST "$PKG_LIST opencv-python numpy"
 SectionEnd
 
-Section /o "Rainmeter (panneau de bureau)" SEC_RAINMETER
+Section /o "Rainmeter (personnalisation du bureau)" SEC_RM
     SetOutPath "$INSTDIR\build"
     File "build/Rainmeter.exe"
     DetailPrint "Installation silencieuse de Rainmeter..."
@@ -165,15 +165,6 @@ Section /o "Autoriser le serveur NFC dans le pare-feu (reseaux prives)" SEC_FW
     ${EndIf}
 SectionEnd
 
-Section /o "Installer Rainmeter (personnalisation du bureau)" SEC_RM
-    SetOutPath "$TEMP"
-    File "build/Rainmeter.exe"
-    DetailPrint "Lancement de l'installeur Rainmeter (suivez ses ecrans)..."
-    ExecWait '"$TEMP\Rainmeter.exe"' $0
-    DetailPrint "Installeur Rainmeter termine (code $0)."
-    Delete "$TEMP\Rainmeter.exe"
-SectionEnd
-
 Section "-Post-installation" SEC_POST
     WriteRegStr HKLM "Software\Ziskbit" "InstallDir" "$INSTDIR"
     WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME} ${APPVERSION}"
@@ -199,7 +190,7 @@ SectionEnd
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_STARTUP} "Ziskbit demarre tout seul a l'ouverture de la session."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_MENU} "Raccourcis dans le menu Demarrer (lancer, desinstaller)."
     !insertmacro MUI_DESCRIPTION_TEXT ${SEC_FW} "Autorise le telephone a joindre le serveur NFC sur les reseaux prives."
-    !insertmacro MUI_DESCRIPTION_TEXT ${SEC_RM} "Telecharge... non : Rainmeter est embarque dans cet installeur. Son propre assistant s'ouvre a la fin."
+    !insertmacro MUI_DESCRIPTION_TEXT ${SEC_RM} "Panneau de bureau Rainmeter : installe Rainmeter en silence avec ses options par defaut (embarque dans cet installeur)."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; ---------------------------------------------------------------------

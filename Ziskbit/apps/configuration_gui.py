@@ -319,7 +319,7 @@ class Configuration:
         tk.Label(lignes_cam, text="Flux caméra", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w")
         self.champ_flux = ttk.Entry(lignes_cam, style="Champ.TEntry")
         self.champ_flux.grid(row=0, column=1, sticky="we", padx=(10, 0), pady=2)
-        self.champ_flux.insert(0, str(config_camera.get("stream_url", "rtsp://192.168.1.4:554/11")))
+        self.champ_flux.insert(0, str(config_camera.get("stream_url", "rtsp://192.0.2.10:554/11")))
         tk.Label(lignes_cam, text="Dossier clips", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w")
         self.champ_dossier = ttk.Entry(lignes_cam, style="Champ.TEntry")
         self.champ_dossier.grid(row=1, column=1, sticky="we", padx=(10, 0), pady=2)
@@ -505,7 +505,7 @@ class Configuration:
         config = lire_json(FICHIER_CAMERA)
         config.update(valeurs)
         config["actif"] = bool(self.case_camera_active.get())
-        config["stream_url"] = self.champ_flux.get().strip() or "rtsp://192.168.1.4:554/11"
+        config["stream_url"] = self.champ_flux.get().strip() or "rtsp://192.0.2.10:554/11"
         config["dossier"] = self.champ_dossier.get().strip()
         if not ecrire_json(FICHIER_CAMERA, config):
             self._statut_camera("Écriture du fichier camera-surveillance.json impossible.", erreur=True)

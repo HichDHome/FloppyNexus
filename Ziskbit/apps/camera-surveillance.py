@@ -47,7 +47,7 @@ except Exception:
 
 CONFIG_DEFAUT = {
     "actif": True,
-    "stream_url": "rtsp://192.168.1.4:554/11",
+    "stream_url": "rtsp://192.0.2.10:554/11",
     "dossier": "",           # vide = %LOCALAPPDATA%\Ziskbit\camera
     "sensibilite": 6,        # 1 (très sensible) … 20 (peu sensible)
     "avance_secondes": 3,

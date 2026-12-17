@@ -15,7 +15,7 @@ Points d'accès (127.0.0.1 uniquement) :
     POST /arret       → arrête le service
 
 Configuration : %LOCALAPPDATA%\\Ziskbit\\stockage.json
-    {"port": 8415, "seuil_alerte": 95, "disques": [{"nom": "Cloud (J)", "chemin": "\\\\HICHEM\\j"}, …]}
+    {"port": 8415, "seuil_alerte": 95, "disques": [{"nom": "Cloud (J)", "chemin": "\\\\NAS\\j"}, …]}
     D'autres clés (wol_mac, wol_broadcast…) peuvent être ajoutées par la GUI et sont préservées.
 """
 
@@ -33,8 +33,8 @@ import urllib.request
 
 PORT = 8415
 DISQUES = [
-    {"nom": "Cloud (J)", "chemin": "\\\\HICHEM\\j"},
-    {"nom": "Plex (P)", "chemin": "\\\\HICHEM\\p"},
+    {"nom": "Cloud (J)", "chemin": "\\\\NAS\\j"},
+    {"nom": "Plex (P)", "chemin": "\\\\NAS\\p"},
 ]
 SLOTS_SKIN = 4
 INTERVALLE_CACHE = 10.0
