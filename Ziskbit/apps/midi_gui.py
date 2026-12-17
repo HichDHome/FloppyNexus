@@ -361,6 +361,8 @@ class VoletMidi:
         boutons.pack(anchor="w")
         self.bouton_service = PillButton(boutons, "Arrêter le service", self._basculer_service, "quiet")
         self.bouton_service.pack(side="left", padx=(0, 8))
+        self.bouton_actualiser = PillButton(boutons, "Actualiser le matériel", self._actualiser_materiel, "quiet")
+        self.bouton_actualiser.pack(side="left", padx=(0, 8))
         self.bouton_learn = PillButton(boutons, "Apprendre un contrôle (MIDI Learn)", self._basculer_learn, "accent")
         self.bouton_learn.pack(side="left")
         tk.Label(c, text="Appuie sur le pad ou le fader à assigner : il est capté au vol, puis tu choisis son action.",
@@ -391,6 +393,17 @@ class VoletMidi:
         self.combo_sortie.bind("<<ComboboxSelected>>", self._choisir_sortie)
         tk.Label(c, text="Choisis un port virtuel loopMIDI : tous les messages du contrôleur y sont retransmis, "
                          "et FL Studio continue de tout recevoir en parallèle des mappings Ziskbit.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
+        ligne_port = tk.Frame(c, bg=PANEL)
+        ligne_port.pack(anchor="w", pady=(8, 0))
+        tk.Label(ligne_port, text="Port MIDI de ce contrôleur :", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 10)).pack(side="left", padx=(0, 8))
+        self.combo_port = ttk.Combobox(ligne_port, state="readonly", width=36)
+        self.combo_port.pack(side="left")
+        self.combo_port.bind("<<ComboboxSelected>>", self._choisir_port_appareil)
+        tk.Label(c, text="Laisse « automatique » : Ziskbit reconnaît seul les ports du matériel. "
+                         "Si ton contrôleur arrive par un port inattendu (ex : interface audio, "
+                         "MIDI Control Center d'Arturia), sélectionne-le ici.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
     def _volet_appareil(self, parent, identifiant, layout):
         nom = layout.get("name") or identifiant
@@ -1041,6 +1054,34 @@ class VoletMidi:
         if self.combo_sortie.get() != cible:
             self.combo_sortie.set(cible)
 
+    def _actualiser_materiel(self):
+        """Force le service à rescanner les ports MIDI (branche/débranche)."""
+        try:
+            with urllib.request.urlopen(URL_ETAT.rsplit("/", 1)[0] + "/actualiser", timeout=3) as reponse:
+                etat = json.loads(reponse.read().decode("utf-8"))
+            if isinstance(etat, dict):
+                self.dernier_etat = etat
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "l'actualisation du matériel MIDI")
+            return
+        self._rafraichir_apres_poll()
+        self.statut.config(text=f"Matériel actualisé — {len(self.dernier_etat.get('ports') or [])} port(s) ouvert(s).", fg=TEAL)
+
+    def _choisir_port_appareil(self, _event=None):
+        """Affectation manuelle : ce port d'entrée appartient à CE contrôleur."""
+        choix = self.combo_port.get()
+        manuels = self.deck.setdefault("ports_appareils", {})
+        if choix.startswith("("):
+            manuels.pop(self.identifiant, None)
+        else:
+            manuels[self.identifiant] = choix
+        try:
+            midi_nexus.enregistrer_deck(self.deck)
+        except Exception as exc:
+            erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement de l'affectation du port")
+            return
+        self._actualiser_materiel()
+
     def _basculer_service(self):
         if self.dernier_etat.get("actif"):
             try:
@@ -1345,6 +1386,18 @@ class VoletMidi:
 
     # --- rafraîchissement ---------------------------------------------------
 
+    def _maj_combo_port(self):
+        """Liste des ports d'entrée disponibles + affectation manuelle courante."""
+        if not getattr(self, "combo_port", None):
+            return
+        valeurs = ["(automatique — reconnaissance par le nom)"] + (self.dernier_etat.get("entrees") or [])
+        if self.combo_port["values"] != tuple(valeurs):
+            self.combo_port["values"] = valeurs
+        manuel = (self.deck.get("ports_appareils") or {}).get(self.identifiant, "")
+        cible = manuel if manuel in valeurs else valeurs[0]
+        if self.combo_port.get() != cible:
+            self.combo_port.set(cible)
+
     def _maj_statut(self):
         etat = self.dernier_etat
         if not etat.get("actif"):
@@ -1352,12 +1405,18 @@ class VoletMidi:
             return
         if not etat.get("mido"):
             self.statut.config(text="Bibliothèque mido absente : réinstalle Ziskbit avec l'option « Contrôleurs MIDI ».", fg=DANGER)
-            return
-        ports = ", ".join(etat.get("ports") or []) or "aucun contrôleur branché"
+            ports = ""
+        else:
+            ports = ", ".join(etat.get("ports") or []) or "aucun contrôleur branché"
+        couleur = TEAL if ports and ports != "aucun contrôleur branché" else MUTED
         profil = etat.get("profil") or "global"
-        couleur = TEAL if ports != "aucun contrôleur branché" else MUTED
-        self.statut.config(
-            text=f"Service actif · Banque {etat.get('banque', 'A')} · Profil : {profil} · {ports}", fg=couleur)
+        texte = f"Service actif · Banque {etat.get('banque', 'A')} · Profil : {profil} · {ports}"
+        # Diagnostic : dernier message MIDI reçu (utile quand un contrôleur
+        # arrive par un port inattendu).
+        dm = etat.get("dernier_message") or {}
+        if dm.get("signature") and dm.get("age", 999) < 5:
+            texte += f"  ·  Dernier message : {dm['signature']} ({dm.get('port', '?')})"
+        self.statut.config(text=texte, fg=couleur)
 
     def _poll(self):
         """Boucle unique (fenêtre pilote) : interroge le service et rafraîchit les deux fenêtres."""
@@ -1390,6 +1449,7 @@ class VoletMidi:
         self._maj_boutons_banque()
         self._maj_statut()
         self._maj_sortie()
+        self._maj_combo_port()
         self._rafraichir_journal()
         activite = (self.dernier_etat.get("activite") or {}).get(self.identifiant) or {}
         empreinte = json.dumps(activite, sort_keys=True)
