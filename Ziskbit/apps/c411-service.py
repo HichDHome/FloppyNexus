@@ -7,6 +7,7 @@ Aucun identifiant c411/qBittorrent n'est copié dans Ziskbit.
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import re
@@ -685,6 +686,51 @@ def ajouter_recherche(result_id: str) -> dict:
         return {"ok": False, "message": f"Ajout impossible : {exc}"}
 
 
+CACHE_DETAILS: dict[str, tuple[float, dict]] = {}
+_LOCK_DETAILS = threading.Lock()
+DETAILS_TTL = 30 * 60
+
+
+def details_recherche(result_id: str) -> dict:
+    """Fiche d'un résultat de recherche : affiche (TMDB) et synopsis, lus dans
+    la page de détail C411 (cache 30 min — la page est lourde)."""
+    rid = str(result_id).strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", rid):
+        return {"ok": False, "message": "Pas de fiche pour ce résultat."}
+    now = time.time()
+    with _LOCK_DETAILS:
+        entree = CACHE_DETAILS.get(rid)
+        if entree and now - entree[0] < DETAILS_TTL:
+            return {"ok": True, **entree[1]}
+    if ENGINE is None:
+        return {"ok": False, "message": "Le moteur n'est pas démarré : vérifie la configuration C411."}
+    try:
+        c411 = ENGINE.ctx["c411"]
+        data = json.loads(c411._get(f"{c411.base}/api/torrents/{rid}").decode("utf-8"))
+    except Exception as exc:
+        return {"ok": False, "message": f"Détails indisponibles : {exc}"}
+    desc = str(data.get("description") or "")
+    affiche = ""
+    for source in re.findall(r'src="(https://image\.tmdb\.org[^"]+)"', desc):
+        if "/face/" not in source:  # les portraits d'acteurs ne font pas l'affiche
+            affiche = source
+            break
+    texte = re.sub(r"<br\s*/?>", "\n", desc)
+    texte = re.sub(r"<[^>]+>", " ", texte)
+    texte = re.sub(r"[ \t]+", " ", texte)
+    texte = re.sub(r"\s*\n\s*", "\n", texte).strip()
+    texte = html.unescape(texte)
+    coupe = texte.find("Qualité :")
+    if coupe > 0:
+        texte = texte[:coupe].strip()
+    if len(texte) > 900:
+        texte = texte[:900].rsplit(" ", 1)[0] + "…"
+    infos = {"affiche": affiche, "synopsis": texte}
+    with _LOCK_DETAILS:
+        CACHE_DETAILS[rid] = (now, infos)
+    return {"ok": True, **infos}
+
+
 def dashboard_html(token: str = "") -> bytes:
     page = r"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -759,6 +805,10 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 </div>
 <div class="msg" id="rech-msg"></div>
 <div id="rech-list"></div>
+<div id="rech-details" hidden style="display:flex;gap:14px;margin-top:14px;background:white;border:1px solid var(--line);border-radius:12px;padding:12px">
+<img id="rech-affiche" alt="" style="width:120px;border-radius:8px" referrerpolicy="no-referrer">
+<div id="rech-fiche" style="white-space:pre-line;color:var(--ink);font-size:13px;flex:1"></div>
+</div>
 </section>
 <section id="vue-avance" hidden>
 <p>S'appliquent à toutes les surveillances. L'exclusion globale est gérée automatiquement par tes Surveillances.</p>
@@ -865,12 +915,14 @@ if(!res.length){rmsgRe("Aucun résultat.");el("rech-list").innerHTML="";return}
 rmsgRe(res.length+" résultat(s)");
 el("rech-list").innerHTML=res.map(t=>{
 const statut=t.present?"<i>déjà présent</i>":"";
-return '<div class="surv"><div><span class="nom">'+esc(t.titre)+'</span></div><div style="text-align:right;color:var(--muted);font-size:12px">'+fmtTaille(t.taille)+' · '+esc(String(t.seeders??0))+' seeders'+(t.freeleech?' · <b>freeleech</b>':'')+(statut?' · '+statut:'')+'</div><button type="button" data-a="dl" data-id="'+esc(t.id)+'">⬇ Télécharger</button></div>'}).join("");
+return '<div class="surv"><div><span class="nom">'+esc(t.titre)+'</span></div><div style="text-align:right;color:var(--muted);font-size:12px">'+fmtTaille(t.taille)+' · '+esc(String(t.seeders??0))+' seeders'+(t.freeleech?' · <b>freeleech</b>':'')+(statut?' · '+statut:'')+'</div><button type="button" data-a="info" data-id="'+esc(t.id)+'">ℹ</button> <button type="button" data-a="dl" data-id="'+esc(t.id)+'">⬇ Télécharger</button></div>'}).join("");
 }catch(e){rmsgRe("Échec : "+e.message,true);el("rech-list").innerHTML=""}}
 el("rech-go").onclick=chercher;
 el("rech-q").addEventListener("keydown",e=>{if(e.key==="Enter")chercher()});
 el("rech-list").addEventListener("click",async e=>{
-const b=e.target.closest("button");if(!b||b.dataset.a!=="dl")return;
+const b=e.target.closest("button");if(!b)return;
+if(b.dataset.a==="info"){return montrerFiche(b.dataset.id,b)}
+if(b.dataset.a!=="dl")return;
 b.disabled=true;b.textContent="Ajout…";
 try{
 const r=await fetch("/action/ajout",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Ziskbit-Token":JETON},body:JSON.stringify({id:b.dataset.id})});
@@ -878,6 +930,18 @@ const d=await r.json().catch(()=>({}));
 rmsgRe(d.message||(d.ok?"Ajouté à qBittorrent.":"Ajout refusé."),!d.ok);
 if(d.ok){b.textContent="Ajouté"}else{b.disabled=false;b.textContent="⬇ Télécharger"}
 }catch(err){rmsgRe("Échec : "+err.message,true);b.disabled=false;b.textContent="⬇ Télécharger"}});
+async function montrerFiche(id,b){
+const bloc=el("rech-details");bloc.hidden=false;
+el("rech-affiche").src="";el("rech-fiche").textContent="Chargement de la fiche…";
+if(b)b.disabled=true;
+try{
+const r=await fetch("/recherche/details?id="+encodeURIComponent(id),{cache:"no-store"});
+const d=await r.json();
+if(!d.ok){el("rech-fiche").textContent=d.message||"Pas de fiche pour ce torrent.";return}
+el("rech-fiche").textContent=d.synopsis||"Pas de synopsis pour ce torrent.";
+if(d.affiche){el("rech-affiche").src=d.affiche}else{el("rech-affiche").hidden=true}
+}catch(e){el("rech-fiche").textContent="Échec : "+e.message}
+finally{if(b)b.disabled=false}}
 el("surv-domaine").innerHTML='<option value="">— Sans catégorie —</option>'+Object.keys(ARBRE).map(d=>'<option>'+esc(d)+'</option>').join("");
 remplirSous();
 refresh();setInterval(refresh,3000);
@@ -996,6 +1060,9 @@ class Handler(BaseHTTPRequestHandler):
             q = str(params.get("q", [""])[0])
             tout = str(params.get("tout", ["0"])[0]) in ("1", "true", "oui")
             self._json(200, recherche_payload(q, tout))
+        elif path == "/recherche/details":
+            params = urllib.parse.parse_qs(urlparse(self.path).query)
+            self._json(200, details_recherche(str(params.get("id", [""])[0])))
         elif path == "/rainmeter":
             s = snapshot()
             state = str(s.get("state", "hors_ligne")).replace(";", " ")
