@@ -871,6 +871,7 @@ def _obs_lire_trame():
         if not morceau:
             raise RuntimeError("Connexion fermée par OBS en pleine lecture.")
         _obs_rest += morceau
+    opcode = _obs_rest[0] & 0x0F
     longueur = _obs_rest[1] & 0x7F
     pos = 2
     if longueur == 126:
@@ -890,6 +891,20 @@ def _obs_lire_trame():
         _obs_rest += morceau
     charge = _obs_rest[pos:pos + longueur]
     _obs_rest = _obs_rest[pos + longueur:]
+    if opcode == 8:
+        # Trame Close : OBS ferme la connexion. La charge est BINAIRE
+        # (code sur 2 octets, ex : 4010 = authentification refusée) — la
+        # décoder comme du JSON donnait « UnicodeDecodeError 0xaa ».
+        code = ((charge[0] << 8) | charge[1]) if len(charge) >= 2 else 1005
+        raisons = {4009: "mot de passe obs-websocket incorrect",
+                   4010: "identification refusée (mot de passe ou challenge invalide)",
+                   4002: "non identifié auprès d'OBS",
+                   4006: "version RPC non supportée"}
+        raison = raisons.get(code, f"code de fermeture {code}")
+        raise RuntimeError(
+            f"OBS a refusé la connexion ({raison}). "
+            "Recopie le mot de passe exact d'OBS : Outils → WebSocket Server Settings."
+        )
     return json.loads(charge.decode("utf-8"))
 
 
