@@ -10,7 +10,7 @@ messages ; appelé par le panneau via lance-silencieux.exe :
 Actions : lighting, climate, setup, camera, ziskbit, generateur, nfc,
 c411, c411-gui, stockage, configuration, telephone-assistant, photos,
 log, midi, lanceur, tutoriels, ecran-boitier, videosurveillance,
-captures.
+captures, videosdiscord.
 """
 
 import json
@@ -232,6 +232,10 @@ def action_photos():
     subprocess.Popen([pythonw, script])
 
 
+def action_videosdiscord():
+    lancer_module(r"apps\Ziskbit-VideosDiscord.exe", "videosdiscord_gui.py")
+
+
 def action_setup():
     script = os.path.join(root, "apps", "enregistrer-identifiants-camera.ps1")
     if not os.path.isfile(script):
@@ -357,6 +361,7 @@ ACTIONS = {
     "ecran-boitier": lambda: lancer_module(r"apps\Ziskbit-Ecran.exe", "ecran-boitier_gui.py"),
     "videosurveillance": lambda: lancer_module(r"apps\Ziskbit-Configuration.exe", "configuration_gui.py"),
     "captures": action_captures,
+    "videosdiscord": action_videosdiscord,
 }
 
 
