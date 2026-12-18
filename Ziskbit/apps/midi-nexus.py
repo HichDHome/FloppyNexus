@@ -423,10 +423,13 @@ def voicemeeter_dll():
 
 
 def piloter_voicemeeter(entry, valeur=None):
-    """Pilotage Voicemeter : cible = paramètre exact (Strip[0].Gain, Strip[1].Mute...).
+    """Pilotage Voicemeter : cible = libellé lisible (« Fader 1 — Entrée
+    matérielle 1 — Volume (fader/knob) »…) ou paramètre technique
+    (Strip[0].Gain, Strip[1].Mute...), les deux marchent.
 
-    Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1),
-    ou vide pour piloter un Gain en continu avec la valeur MIDI (0-127 → -60/0 dB).
+    Arguments : « toggle » (ou on/off) pour un bouton on/off, une valeur fixe
+    (ex : 1), ou vide pour piloter un Gain en continu avec la valeur MIDI
+    (0-127 → -60/0 dB).
     """
     dll = voicemeeter_dll()
     if dll is None:
@@ -434,16 +437,17 @@ def piloter_voicemeeter(entry, valeur=None):
             "VoicemeeterRemote.dll introuvable : installe Voicemeter Banana (voicemeeter.com), "
             "lance-le une fois, puis relance le service MIDI."
         )
-    # Plusieurs paramètres possibles : sépare-les par « | » (ex : Strip[3].Gain|Strip[4].Gain).
-    parametres = [p.strip() for p in str(entry.get("cible") or "").split("|") if p.strip()]
+    # Plusieurs paramètres possibles : sépare-les par « | ». Libellés lisibles
+    # (comme remplis par le sélecteur du volet) ou paramètres techniques.
+    parametres = [voicemeeter_cible_vers_param(p)
+                  for p in str(entry.get("cible") or "").split("|") if p.strip()]
     if not parametres:
         raise RuntimeError(
-            "Paramètre Voicemeter manquant : remplis la Cible avec un paramètre exact, "
-            "ex : Strip[0].Gain, Strip[2].Mute ou Bus[0].Gain (plusieurs possibles, "
-            "séparés par |)."
+            "Paramètre Voicemeter manquant : clique « Liste Voicemeter… » dans le volet "
+            "pour remplir la Cible (plusieurs faders possibles : coche-les tous)."
         )
     mode = str(entry.get("args") or "").strip().lower()
-    if mode == "toggle":
+    if est_toggle(mode):
         etalon = ctypes.c_float(0.0)
         if dll.Voicemeeter_GetParameterFloat(parametres[0].encode("utf-8"), ctypes.byref(etalon)) < 0:
             raise RuntimeError(
@@ -476,8 +480,8 @@ def piloter_voicemeeter(entry, valeur=None):
     for parametre in parametres:
         if dll.Voicemeeter_SetParameterFloat(parametre.encode("utf-8"), ctypes.c_float(fixe)) < 0:
             raise RuntimeError(
-                f"Paramètre Voicemeter refusé : {parametre} — noms valides : Strip[N].Gain, "
-                "Strip[N].Mute, Bus[N].Gain... (N commence à 0)."
+                f"Paramètre Voicemeter refusé : {parametre} — rouvre le sélecteur "
+                "« Liste Voicemeter… » du volet pour choisir un paramètre valide."
             )
 
 
@@ -569,6 +573,48 @@ def voicemeeter_parametres():
     return parametres
 
 
+_CACHE_PARAMETRES_VM = (0.0, [])
+
+
+def voicemeeter_parametres_cache(duree: float = 30.0) -> list:
+    """voicemeeter_parametres() avec un cache court : la résolution des
+    cibles lisibles ne doit pas interroger la DLL à chaque message CC."""
+    global _CACHE_PARAMETRES_VM
+    maintenant = time.time()
+    quand, liste = _CACHE_PARAMETRES_VM
+    if liste and maintenant - quand < duree:
+        return liste
+    liste = voicemeeter_parametres()
+    _CACHE_PARAMETRES_VM = (maintenant, liste)
+    return liste
+
+
+def voicemeeter_cible_vers_param(valeur: str) -> str:
+    """Cible lisible → paramètre technique.
+
+    La cible peut être écrite en clair — ex « Fader 1 — Entrée matérielle 1 —
+    Volume (fader/knob) », tel que proposé par le sélecteur du volet — ou en
+    technique (Strip[0].Gain). Les deux marchent ; une valeur inconnue passe
+    telle quel (l'application lèvera une erreur parlante).
+    """
+    v = str(valeur).strip()
+    if not v or v.startswith(("Strip[", "Bus[")):
+        return v
+    try:
+        for p in voicemeeter_parametres_cache():
+            if p["label"].strip() == v:
+                return p["param"]
+    except Exception:
+        pass
+    return v
+
+
+def est_toggle(mode: str) -> bool:
+    """Arguments « bouton on/off » : toggle, on/off, bascule... acceptés."""
+    return str(mode).strip().lower() in ("toggle", "on/off", "on-off",
+                                         "bascule", "basculer")
+
+
 def obs_liste(commande: str, cle: str, champ: str) -> dict:
     """Liste nominative OBS (scènes ou sources) pour les sélecteurs de la GUI."""
     reponse = _obs_requete(commande, {}, obs_config())
@@ -633,7 +679,7 @@ def piloter_lampe(entry, valeur=None):
     global _LAMPE_CIBLE, _LAMPE_THREAD
     args = str(entry.get("args") or "").strip().lower().replace(",", ".")
     parametre = parametre_lampe(entry)
-    if parametre == "onoff" and args == "toggle":
+    if parametre == "onoff" and est_toggle(args):
         # Bouton on/off : chaque appui inverse l'etat general des lampes.
         with _LAMPE_VERROU:
             _LAMPE_CIBLE = (parametre, "toggle")
@@ -910,7 +956,9 @@ def action_continue(entry) -> bool:
         args = " ".join(str(a) for a in args)
     args = str(args).strip().lower()
     if type_action == "voicemeeter":
-        if ".gain" not in cible or args == "toggle":
+        gain_lisible = (".gain" in cible or "— volume" in cible
+                        or "eq : gain" in cible)
+        if not gain_lisible or est_toggle(args):
             return False
         try:
             float(args.replace(",", "."))
