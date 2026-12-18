@@ -406,7 +406,7 @@ class VoletMidi:
         ajouter_bouton(self.bouton_pastilles)
         self.bouton_learn = PillButton(boutons, "Apprendre un contrôle (MIDI Learn)", self._basculer_learn, "accent")
         ajouter_bouton(self.bouton_learn)
-        note_learn = tk.Label(c, text="Appuie sur le pad ou le fader à assigner : il est capté au vol, puis tu choisis son action.",
+        note_learn = tk.Label(c, text="Touche un contrôle : il est capté au vol, puis tu choisis son action.",
                               bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
         note_learn.pack(anchor="w", pady=(6, 0))
         interface.texte_fluide(note_learn)
@@ -424,8 +424,7 @@ class VoletMidi:
             bouton = PillButton(ligne, f"Banque {b}", lambda bb=b: self._choisir_banque(bb), "quiet", width=92)
             bouton.pack(side="left", padx=3)
             self.boutons_banques[b] = bouton
-        note_profils = tk.Label(c, text="Le profil des fenêtres (OBS, DAW...) reste automatique : dès qu'une application "
-                                        "connue est au premier plan, ses mappings passent devant la banque.",
+        note_profils = tk.Label(c, text="Les profils OBS/DAW s'activent tout seuls quand l'application est au premier plan.",
                                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
         note_profils.pack(anchor="w", pady=(6, 0))
         interface.texte_fluide(note_profils)
@@ -436,8 +435,7 @@ class VoletMidi:
         self.combo_sortie = ttk.Combobox(ligne_sortie, state="readonly", width=36)
         self.combo_sortie.pack(side="left")
         self.combo_sortie.bind("<<ComboboxSelected>>", self._choisir_sortie)
-        note_sortie = tk.Label(c, text="Choisis un port virtuel loopMIDI : tous les messages du contrôleur y sont retransmis, "
-                                       "et FL Studio continue de tout recevoir en parallèle des mappings Ziskbit.",
+        note_sortie = tk.Label(c, text="Choisis un port loopMIDI : le DAW reçoit tout en parallèle des mappings Ziskbit.",
                                bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
         note_sortie.pack(anchor="w", pady=(4, 0))
         interface.texte_fluide(note_sortie)
@@ -448,9 +446,7 @@ class VoletMidi:
         self.combo_port = ttk.Combobox(ligne_port, state="readonly", width=36)
         self.combo_port.pack(side="left")
         self.combo_port.bind("<<ComboboxSelected>>", self._choisir_port_appareil)
-        note_port = tk.Label(c, text="Laisse « automatique » : Ziskbit reconnaît seul les ports du matériel. "
-                                     "Si ton contrôleur arrive par un port inattendu (ex : interface audio, "
-                                     "MIDI Control Center d'Arturia), sélectionne-le ici.",
+        note_port = tk.Label(c, text="Laisse « automatique », sauf si le contrôleur arrive sur un port inattendu.",
                              bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
         note_port.pack(anchor="w", pady=(4, 0))
         interface.texte_fluide(note_port)
@@ -602,7 +598,11 @@ class VoletMidi:
             canvas.configure(height=hauteur)
             return
         marge = 0          # strictement le hardware : la photo borde la fenêtre
-        largeur_utile = largeur - 2 * marge
+        # La photo remplit EXACTEMENT le canvas (largeur et hauteur réelles) :
+        # aucun écart d'arrondi, donc aucun liseré du fond sous l'image —
+        # l'écart éventuel de ratio (< 5 px) est invisible.
+        largeur_utile = max(1, canvas.winfo_width())
+        h_controles = max(1, canvas.winfo_height())
         est_tfp = "m-audio" in str(canvas.identifiant)
         couleurs_appareil = self.deck["appareils"].get(canvas.identifiant, {}).get("couleurs", {})
         activite = (self.dernier_etat.get("activite") or {}).get(canvas.identifiant, {})
@@ -683,8 +683,9 @@ class VoletMidi:
             elif genre == "fader":
                 est_piste = not groupe.startswith("wheels")
                 if est_piste:
-                    # piste redessinée : la photo a été effacée à cet endroit
-                    piste_l = w * (0.35 if est_tfp else 0.5)
+                    # piste redessinée : la photo a été effacée à cet endroit ;
+                    # fine et sombre, discrète sous les indicateurs de niveau
+                    piste_l = w * (0.35 if est_tfp else 0.38)
                     piste = self._polygone_arrondi(canvas, x + w / 2 - piste_l / 2, y + 2,
                                                    x + w / 2 + piste_l / 2, y + h - 2,
                                                    min(4, piste_l / 2))
@@ -694,7 +695,7 @@ class VoletMidi:
                                            x + w / 2 - piste_l / 2 + 2, y + h - 5,
                                            fill="#262b33", width=1)
                     else:
-                        canvas.itemconfig(piste, fill="#2c2f35", outline="#1a1d22")
+                        canvas.itemconfig(piste, fill="#33363c", outline="#23262b")
                 niveau = max(0.0, min(1.0, float(valeur))) if valeur is not None else None
                 couleur = couleur_perso or TEAL
                 if niveau is not None:
@@ -708,8 +709,9 @@ class VoletMidi:
                             cap_l = max(9.0, w * 0.5)
                             cap_h = max(9.0, h * 0.2)
                         else:
-                            cap_l = max(8.0, w * 1.3)
-                            cap_h = max(5.0, h * 0.16)
+                            # curseur à peine plus large que la piste
+                            cap_l = max(8.0, piste_l * 1.45)
+                            cap_h = max(5.0, h * 0.12)
                         cx0 = x + w / 2 - cap_l / 2
                         cy0 = y_niveau - cap_h / 2
                         # ombre portée sous le curseur
@@ -761,15 +763,20 @@ class VoletMidi:
                 if mappe and not frais:
                     canvas.create_rectangle(x, y, x + w, y + h, fill="", outline=TEAL, width=2)
 
-            # Overlay : libellé de l'action mappée, sous le contrôle.
+            # Overlay : point teal = contrôle mappé (permanent, discret) ;
+            # le libellé complet n'apparaît que sur le contrôle qu'on vient
+            # de toucher — sur l'Arturia, faders et knobs sont si proches que
+            # des libellés permanents se chevauchent et rendent la photo
+            # illisible. La liste complète reste dans Paramètres.
             if mappe:
-                libelle = (str(entry_vue.get("titre") or "").strip()
-                           or LIBELLES_COURTS.get(str(entry_vue.get("type") or ""), "Mappé"))
-                if len(libelle) > 18:
-                    libelle = libelle[:17] + "…"
-                etiquette_action(x + w / 2, y + h + 10, libelle)
                 canvas.create_oval(x + w - 3, y - 3, x + w + 3, y + 3,
                                    fill=TEAL, outline="#0e1116")
+                if frais:
+                    libelle = (str(entry_vue.get("titre") or "").strip()
+                               or LIBELLES_COURTS.get(str(entry_vue.get("type") or ""), "Mappé"))
+                    if len(libelle) > 22:
+                        libelle = libelle[:21] + "…"
+                    etiquette_action(x + w / 2, y + h + 10, libelle)
 
     def _dessiner_ecran_photo(self, canvas, rect, geom):
         """Réécrit l'écran LCD du contrôleur (rect « ecran » du layout) en
@@ -1124,8 +1131,7 @@ class VoletMidi:
         self.combo_vue = ttk.Combobox(ligne_vue, textvariable=self.vue_var, state="readonly", width=32)
         self.combo_vue.pack(side="left")
         self.combo_vue.bind("<<ComboboxSelected>>", lambda _e: self._maj_tout())
-        note_vues = tk.Label(c, text="Un profil ne s'active que lorsque cette application est au premier plan ; "
-                                     "une banque (A/B) est active en permanence.",
+        note_vues = tk.Label(c, text="Un profil ne joue que si l'application est au premier plan ; la banque reste active.",
                              bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
         note_vues.pack(anchor="w")
         interface.texte_fluide(note_vues)
@@ -2501,9 +2507,9 @@ def _placer_volets(root, partage):
     for m in mesures:
         fen, ratio, h_hors, _plafond, largeur, chrome = m
         largeur = int(max(520, largeur))
-        # La fenêtre = la photo (largeur / ratio) + barre de titre,
-        # +4 px de sécurité d'arrondi.
-        hauteur = int(min(dispo_h, largeur / ratio + chrome + 4))
+        # La fenêtre = la photo (largeur / ratio) + barre de titre, sans
+        # marge : la photo touche le bord bas de la fenêtre.
+        hauteur = int(min(dispo_h, largeur / ratio + chrome))
         x = max(5, min(x, ecran_w - largeur - 5))
         fen.fenetre.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
         x += largeur + ecart
