@@ -63,7 +63,7 @@ TRANSPARENCE = "#010203"
 ALPHA_PANNEAU = 238
 
 LARGEUR = 760
-HAUTEUR = 1114
+HAUTEUR = 1040
 
 DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
 FICHIER_CONFIG = DOSSIER_CONFIG / "ziskbit-panel.json"
@@ -368,132 +368,332 @@ class Jauge:
 
 
 class MeteoAnimee:
-    """Pictogrammes météo dessinés sur mesure (PIL), à la palette du
-    panneau : 60 frames antialiasées (2 s à 30 i/s) par condition, bien
-    plus fluides que les 8 PNG du skin. Le dessin est suréchantillonné
-    4x puis réduit, comme les jauges."""
+    """Pictogrammes météo cinématiques (PIL) : sprites doux précalculés,
+    dégradés radiaux, lueurs et ombres portées, le tout atténué par un
+    vignetage radial et une opacité d'environ 55 % pour se fondre dans
+    le widget. 60 frames (2 s à 30 i/s) par condition, générées en
+    tâche de fond."""
 
-    TAILLE = 64
-    SS = 4
+    TAILLE = 72
+    SS = 6
     IMAGES = 60
+    OPACITE = 0.55
 
-    OR = (240, 178, 58, 255)
-    OR_CLAIR = (247, 203, 111, 255)
-    NUAGE = (255, 255, 255, 242)
-    NUAGE_SOMBRE = (172, 184, 210, 245)
-    OMBRE = (32, 41, 67, 40)
-    GOUTTE = (88, 104, 245, 225)
-    FLOCON = (140, 170, 220, 240)   # bleu glacier : visible sur fond blanc
-    BRUME = (148, 162, 190, 150)
+    OR = (240, 178, 58)
+    OR_CLAIR = (250, 214, 130)
+    BLANC = (255, 255, 255)
+    GOUTTE = (88, 104, 245)
+    FLOCON = (150, 178, 224)
+    BRUME = (150, 162, 190)
 
     def __init__(self):
         self._condition = None
-        self._frames = ()
+        self._images = ()
 
-    def frames(self, cond):
+    def images(self, cond):
         if cond != self._condition:
             methode = getattr(self, "_" + cond, None)
             if methode is None:
                 raise ValueError("condition inconnue : %s" % cond)
-            self._frames = self._generer(methode)
+            self._images = methode()
             self._condition = cond
-        return self._frames
+        return self._images
 
-    def _generer(self, methode):
-        s = self.TAILLE * self.SS
-        frames = []
-        for i in range(self.IMAGES):
-            t = i / self.IMAGES
-            img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-            methode(ImageDraw.Draw(img), t, s)
-            img = img.filter(ImageFilter.GaussianBlur(2))
-            frames.append(ImageTk.PhotoImage(
-                img.resize((self.TAILLE, self.TAILLE), Image.LANCZOS)))
-        return frames
-
+    # --- outils de rendu -------------------------------------------------
     @staticmethod
     def _onde(t, tours=1.0):
         return math.sin(2 * math.pi * tours * t)
 
-    def _nuage(self, d, t, s, sombre=False, opacite=1.0, dy=0.0):
-        couleur = self.NUAGE_SOMBRE if sombre else self.NUAGE
-        if opacite < 1.0:
-            couleur = couleur[:3] + (int(couleur[3] * opacite),)
-        u = s / 64.0
-        dx = 1.5 * u * self._onde(t)
-        dy = dy + 0.8 * u * self._onde(t, 2)
-        d.ellipse([20*u+dx, 32*u+dy, 52*u+dx, 42*u+dy], fill=self.OMBRE)
-        for (x0, y0, x1, y1) in ((14, 18, 40, 40), (28, 12, 56, 38),
-                                 (10, 26, 54, 38)):
-            d.ellipse([x0*u+dx, y0*u+dy, x1*u+dx, y1*u+dy], fill=couleur)
+    def _vide(self, s):
+        return Image.new("RGBA", (s, s), (0, 0, 0, 0))
 
-    def _clear(self, d, t, s):
+    def _radial(self, s, cx, cy, r, couleur, a_centre, a_bord, gamma=1.0):
+        """Disque à dégradé radial (cx, cy, r en pixels du canevas)."""
+        n = 44
+        petit = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+        px = petit.load()
+        for j in range(n):
+            for i in range(n):
+                dist = (math.hypot((i + .5) / n - cx / s,
+                                   (j + .5) / n - cy / s) * s / r)
+                if dist < 1.0:
+                    a = int(a_centre + (a_bord - a_centre) * dist ** gamma)
+                    px[i, j] = couleur + (max(0, min(255, a)),)
+        return petit.resize((s, s), Image.BICUBIC)
+
+    def _vignette(self, s):
+        """Masque L : plein au centre, nul aux coins (lissé)."""
+        n = 44
+        petit = Image.new("L", (n, n), 0)
+        px = petit.load()
+        c = n / 2
+        for j in range(n):
+            for i in range(n):
+                dist = math.hypot((i + .5 - c) / c, (j + .5 - c) / c)
+                f = max(0.0, min(1.0, (1.05 - dist) / 0.55))
+                px[i, j] = int(255 * f * f * (3 - 2 * f))
+        return petit.resize((s, s), Image.BICUBIC)
+
+    def _finir(self, frames):
+        """Vignetage radial + opacité globale + réduction LANCZOS."""
+        s = self.TAILLE * self.SS
+        vignette = self._vignette(s)
+        opacite = self.OPACITE
+        final = []
+        for img in frames:
+            r, g, b, a = img.split()
+            a = ImageChops.multiply(a, vignette)
+            a = a.point(lambda v: int(v * opacite))
+            final.append(Image.merge("RGBA", (r, g, b, a)).resize(
+                (self.TAILLE, self.TAILLE), Image.LANCZOS))
+        return tuple(final)
+
+    def _attenuer(self, img, facteur):
+        """Copie de l'image avec l'alpha multiplié (0-1)."""
+        if facteur >= 0.999:
+            return img
+        copie = img.copy()
+        copie.putalpha(copie.getchannel("A").point(
+            lambda v: int(v * facteur)))
+        return copie
+
+    def _nuage_couche(self, s, u, sombre=False, opacite=1.0, dy=0.0):
+        """Nuage en dégradé vertical + ombre portée douce (statique)."""
+        couche = self._vide(s)
+        masque = Image.new("L", (s, s), 0)
+        md = ImageDraw.Draw(masque)
+        for (x0, y0, x1, y1) in ((12, 20, 42, 42), (26, 11, 54, 36),
+                                 (8, 28, 52, 40), (16, 13, 35, 33)):
+            md.ellipse([x0 * u, (y0 + dy) * u, x1 * u, (y1 + dy) * u],
+                       fill=255)
+        haut = (255, 255, 255) if not sombre else (168, 178, 205)
+        bas = (203, 212, 234) if not sombre else (114, 126, 158)
+        grad = Image.new("RGB", (1, s))
+        for y in range(s):
+            f = y / s
+            grad.putpixel((0, y), tuple(
+                int(haut[k] + (bas[k] - haut[k]) * f) for k in range(3)))
+        if opacite < 1.0:
+            masque = masque.point(lambda v: int(v * opacite))
+        couche.paste(grad.resize((s, s)), (0, 0), masque)
+        ombre = self._vide(s)
+        ImageDraw.Draw(ombre).ellipse([12 * u, (36 + dy) * u,
+                                       56 * u, (46 + dy) * u],
+                                      fill=(32, 41, 67, 60))
+        ombre = ombre.filter(ImageFilter.GaussianBlur(3 * u))
+        scene = self._vide(s)
+        scene.alpha_composite(ombre)
+        scene.alpha_composite(couche)
+        return scene
+
+    def _petit_nuage(self, s, u, opacite=0.6):
+        """Nuage lointain translucide (décor qui traverse)."""
+        masque = Image.new("L", (s, s), 0)
+        md = ImageDraw.Draw(masque)
+        for (x0, y0, x1, y1) in ((28, 8, 50, 22), (40, 4, 62, 18),
+                                 (24, 14, 60, 22)):
+            md.ellipse([x0 * u, y0 * u, x1 * u, y1 * u], fill=255)
+        masque = masque.filter(ImageFilter.GaussianBlur(2 * u))
+        masque = masque.point(lambda v: int(v * opacite))
+        couche = self._vide(s)
+        couche.paste(Image.new("RGB", (s, s), (226, 232, 244)), (0, 0),
+                     masque)
+        return couche
+
+    def _goutte_sprite(self, longueur, largeur):
+        """Goutte effilée, bords doux."""
+        img = Image.new("RGBA", (largeur * 4, longueur + largeur * 2),
+                        (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        cx = img.width // 2
+        d.polygon([(cx - largeur, largeur), (cx + largeur, largeur),
+                   (cx, img.height - largeur)],
+                  fill=self.GOUTTE + (200,))
+        d.ellipse([cx - largeur, 0, cx + largeur, largeur * 2],
+                  fill=self.GOUTTE + (200,))
+        return img.filter(ImageFilter.GaussianBlur(max(1, largeur // 3)))
+
+    def _flocon_sprite(self, r_px):
+        """Flocon : cristal 6 branches + halo doux."""
+        taille = int(r_px * 4)
+        img = Image.new("RGBA", (taille, taille), (0, 0, 0, 0))
+        c = taille / 2
+        for i in range(3):
+            rr = r_px * (1.15 + 0.45 * i)
+            a = 55 - 16 * i
+            ImageDraw.Draw(img).ellipse([c - rr, c - rr, c + rr, c + rr],
+                                        fill=self.FLOCON + (a,))
+        d = ImageDraw.Draw(img)
+        for i in range(3):
+            a = math.radians(60 * i)
+            dx, dy = r_px * math.cos(a), r_px * math.sin(a)
+            d.line([c - dx, c - dy, c + dx, c + dy],
+                   fill=self.FLOCON + (235,), width=max(2, int(r_px / 2.2)))
+        return img
+
+    def _eclair_couche(self, s, u):
+        """Éclair avec lueur (halo flou + cœur clair)."""
+        pts = ((34, 38), (29, 48), (33, 48), (27, 60),
+               (37, 46), (32, 46), (37, 38))
+        coeur = self._vide(s)
+        ImageDraw.Draw(coeur).polygon([(x * u, y * u) for x, y in pts],
+                                      fill=(255, 224, 130, 255))
+        lueur = coeur.filter(ImageFilter.GaussianBlur(3.5 * u))
+        scene = self._vide(s)
+        scene.alpha_composite(lueur)
+        scene.alpha_composite(lueur)      # double la lueur
+        scene.alpha_composite(coeur)
+        return scene
+
+    # --- conditions -------------------------------------------------------
+    def _clear(self):
+        s = self.TAILLE * self.SS
         u = s / 64.0
         c = 32 * u
-        puls = 1.0 + 0.06 * self._onde(t)
-        r_halo = 20 * u * puls
-        d.ellipse([c-r_halo, c-r_halo, c+r_halo, c+r_halo],
-                  fill=(240, 178, 58, 55))
-        r0, r1 = 21 * u, 27 * u
-        for k in range(12):
-            a = 2 * math.pi * k / 12 + 2 * math.pi * t
-            x0, y0 = c + r0 * math.cos(a), c + r0 * math.sin(a)
-            x1, y1 = c + r1 * math.cos(a), c + r1 * math.sin(a)
-            d.line([x0, y0, x1, y1], fill=self.OR, width=max(1, int(2.5 * u)))
-            rr = 1.6 * u
-            d.ellipse([x1-rr, y1-rr, x1+rr, y1+rr], fill=self.OR)
-        r = 13 * u
-        d.ellipse([c-r, c-r, c+r, c+r], fill=self.OR)
-        d.ellipse([c-0.72*r, c-0.72*r, c+0.72*r, c+0.72*r], fill=self.OR_CLAIR)
+        base = self._vide(s)
+        base.alpha_composite(self._radial(s, c, c, 30 * u, self.OR, 60, 0,
+                                          gamma=1.6))
+        base.alpha_composite(self._radial(s, c, c, 14 * u, self.OR, 255, 150,
+                                          gamma=0.8))
+        base.alpha_composite(self._radial(s, c - 4.5 * u, c - 5.5 * u,
+                                          6.5 * u, (255, 240, 200), 240, 0))
+        frames = []
+        for i in range(self.IMAGES):
+            t = i / self.IMAGES
+            img = base.copy()
+            d = ImageDraw.Draw(img)
+            r0, r1 = 21 * u, 27 * u
+            for k in range(12):
+                a = 2 * math.pi * k / 12 + 2 * math.pi * t
+                x0, y0 = c + r0 * math.cos(a), c + r0 * math.sin(a)
+                x1, y1 = c + r1 * math.cos(a), c + r1 * math.sin(a)
+                d.line([x0, y0, x1, y1], fill=self.OR + (235,),
+                       width=max(2, int(2.2 * u)))
+                rr = 1.8 * u
+                d.ellipse([x1 - rr, y1 - rr, x1 + rr, y1 + rr],
+                          fill=self.OR + (235,))
+            frames.append(img)
+        return self._finir(frames)
 
-    def _cloud(self, d, t, s):
-        self._nuage(d, t, s)
-
-    def _rain(self, d, t, s):
+    def _cloud(self):
+        s = self.TAILLE * self.SS
         u = s / 64.0
-        self._nuage(d, t, s, dy=-3 * u)
-        for k in range(6):
-            phase = (t + k / 6) % 1
-            x = 20 * u + 5 * u * k + 1.5 * u * self._onde(phase, 2)
-            y = 36 * u + 20 * u * phase
-            alpha = 225 if phase < 0.85 else int(225 * (1 - (phase - 0.85) / 0.15))
-            d.line([x, y, x - 2 * u, y + 6 * u],
-                   fill=self.GOUTTE[:3] + (alpha,), width=max(1, int(2 * u)))
+        principal = self._nuage_couche(s, u)
+        lointain = self._petit_nuage(s, u)
+        frames = []
+        for i in range(self.IMAGES):
+            t = i / self.IMAGES
+            img = self._vide(s)
+            x = int(-26 * u + 118 * u * t)
+            if x < s:
+                img.alpha_composite(lointain, (max(0, x), int(4 * u)))
+            img.alpha_composite(principal)
+            frames.append(img)
+        return self._finir(frames)
 
-    def _snow(self, d, t, s):
+    def _rain(self):
+        s = self.TAILLE * self.SS
         u = s / 64.0
-        self._nuage(d, t, s, dy=-3 * u)
-        for k in range(7):
-            phase = (t + k / 7) % 1
-            x = 18 * u + 4.5 * u * k + 3 * u * self._onde(phase, 2)
-            y = 36 * u + 20 * u * phase
-            r = 1.8 * u
-            d.ellipse([x-r, y-r, x+r, y+r], fill=self.FLOCON)
+        nuage = self._nuage_couche(s, u, dy=-3)
+        goutte = self._goutte_sprite(int(8 * u), int(1.7 * u))
+        niveaux = tuple(self._attenuer(goutte, f) for f in
+                        (1.0, 0.75, 0.5, 0.25, 0.0))
+        frames = []
+        for i in range(self.IMAGES):
+            t = i / self.IMAGES
+            img = self._vide(s)
+            img.alpha_composite(nuage)
+            for k in range(6):
+                phase = (t + k / 6) % 1
+                x = 20 * u + 5 * u * k + 1.5 * u * self._onde(phase, 2)
+                y = 40 * u + 20 * u * phase
+                if phase > 0.92:
+                    continue
+                a = 1.0 if phase < 0.72 else (0.92 - phase) / 0.2
+                niv = niveaux[min(4, max(0, int((1 - a) * 4)))]
+                img.alpha_composite(niv, (int(x - niv.width / 2),
+                                          int(y - niv.height / 2)))
+            frames.append(img)
+        return self._finir(frames)
 
-    def _storm(self, d, t, s):
+    def _snow(self):
+        s = self.TAILLE * self.SS
         u = s / 64.0
-        self._nuage(d, t, s, sombre=True, dy=-3 * u)
-        for k in range(4):
-            phase = (t + k / 4) % 1
-            x = 18 * u + 4 * u * k
-            y = 38 * u + 15 * u * phase
-            d.line([x, y, x - 1.5 * u, y + 5 * u],
-                   fill=self.GOUTTE, width=max(1, int(1.5 * u)))
-        flash = max(0.0, math.sin(2 * math.pi * 3 * t)) ** 6
-        if flash > 0.05:
-            eclair = self.OR[:3] + (int(255 * flash),)
-            pts = ((34, 38), (29, 48), (33, 48), (27, 60),
-                   (37, 46), (32, 46), (37, 38))
-            d.polygon([(x * u, y * u) for x, y in pts], fill=eclair)
+        nuage = self._nuage_couche(s, u, dy=-3)
+        flocons = tuple(self._flocon_sprite(int((1.5 + 0.45 * v) * u))
+                        for v in range(3))
+        frames = []
+        for i in range(self.IMAGES):
+            t = i / self.IMAGES
+            img = self._vide(s)
+            img.alpha_composite(nuage)
+            for k in range(7):
+                phase = (t + k / 7) % 1
+                if phase > 0.95:
+                    continue
+                x = 17 * u + 4.8 * u * k + 3.2 * u * self._onde(phase, 2)
+                y = 38 * u + 22 * u * phase
+                a = 1.0 if phase < 0.75 else (0.95 - phase) / 0.2
+                flocon = flocons[k % 3]
+                if a < 1.0:
+                    flocon = self._attenuer(flocon, a)
+                img.alpha_composite(flocon,
+                                    (int(x - flocon.width / 2),
+                                     int(y - flocon.height / 2)))
+            frames.append(img)
+        return self._finir(frames)
 
-    def _fog(self, d, t, s):
+    def _storm(self):
+        s = self.TAILLE * self.SS
         u = s / 64.0
-        self._nuage(d, t, s, opacite=0.55, dy=-4 * u)
+        nuage = self._nuage_couche(s, u, sombre=True, dy=-3)
+        goutte = self._attenuer(self._goutte_sprite(int(7 * u),
+                                                    int(1.5 * u)), 0.7)
+        eclair = self._eclair_couche(s, u)
+        frames = []
+        for i in range(self.IMAGES):
+            t = i / self.IMAGES
+            img = self._vide(s)
+            img.alpha_composite(nuage)
+            for k in range(4):
+                phase = (t + k / 4) % 1
+                if phase > 0.85:
+                    continue
+                x = 18 * u + 4.5 * u * k
+                y = 40 * u + 16 * u * phase
+                img.alpha_composite(goutte, (int(x - goutte.width / 2),
+                                             int(y - goutte.height / 2)))
+            # deux flashs rapides par cycle
+            flash = (math.exp(-((t - 0.18) / 0.025) ** 2)
+                     + 0.55 * math.exp(-((t - 0.25) / 0.035) ** 2))
+            if flash > 0.03:
+                img.alpha_composite(self._attenuer(eclair,
+                                                   min(1.0, flash)))
+            frames.append(img)
+        return self._finir(frames)
+
+    def _fog(self):
+        s = self.TAILLE * self.SS
+        u = s / 64.0
+        principal = self._nuage_couche(s, u, opacite=0.5, dy=-4)
+        bandes = []
         for k in range(3):
-            y = 38 * u + 8 * u * k
-            dec = 6 * u * self._onde(t + k / 3)
-            d.rounded_rectangle([12*u+dec, y, 52*u+dec, y + 3.5*u],
-                                radius=1.75 * u, fill=self.BRUME)
+            b = self._vide(s)
+            ImageDraw.Draw(b).rounded_rectangle(
+                [10 * u, 0, 54 * u, 4.2 * u], radius=2.1 * u,
+                fill=self.BRUME + (135 - 25 * k,))
+            bandes.append(b.filter(ImageFilter.GaussianBlur(1.2 * u)))
+        frames = []
+        for i in range(self.IMAGES):
+            t = i / self.IMAGES
+            img = self._vide(s)
+            img.alpha_composite(principal)
+            for k in range(3):
+                dec = 5 * u * self._onde(t + k / 3)
+                y = (39 + 8.5 * k) * u
+                img.alpha_composite(bandes[k], (int(dec), int(y)))
+            frames.append(img)
+        return self._finir(frames)
 
 
 # --- Panneau ------------------------------------------------------------
@@ -553,6 +753,15 @@ class Panneau:
                 font=("Segoe UI Semibold", 10), fill=MUTED)
             self.pastille_ids[nom] = (id_fond, id_point, id_texte)
             x += 142
+
+        # Accès unique aux Paramètres (remplace la rangée d'outils
+        # rapides : tout le reste vit dans la fenêtre Paramètres).
+        id_pill = arrondi(self.canvas, LARGEUR - 190, 104, LARGEUR - 34,
+                          138, 17, fill=BG, outline=LINE)
+        id_pill_txt = self.canvas.create_text(
+            LARGEUR - 112, 121, text="⚙  Paramètres",
+            font=("Segoe UI Semibold", 10), fill=TEXT)
+        self._cible((id_pill, id_pill_txt), self._ouvrir_parametres)
 
         self._construire_cartes()
 
@@ -652,7 +861,6 @@ class Panneau:
         self._carte_midi()
         self._carte_stockage()
         self._carte_fiches()
-        self._carte_outils()
 
         # Note de version discrète, en bas à droite (comme le skin).
         version, datemaj = self._lire_version()
@@ -848,45 +1056,6 @@ class Panneau:
                      TEAL, lambda: self._lancer_python(
                          FICHES_REVISION / "interface.py"))
 
-    def _carte_outils(self):
-        """Outils rapides (les 9 du skin Rainmeter, moins le rechargement
-        du skin, obsolète) : pictos dessinés en PIL antialiasé ; au
-        survol, l'étiquette devient le nom de l'outil."""
-        y = self.Y1 + 736          # 1092 : sous la carte Fiches-révision
-        self.id_outils_titre = self.canvas.create_text(
-            self.XR + 340, self.Y1 + 722, anchor="e", text="OUTILS RAPIDES",
-            font=("Segoe UI Semibold", 8), fill=MUTED)
-        outils = (
-            (self._dess_engrenage, "configuration", "Configuration"),
-            (self._dess_plus, "setup", "Préparer les appareils"),
-            (self._dess_page, "log", "Journal du lanceur"),
-            (self._dess_livre, "tutoriels", "Tutoriels"),
-            (self._dess_segments, "ecran-boitier", "Écran du boîtier"),
-            (self._dess_oeil, "videosurveillance", "Vidéosurveillance"),
-            (self._dess_image, "captures", "Dossier des captures"),
-            (self._dess_lecture, "videosdiscord", "Vidéos Discord"),
-            (self._dess_disquette, "lanceur", "Lanceur"),
-        )
-        taille, ecart = 32, 6
-        x = self.XR + 340 - (len(outils) * taille
-                             + (len(outils) - 1) * ecart)
-        for dessinateur, module, astuce in outils:
-            identifiant = self._icone_pil(x, y, taille, dessinateur,
-                                          action=lambda m=module:
-                                              self._lancer_module(m))
-            self.canvas.tag_bind(identifiant, "<Enter>",
-                                 lambda e, t=astuce: self.canvas.itemconfigure(
-                                     self.id_outils_titre, text=t))
-            self.canvas.tag_bind(identifiant, "<Leave>",
-                                 lambda e: self.canvas.itemconfigure(
-                                     self.id_outils_titre,
-                                     text="OUTILS RAPIDES"))
-            x += taille + ecart
-
-    # --- pictos PIL (dessinés 4x, réduits LANCZOS) -----------------------
-    FOND_TUILE = (232, 236, 253, 255)      # #e8ecfd
-    ENCRE = (88, 104, 245, 255)            # ACCENT
-
     def _icone_pil(self, x, y, taille, dessinateur, action=None, fond=None):
         """Tuile PIL antialiasée : fond bien arrondi + picto dessiné.
         dessinateur(img, d, s, encre, fond) dessine dans l'image."""
@@ -914,101 +1083,6 @@ class Panneau:
     def _picto(self, dessin, encre):
         """Adapte un dessinateur libre à une encre imposée (tuple RGBA)."""
         return lambda img, d, s, e, f: dessin(img, d, s, encre, f)
-
-    def _dess_engrenage(self, img, d, s, encre, fond):
-        """Engrenage : 8 dents + corps + perçage."""
-        cx = cy = s / 2
-        r_dents, r_corps, r_trou = s * .32, s * .24, s * .10
-        for i in range(8):
-            a = math.radians(i * 45)
-            rm = (r_dents + r_corps) / 2
-            tx, ty = cx + rm * math.cos(a), cy + rm * math.sin(a)
-            large, haut = s * .15, s * .11
-            ca, sa = math.cos(a), math.sin(a)
-            points = []
-            for (dx, dy) in ((-large / 2, -haut / 2), (large / 2, -haut / 2),
-                             (large / 2, haut / 2), (-large / 2, haut / 2)):
-                points.append((tx + dx * ca - dy * sa,
-                               ty + dx * sa + dy * ca))
-            d.polygon(points, fill=encre)
-        d.ellipse((cx - r_corps, cy - r_corps, cx + r_corps, cy + r_corps),
-                  fill=encre)
-        d.ellipse((cx - r_trou, cy - r_trou, cx + r_trou, cy + r_trou),
-                  fill=fond)
-
-    def _dess_plus(self, img, d, s, encre, fond):
-        """Croix épaisse à bouts arrondis (ajouter / préparer)."""
-        e, l = s * .18, s * .58
-        c = s / 2
-        d.rounded_rectangle((c - l / 2, c - e / 2, c + l / 2, c + e / 2),
-                            e / 2, fill=encre)
-        d.rounded_rectangle((c - e / 2, c - l / 2, c + e / 2, c + l / 2),
-                            e / 2, fill=encre)
-
-    def _dess_page(self, img, d, s, encre, fond):
-        """Page de journal : bloc texte + lignes en creux."""
-        d.rounded_rectangle((s * .26, s * .14, s * .74, s * .86), s * .10,
-                            fill=encre)
-        for i, (x1, x2) in enumerate(((.34, .66), (.34, .66),
-                                      (.34, .56))):
-            ly = s * (.34 + .16 * i)
-            d.rounded_rectangle((s * x1, ly, s * x2, ly + s * .05),
-                                s * .025, fill=fond)
-
-    def _dess_livre(self, img, d, s, encre, fond):
-        """Livre ouvert : deux pages séparées par la reliure."""
-        d.rounded_rectangle((s * .16, s * .20, s * .485, s * .80), s * .08,
-                            fill=encre)
-        d.rounded_rectangle((s * .515, s * .20, s * .84, s * .80), s * .08,
-                            fill=encre)
-        d.rounded_rectangle((s * .25, s * .32, s * .41, s * .36), s * .02,
-                            fill=fond)
-        d.rounded_rectangle((s * .59, s * .32, s * .75, s * .36), s * .02,
-                            fill=fond)
-
-    def _dess_segments(self, img, d, s, encre, fond):
-        """Écran à 7 segments affichant 8 8 (écran du boîtier)."""
-        d.rounded_rectangle((s * .12, s * .26, s * .88, s * .74), s * .12,
-                            fill=encre)
-        e = s * .035
-        for dx in (.38, .62):
-            x1, x2 = s * (dx - .10), s * (dx + .10)
-            y1, ym, y2 = s * .34, s * .48, s * .62
-            for yy in (y1, ym, y2):
-                d.rounded_rectangle((x1, yy - e / 2, x2, yy + e / 2),
-                                    e / 2, fill=fond)
-            for xx in (x1, x2):
-                d.rounded_rectangle((xx - e / 2, y1, xx + e / 2, ym),
-                                    e / 2, fill=fond)
-                d.rounded_rectangle((xx - e / 2, ym, xx + e / 2, y2),
-                                    e / 2, fill=fond)
-
-    def _dess_oeil(self, img, d, s, encre, fond):
-        """Œil (vidéosurveillance)."""
-        d.ellipse((s * .14, s * .32, s * .86, s * .68),
-                  outline=encre, width=int(s * .06))
-        r = s * .10
-        d.ellipse((s / 2 - r, s / 2 - r, s / 2 + r, s / 2 + r),
-                  fill=encre)
-
-    def _dess_image(self, img, d, s, encre, fond):
-        """Photo : cadre + soleil + montagne en creux."""
-        d.rounded_rectangle((s * .16, s * .20, s * .84, s * .80), s * .12,
-                            fill=encre)
-        r = s * .07
-        d.ellipse((s * .28 - r, s * .34 - r, s * .28 + r, s * .34 + r),
-                  fill=fond)
-        d.polygon(((s * .24, s * .72), (s * .44, s * .48),
-                   (s * .60, s * .72)), fill=fond)
-        d.polygon(((s * .50, s * .72), (s * .64, s * .56),
-                   (s * .78, s * .72)), fill=fond)
-
-    def _dess_lecture(self, img, d, s, encre, fond):
-        """Bouton lecture (vidéos Discord)."""
-        d.rounded_rectangle((s * .18, s * .18, s * .82, s * .82), s * .16,
-                            fill=encre)
-        d.polygon(((s * .42, s * .34), (s * .42, s * .66),
-                   (s * .70, s * .50)), fill=fond)
 
     def _dess_disquette(self, img, d, s, encre, fond):
         """Disquette (lanceur)."""
@@ -1516,29 +1590,45 @@ class Panneau:
         self.racine.after(33, lambda: self._tick_meteo(generation))
 
     def _meteo(self, cond):
-        """Pictogramme animé dessiné (30 i/s) ; repli sur les PNG du skin
-        si le dessin procédural échoue."""
+        """Pictogramme animé dessiné (30 i/s), généré en tâche de fond
+        pour ne jamais bloquer l'interface ; repli sur les PNG du skin."""
         if cond == self.cond_chargee:
             return
         self.cond_chargee = cond
         self.frame_courant = 0
         self.frames_meteo = ()
         self._meteo_generation += 1
-        if cond:
+        generation = self._meteo_generation
+        if not cond:
+            return
+
+        def travail():
             try:
-                self.frames_meteo = tuple(
-                    self.meteo_animee.frames(cond))
+                images = self.meteo_animee.images(cond)
             except Exception as exc:
-                journaliser("Picto animé %s impossible, repli PNG : %s"
-                            % (cond, exc))
-                for i in range(8):
-                    try:
-                        self.frames_meteo += (tk.PhotoImage(file=str(
-                            DOSSIER_ICONES / cond / ("%d.png" % i))),)
-                    except tk.TclError:
-                        break
-        if self.frames_meteo:
-            self._tick_meteo(self._meteo_generation)
+                journaliser("Picto animé %s impossible : %s" % (cond, exc))
+                images = ()
+
+            def appliquer():
+                if generation != self._meteo_generation:
+                    return
+                if images:
+                    self.frames_meteo = tuple(
+                        ImageTk.PhotoImage(img) for img in images)
+                    self._tick_meteo(generation)
+                else:
+                    for i in range(8):
+                        try:
+                            self.frames_meteo += (tk.PhotoImage(file=str(
+                                DOSSIER_ICONES / cond / ("%d.png" % i))),)
+                        except tk.TclError:
+                            break
+                    if self.frames_meteo:
+                        self._tick_meteo(generation)
+
+            self.racine.after(0, appliquer)
+
+        threading.Thread(target=travail, daemon=True).start()
 
 
 def main():
