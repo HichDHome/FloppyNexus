@@ -44,7 +44,9 @@ from lampe import (find_protocol, load_lamps, load_protocols,
 FPS          = 12     # mesures par seconde (inutile d'aller plus, Tuya suit pas)
 LISSE        = 0.30   # 0 = fige, 1 = aucune lissage (clignote) ; 0.3 = doux
 LUMINOSITE   = 0.65   # 0..1 : les lampes restent plus sombres que l'ecran
-LUM_MIN      = 6      # % mini envoye : en dessous, une ampoule s'eteint
+BLANC_MAX    = 5      # % maxi en mode blanc : le blanc est beaucoup plus
+                      # lumineux qu'une couleur a egalite, on le plafonne
+                      # separement sans toucher aux couleurs.
 SEUIL_GRIS   = 0.10   # saturation sous laquelle on passe en blanc neutre
 TOLERANCE    = 3      # variation RGB minimale pour merite un envoi
 ECHANTILLONS = 48     # largeur de la grille de mesure de l'ecran
@@ -67,6 +69,7 @@ def charger_config():
     config = {
         "placements": dict(ZONES_LAMPES),
         "luminosite": LUMINOSITE,
+        "blanc_max": BLANC_MAX,
         "lissage": LISSE,
         "fps": FPS,
         "ecran": 1,
@@ -75,7 +78,7 @@ def charger_config():
         with FICHIER_CONFIG.open("r", encoding="utf-8") as fh:
             donnees = json.load(fh)
         if isinstance(donnees, dict):
-            for cle in ("luminosite", "lissage", "fps", "ecran"):
+            for cle in ("luminosite", "blanc_max", "lissage", "fps", "ecran"):
                 if cle in donnees:
                     config[cle] = donnees[cle]
             if isinstance(donnees.get("placements"), dict):
@@ -160,18 +163,23 @@ def lisser(courant, precedent, facteur):
     return tuple(int(round(p + facteur * (c - p))) for c, p in zip(courant, precedent))
 
 
-def choisir_mode(rgb, etat, luminosite=LUMINOSITE):
+def choisir_mode(rgb, etat, luminosite=LUMINOSITE, blanc_max=BLANC_MAX):
     """Decide ce qu'il faut envoyer aux lampes.
 
     etat : memoire du mode courant, (mode, rgb, blanc_lum), ou None.
     Renvoie (cible, nouvel_etat) ; cible est None si rien n'a assez change,
     sinon ('blanc', (luminosite %, temperature %)) ou ('couleur', (r, g, b)).
+
+    Le mode blanc est plaque a `blanc_max` % (reglage separe) : une lumiere
+    blanche est bien plus eclatante qu'une couleur a intensité egale. Les
+    couleurs suivent `luminosite`, sans plafonnement supplementaire.
     """
     mode = etat[0] if etat else None
     h, s, v = colorsys.rgb_to_hsv(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255)
 
     if s < SEUIL_GRIS:
-        lum = int(round(max(LUM_MIN, min(100, v * 100 * luminosite))))
+        plafond = max(1, min(100, int(round(blanc_max))))
+        lum = max(1, min(plafond, int(round(v * plafond))))
         if mode == 'blanc' and etat[2] is not None and abs(lum - etat[2]) < 2:
             return (None, etat)
         return (('blanc', (lum, 50)), ('blanc', rgb, lum))
@@ -261,12 +269,14 @@ class AmbilightMoteur:
     """
 
     def __init__(self, placements=None, luminosite=None, lissage=None,
-                 fps=None, ecran=None, echange=False, journal=None):
+                 fps=None, ecran=None, echange=False, journal=None,
+                 blanc_max=None):
         config = charger_config()
         self.placements = dict(config["placements"])
         if placements:
             self.placements.update(placements)
         self.luminosite = max(0.05, min(1.0, float(luminosite if luminosite is not None else config["luminosite"])))
+        self.blanc_max = max(1, min(100, int(round(float(blanc_max if blanc_max is not None else config.get("blanc_max", BLANC_MAX))))))
         self.lissage = max(0.0, min(1.0, float(lissage if lissage is not None else config["lissage"])))
         self.fps = max(0.5, float(fps if fps is not None else config["fps"]))
         self.ecran = int(ecran if ecran is not None else config.get("ecran", 1))
@@ -335,7 +345,7 @@ class AmbilightMoteur:
                         st = self.etats.setdefault(nom, {"precedente": None, "mode": None})
                         lisse = lisse_mesure(brut, st["precedente"], self.lissage)
                         st["precedente"] = lisse
-                        cible, st["mode"] = choisir_mode(lisse, st["mode"], self.luminosite)
+                        cible, st["mode"] = choisir_mode(lisse, st["mode"], self.luminosite, self.blanc_max)
                         if cible is not None:
                             dif.pousser(cible)
                     time.sleep(periode)
@@ -410,6 +420,7 @@ def main():
     parseur.add_argument("--fps", type=float, help="mesures par seconde (defaut : ambilight.json)")
     parseur.add_argument("--lissage", type=float, help="0 fige, 1 brut (defaut : ambilight.json)")
     parseur.add_argument("--luminosite", type=float, help="0..1 (defaut : ambilight.json)")
+    parseur.add_argument("--blanc-max", type=int, help="plafond % du mode blanc (defaut : ambilight.json)")
     parseur.add_argument("--ecran", type=int, help="numero d'ecran (1 = principal)")
     parseur.add_argument("--duree", type=float, default=0, help="duree d'essai en secondes (0 = jusqu'a Ctrl+C)")
     parseur.add_argument("--test", type=float, default=0, metavar="DUREE",
@@ -462,7 +473,7 @@ def main():
 
     moteur = AmbilightMoteur(luminosite=args.luminosite, lissage=args.lissage,
                              fps=args.fps, ecran=args.ecran, echange=args.echange,
-                             journal=print)
+                             journal=print, blanc_max=args.blanc_max)
     try:
         moteur.demarrer()
     except Exception as exc:
