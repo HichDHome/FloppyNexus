@@ -519,6 +519,10 @@ class VoletMidi:
         try:
             if not self.panels_appareils or not self.root.winfo_ismapped():
                 return
+            if getattr(self, "_geo_restaure", False):
+                # Restauration de géométrie en cours : ne pas recaler la
+                # hauteur sur une largeur pas encore effective.
+                return
             cv = self.panels_appareils[0]
             chrome = max(0, self.root.winfo_rooty() - self.root.winfo_y())
             cible = int(cv.cget("height")) + chrome
@@ -2627,11 +2631,24 @@ def main():
     geometries = partage.geometries_sauvegardees()
     for fen in partage.fenetres:
         geo = geometries.get(fen.identifiant)
-        if geo:
+        if not geo:
+            continue
+        fen._geo_restaure = True
+        try:
+            fen.fenetre.geometry(geo)
+        except Exception:
+            fen._geo_restaure = False
+            continue
+        def _recaler(fen=fen):
+            # Les redimensionnements sont traités : la largeur restaurée est
+            # effective. On rouvre le verrou de ratio, qui recale la hauteur
+            # sur cette largeur (et non sur une largeur périmée).
+            fen._geo_restaure = False
             try:
-                fen.fenetre.geometry(geo)
+                fen._ajuster_hauteur_fenetre()
             except Exception:
                 pass
+        fen.fenetre.after_idle(_recaler)
     # La première fenêtre pilote le service et la boucle de rafraîchissement
     # (replanifiée sur la maître, voir _poll).
     premier = partage.fenetres[0]
