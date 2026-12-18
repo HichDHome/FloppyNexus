@@ -1397,6 +1397,13 @@ class Panneau:
 def main():
     journaliser("=== Ziskbit panel (en-tête) ===")
     journaliser("Icônes météo : %s" % DOSSIER_ICONES)
+    # Un seul panneau : mutex partagé avec le menu tray du lanceur, qui
+    # vérifie la présence du panneau avant de (re)le lancer.
+    h_mutex = ctypes.windll.kernel32.CreateMutexW(
+        None, False, "Local\\ZiskbitPanel")
+    if h_mutex and ctypes.windll.kernel32.GetLastError() == 183:  # ALREADY_EXISTS
+        journaliser("Panneau déjà affiché — sortie silencieuse.")
+        return 0
     essai_au_dessus = "--dessus" in sys.argv   # test : premier plan au lieu du fond
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)

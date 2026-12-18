@@ -208,6 +208,13 @@ shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = [wintypes.LPCWSTR]
 shell32.SetCurrentProcessExplicitAppUserModelID.restype = ctypes.c_long
 
 
+class POINT(Structure):
+    """POINT Win32 (GetCursorPos) — absent de la portée du portage initial :
+    chaque ouverture du menu tray levait 'name POINT is not defined' et le
+    menu ne s'affichait jamais."""
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
 # ============================================================
 #  JOURNAL — Write-Log du PS
 # ============================================================
@@ -1832,6 +1839,7 @@ MF_BYCOMMAND = 0x0000
 (ID_CAMERA, ID_ECLAIRAGE, ID_CLIMAT, ID_MIDI, ID_COURS, ID_ECRANS,
  ID_C411, ID_GESTION_RESEAU, ID_NFC, ID_CONFIGURATION, ID_REDEMARRER,
  ID_QUITTER, ID_JOURNAL) = range(101, 114)
+ID_PANNEAU = 114          # panneau du bureau (ziskbit-panel.py)
 
 (ID_C411_DEMARRER, ID_C411_ARRETER, ID_C411_PAUSE, ID_C411_REPRISE,
  ID_C411_RESTART, ID_C411_GUI, ID_C411_CONFIG, ID_C411_DASHBOARD,
@@ -1908,6 +1916,7 @@ def construire_menu():
     ajouter_menu(menu_handle, 'NFC et QR code', sous_menu=sous_nfc)
     ajouter_menu(menu_handle, '-')
     ajouter_menu(menu_handle, 'Configuration', ID_CONFIGURATION)
+    ajouter_menu(menu_handle, 'Panneau du bureau', ID_PANNEAU)
     ajouter_menu(menu_handle, '-')
     ajouter_menu(menu_handle, 'Redémarrer', ID_REDEMARRER)
     ajouter_menu(menu_handle, 'Quitter', ID_QUITTER)
@@ -2108,6 +2117,23 @@ def handler_configuration():
                  '  -> ERREUR interface configuration : ', 'Configuration')
 
 
+def handler_panneau():
+    """(Re)lance le panneau du bureau ; un seul exemplaire : le panneau
+    pose un mutex (Local\\ZiskbitPanel) et sort silencieusement s'il
+    existe déjà, on ne lance donc que s'il est absent."""
+    try:
+        h = kernel32.OpenMutexW(0x00100000, False, 'Local\\ZiskbitPanel')
+        if h:
+            kernel32.CloseHandle(h)
+            journaliser('Panneau du bureau deja affiche.')
+            return
+    except Exception as erreur:
+        journaliser('  -> test panneau deja lance : ' + str(erreur))
+    ouvrir_volet(lambda: os.path.join(APPS, 'ziskbit-panel.py'),
+                 'Panneau du bureau',
+                 '  -> ERREUR panneau du bureau : ', 'Panneau du bureau')
+
+
 def handler_c411_gui():
     try:
         gui = os.path.join(APPS, 'c411_gui.py')
@@ -2262,6 +2288,7 @@ GESTIONNAIRES_MENU = {
     ID_NFC_ECRIRE: handler_ecrire_nfc,
     ID_NFC_GENERATEUR: handler_generateur,
     ID_CONFIGURATION: handler_configuration,
+    ID_PANNEAU: handler_panneau,
     ID_REDEMARRER: handler_redemarrer,
     ID_QUITTER: handler_quitter,
     ID_JOURNAL: ouvrir_journal,
