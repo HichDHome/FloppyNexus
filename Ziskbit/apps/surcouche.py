@@ -7,6 +7,12 @@ anneau de progression animé autour du pictogramme pour les knobs et faders),
 titre et pourcentage. Elle apparaît en fondu avec une légère montée et
 s'efface en fondu après ~1,4 s sans activité.
 
+La forme est dessinée avec Pillow en sur-échantillonnage 4× puis réduite
+(LANCZOS) : vrais demi-cercles parfaits et bords lissés (anti-aliasés),
+ce que le Canvas de Tk ne sait pas faire (pas d'arcs nets, pas de
+lissage). Les textes (pictogramme, titre, pourcentage) restent des polices
+Tk dessinées par-dessus l'image, pour rester nets et recolorables à chaud.
+
 Réglable depuis le volet MIDI (bouton « Pastilles… ») : activation,
 thème de couleurs et échelle. Les réglages vivent dans
 %LOCALAPPDATA%/Ziskbit/surcouche.json et sont lus à chaud : changer
@@ -26,6 +32,7 @@ from pathlib import Path
 L_BASE, H_BASE = 340, 96
 TRANSPARENCE = "#010101"   # couleur clé : invisible
 DUREE = 1.4                # secondes avant effacement (par défaut)
+SUR_ECH = 4                # sur-échantillonnage du dessin Pillow (anti-aliasing)
 
 # Thèmes : nom -> couleurs (fond, contour, accent, texte). Fond sombre et
 # profond, contour discret, accent vif : la pastille doit se lire d'un coup
@@ -72,12 +79,7 @@ COULEURS_PICTOS = {
 
 
 def _melange(c1: str, c2: str, t: float) -> str:
-    """Mélange deux couleurs hex (#rrggbb) : t=0 → c1, t=1 → c2.
-
-    Tk ne sait pas dessiner en semi-transparent : le « verre » de la pastille
-    (badge teinté, liseré, ombre) est simulé en diluant les couleurs dans le
-    fond du thème.
-    """
+    """Mélange deux couleurs hex (#rrggbb) : t=0 → c1, t=1 → c2."""
     try:
         r1, v1, b1 = int(c1[1:3], 16), int(c1[3:5], 16), int(c1[5:7], 16)
         r2, v2, b2 = int(c2[1:3], 16), int(c2[3:5], 16), int(c2[5:7], 16)
@@ -85,6 +87,11 @@ def _melange(c1: str, c2: str, t: float) -> str:
         return "#%02x%02x%02x" % (m(r1, r2), m(v1, v2), m(b1, b2))
     except Exception:
         return c1
+
+
+def _rgb(couleur: str):
+    """'#rrggbb' -> (r, v, b)."""
+    return (int(couleur[1:3], 16), int(couleur[3:5], 16), int(couleur[5:7], 16))
 
 
 def config_lire() -> dict:
@@ -109,10 +116,7 @@ def config_lire() -> dict:
 
 
 def config_ecrire(partiel: dict) -> dict:
-    """Fusionne et enregistre les réglages (appliqués à chaud par le service).
-
-    Les valeurs sont re-bornées à la prochaine lecture (config_lire).
-    """
+    """Fusionne et enregistre les réglages (appliqués à chaud par le service)."""
     cfg = config_lire()
     cfg.update(partiel or {})
     if cfg.get("theme") not in THEMES:
@@ -151,9 +155,66 @@ class Surcouche:
         self.file.put((str(picto), pourcent, str(titre)[:22]))
 
 
+def _dessiner_pilule(L: int, H: int, s: float, theme: dict, coul: str):
+    """Dessine la pilule en sur-échantillonnage et renvoie l'image finale RGBA.
+
+    La version sur-échantillonnée (sans anneau de progression) est aussi
+    renvoyée : l'anneau est tracé par-dessus à chaque image avant réduction,
+    pour rester anti-aliasé.
+    """
+    from PIL import Image, ImageDraw, ImageChops
+    ss = SUR_ECH
+    fond, contour, texte = theme["fond"], theme["contour"], theme["texte"]
+    W, Hh = L * ss, H * ss
+    img = Image.new("RGBA", (W, Hh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    m = 2 * ss                                  # marge pour le liseré
+    rayon = (Hh - 2 * m) // 2                   # pilule : coins pleinement ronds
+    bbox = [m, m, W - m, Hh - m]
+
+    # Corps de la pilule, opaque, avec son liseré.
+    d.rounded_rectangle(bbox, radius=rayon, fill=_rgb(fond),
+                        outline=_rgb(_melange(fond, "#ffffff", 0.22)),
+                        width=max(1, round(1.5 * s * ss)))
+
+    # Relief de verre : dégradé vertical DANS la pilule (clair en haut,
+    # ombré en bas), masqué par la forme exacte de la pilule.
+    masque = Image.new("L", (W, Hh), 0)
+    ImageDraw.Draw(masque).rounded_rectangle(bbox, radius=rayon, fill=255)
+    grad = Image.new("RGBA", (W, Hh), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grad)
+    for y in range(m, Hh - m):
+        t = (y - m) / max(1, (Hh - 2 * m))
+        if t < 0.45:
+            a = int(18 * (1 - t / 0.45))
+            gd.line([(m, y), (W - m, y)], fill=(255, 255, 255, a))
+        else:
+            a = int(34 * ((t - 0.45) / 0.55))
+            gd.line([(m, y), (W - m, y)], fill=(0, 0, 0, a))
+    alpha_masque = ImageChops.multiply(grad.getchannel("A"), masque)
+    img = Image.alpha_composite(img, Image.merge(
+        "RGBA", (*grad.split()[:3], alpha_masque)))
+
+    d = ImageDraw.Draw(img)
+
+    # Badge circulaire : disque teinté de la couleur de l'action, liseré
+    # plus soutenu (couleurs opaques calculées — pas de transparence Tk).
+    cx, cy = int(52 * s) * ss, (Hh // 2)
+    r = int(30 * s) * ss
+    d.ellipse([cx - r, cy - r, cx + r, cy + r],
+              fill=_rgb(_melange(fond, coul, 0.30)),
+              outline=_rgb(_melange(fond, coul, 0.60)),
+              width=max(1, round(1 * s * ss)))
+    return img, (cx, cy, r)
+
+
 def _boucle(surc):
     import tkinter as tk
+    from PIL import Image, ImageDraw, ImageTk
     import time as _time
+
+    # Pillow ≥ 9.1 : Image.Resampling.LANCZOS ; alias historique sinon.
+    RESAMPLE = getattr(Image, "Resampling", Image).LANCZOS
 
     root = tk.Tk()
     root.overrideredirect(True)          # sans barre ni bord
@@ -164,8 +225,9 @@ def _boucle(surc):
 
     # alpha / montée : fondu d'apparition et glissé vers le haut (12 px).
     etat = {"picto": "", "titre": "", "cible": None, "courant": None,
-            "visible": False, "deadline": 0.0, "ids": None, "cle": None,
-            "alpha": 0.0, "montee": 12.0, "couleur": "#8b93a7"}
+            "visible": False, "deadline": 0.0, "cle": None,
+            "alpha": 0.0, "montee": 12.0, "couleur": "#8b93a7",
+            "img_ss": None, "photo": None, "ids": None, "centre": None}
 
     def geometrie(cfg, decalage=0.0):
         s = cfg["echelle"]
@@ -177,117 +239,95 @@ def _boucle(surc):
         cv.config(width=L, height=H)
         return L, H
 
-    def _decale(pts, dx, dy):
-        return [v + (dx if i % 2 == 0 else dy) for i, v in enumerate(pts)]
-
     def construire(cfg):
-        """(Re)dessine la pastille pour le thème/l'échelle courants."""
+        """(Re)dessine la pastille pour le thème/l'échelle/la couleur courants."""
+        from PIL import Image
         theme = THEMES.get(cfg["theme"], THEMES["Nuit"])
         s = cfg["echelle"]
         L, H = geometrie(cfg)
+        img_ss, centre = _dessiner_pilule(L, H, s, theme, etat["couleur"])
+        etat["img_ss"] = img_ss
+        etat["centre"] = centre
+        etat["cle"] = (cfg["theme"], cfg["echelle"], etat["couleur"])
         cv.delete("all")
+        etat["photo"] = ImageTk.PhotoImage(
+            img_ss.resize((L, H), RESAMPLE), master=root)
+        cv.create_image(0, 0, anchor="nw", image=etat["photo"], tags="img")
+        cx, cy, r = centre
+        cx, r = cx // SUR_ECH, r // SUR_ECH
         fond, texte = theme["fond"], theme["texte"]
-        rayon = H // 2 - 2                      # pilule : coins pleinement ronds
-        m = 2
-        pts = [m + rayon, m, L - m - rayon, m, L - m, m, L - m, m + rayon,
-               L - m, H - m - rayon, L - m, H - m, L - m - rayon, H - m,
-               m + rayon, H - m, m, H - m, m, H - m - rayon, m, m + rayon]
-        # Ombre douce : une pilule décalée de 3 px vers le bas, couleur
-        # assombrie, puis la pilule principale par-dessus (Tk n'a pas
-        # d'opacité par objet).
-        cv.create_polygon(_decale(pts, 0, 3), smooth=True,
-                          fill=_melange(fond, "#000000", 0.55), outline="")
-        cv.create_polygon(pts, smooth=True, fill=fond,
-                          outline=_melange(fond, "#ffffff", 0.22),
-                          width=max(1, int(1.5 * s)))
-        # Relief de verre : liseré clair le long du haut, ombre le long du bas.
-        clair, sombre = _melange(fond, "#ffffff", 0.14), _melange(fond, "#000000", 0.35)
-        cv.create_line(int(46 * s), int(6 * s), L - int(46 * s), int(6 * s),
-                       fill=clair, width=max(1, int(2 * s)),
-                       capstyle="round")
-        cv.create_line(int(46 * s), H - int(5 * s), L - int(46 * s), H - int(5 * s),
-                       fill=sombre, width=max(1, int(2 * s)),
-                       capstyle="round")
-        # Badge circulaire à gauche : disque teinté dans la couleur de
-        # l'action, liseré plus soutenu, pictogramme par-dessus.
-        cx, cy, r = int(52 * s), H // 2, int(30 * s)
-        coul = etat["couleur"]
-        badge = cv.create_oval(cx - r, cy - r, cx + r, cy + r,
-                               fill=_melange(fond, coul, 0.30),
-                               outline=_melange(fond, coul, 0.60), width=max(1, int(1 * s)))
-        # Anneau de progression autour du badge : piste discrète + arc vif.
-        rt = r + int(6 * s)
-        anneau_fond = cv.create_arc(cx - rt, cy - rt, cx + rt, cy + rt,
-                                    style="arc", start=90, extent=-360,
-                                    outline=_melange(fond, coul, 0.18),
-                                    width=max(2, int(5 * s)))
-        anneau = cv.create_arc(cx - rt, cy - rt, cx + rt, cy + rt,
-                               style="arc", start=90, extent=0,
-                               outline=coul, width=max(2, int(5 * s)))
-        picto_id = cv.create_text(cx, cy - int(1 * s), text="",
+        # Textes par-dessus l'image (polices Tk nettes et recolorables).
+        picto_id = cv.create_text(cx, cy - int(1 * s), text=etat["picto"],
                                   font=("Segoe UI Emoji", max(9, int(26 * s))),
                                   fill=texte)
-        # Texte : titre + pourcentage empilés, centrés verticalement.
         tx = int(100 * s)
-        titre_id = cv.create_text(tx, H // 2 - int(11 * s), text="",
+        titre_id = cv.create_text(tx, H // 2 - int(11 * s), text=etat["titre"],
                                   font=("Segoe UI", max(8, int(16 * s)), "bold"),
                                   fill=texte, anchor="w")
         pct_id = cv.create_text(tx, H // 2 + int(13 * s), text="",
                                 font=("Segoe UI", max(8, int(13 * s)), "bold"),
-                                fill=coul, anchor="w")
-        etat["ids"] = (picto_id, titre_id, anneau_fond, anneau, pct_id)
-        etat["badge"] = badge
-        etat["cle"] = (cfg["theme"], cfg["echelle"])
-        # Ré-applique l'état courant (après changement de thème/échelle à chaud).
-        cv.itemconfig(picto_id, text=etat["picto"])
-        cv.itemconfig(titre_id, text=etat["titre"])
+                                fill=etat["couleur"], anchor="w")
+        etat["ids"] = (picto_id, titre_id, pct_id)
         if etat["cible"] is not None and etat["courant"] is not None:
-            cv.itemconfig(anneau, extent=-max(0.5, min(100.0, etat["courant"])) * 3.6)
             cv.itemconfig(pct_id, text="%d %%" % round(etat["courant"]))
 
-    def applique_couleur(cfg):
-        """Recolore badge/anneau/pourcentage pour le pictogramme courant."""
-        picto_id, titre_id, anneau_fond, anneau, pct_id = etat["ids"]
-        theme = THEMES.get(cfg["theme"], THEMES["Nuit"])
-        fond = theme["fond"]
-        coul = etat["couleur"]
-        cv.itemconfig(pct_id, fill=coul)
-        badge = etat.get("badge")
-        if badge is not None:
-            cv.itemconfig(badge, fill=_melange(fond, coul, 0.30),
-                          outline=_melange(fond, coul, 0.60))
-        cv.itemconfig(anneau_fond, outline=_melange(fond, coul, 0.18))
-        cv.itemconfig(anneau, outline=coul)
+    def publier(cfg, courant=None):
+        """Réduit l'image sur-échantillonnée (avec l'anneau si progression)."""
+        from PIL import Image, ImageDraw
+        s = cfg["echelle"]
+        L, H = int(L_BASE * s), int(H_BASE * s)
+        img = etat["img_ss"]
+        if courant is not None and img is not None:
+            img = img.copy()
+            cx, cy, r = etat["centre"]
+            rt = r + int(6 * s) * SUR_ECH
+            fond = THEMES.get(cfg["theme"], THEMES["Nuit"])["fond"]
+            d = ImageDraw.Draw(img)
+            d.arc([cx - rt, cy - rt, cx + rt, cy + rt], start=-90, end=270,
+                  fill=_rgb(_melange(fond, etat["couleur"], 0.18)),
+                  width=max(2, round(5 * s * SUR_ECH)))
+            # PIL mesure les angles dans le sens horaire depuis 3 h : -90 = haut.
+            d.arc([cx - rt, cy - rt, cx + rt, cy + rt], start=-90,
+                  end=-90 + max(0.5, min(100.0, courant)) * 3.6,
+                  fill=_rgb(etat["couleur"]),
+                  width=max(2, round(5 * s * SUR_ECH)))
+        elif img is None:
+            return
+        etat["photo"] = ImageTk.PhotoImage(img.resize((L, H), RESAMPLE),
+                                           master=root)
+        items = cv.find_withtag("img")
+        if items:
+            cv.itemconfig(items[0], image=etat["photo"])
+        else:
+            cv.create_image(0, 0, anchor="nw", image=etat["photo"], tags="img")
 
     def dessine(cfg):
-        picto_id, titre_id, anneau_fond, anneau, pct_id = etat["ids"]
-        theme = THEMES.get(cfg["theme"], THEMES["Nuit"])
+        picto_id, titre_id, pct_id = etat["ids"]
         s = cfg["echelle"]
         H = int(H_BASE * s)
         tx = int(100 * s)
         cible = etat["cible"]
+        courant = etat["courant"]
         if cible is not None:
-            courant = etat["courant"]
             if courant is None:
                 courant = cible
             courant += (cible - courant) * 0.3
             if abs(cible - courant) < 0.6:
                 courant = cible
             etat["courant"] = courant
-            cv.itemconfig(anneau, extent=-max(0.5, min(100.0, courant)) * 3.6)
             cv.itemconfig(pct_id, text="%d %%" % round(courant))
-        for item, visible in ((anneau_fond, cible is not None),
-                              (anneau, cible is not None),
-                              (pct_id, cible is not None)):
-            cv.itemconfig(item, state=("normal" if visible else "hidden"))
+        for item in (titre_id, pct_id):
+            cv.itemconfig(item, state=("normal" if (cible is not None or item == titre_id)
+                                       else "hidden"))
         # Titre centré seul sans pourcentage, empilé avec lui sinon.
         y = H // 2 - int(11 * s) if cible is not None else H // 2
         cv.coords(titre_id, tx, y)
+        publier(cfg, courant if cible is not None else None)
 
     def tick():
         maintenant = _time.time()
         cfg = surc.cfg_fraiche()
-        if (cfg["theme"], cfg["echelle"]) != etat["cle"]:
+        if (cfg["theme"], cfg["echelle"], etat["couleur"]) != etat["cle"]:
             construire(cfg)
         # Vide la file : le dernier evenement gagne.
         dernier = None
@@ -302,7 +342,7 @@ def _boucle(surc):
                 etat["picto"] = picto
                 cv.itemconfig(etat["ids"][0], text=picto)
                 etat["couleur"] = COULEURS_PICTOS.get(picto, "#8b93a7")
-                applique_couleur(cfg)
+                construire(cfg)   # recolore badge + anneau
             if titre != etat["titre"]:
                 etat["titre"] = titre
                 cv.itemconfig(etat["ids"][1], text=titre)
