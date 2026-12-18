@@ -254,6 +254,15 @@ def action_camera():
 
 
 def action_ziskbit():
+    # Lanceur Python (même tray que la version PowerShell, ~3 fois moins
+    # de RAM), lancé sans fenêtre via lance-silencieux.exe ; repli sur le
+    # lanceur PowerShell historique si le .py est absent.
+    script_py = os.path.join(root, "lanceur", "ziskbit-launcher.py")
+    silencieux = os.path.join(root, "lanceur", "lance-silencieux.exe")
+    if os.path.isfile(script_py) and os.path.isfile(silencieux):
+        subprocess.Popen([silencieux, script_py],
+                         creationflags=subprocess.CREATE_NO_WINDOW)
+        return
     script = os.path.join(root, "lanceur", "ziskbit-launcher.ps1")
     if not os.path.isfile(script):
         script = os.path.join(root, "ziskbit-launcher.ps1")

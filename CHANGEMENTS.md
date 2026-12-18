@@ -32,6 +32,37 @@ Lanceur, Réseau, MIDI, NFC, C411.
   commutées par `IfMatch` (pas de `IfCondition`, rejeté par ce build).
 - Si le superviseur lui-même est arrêté, toutes les pastilles passent
   au rouge : c'est le signal attendu.
+## 18 décembre 2026 — Le lanceur passe en Python (fin de la refonte RAM)
+
+`ziskbit-launcher.ps1` (1414 lignes, PowerShell + WinForms, 80-170 Mo de
+RAM en permanence) devient `ziskbit-launcher.py` (2437 lignes, Python,
+bibliothèque standard uniquement, **~42 Mo**) : même icône de tray
+dessinée en GDI, même menu (C411, Climat, MIDI, Mode cours, Écrans,
+Gestion réseau, NFC/QR, Configuration, Journal, Lights…), même détection
+des disquettes à la seconde (scan, signature, auto-correction des
+vieilles disquettes C:\Floppy / .vbs, dialogue de nommage, modes
+steam/xbox/url/ipcamera/exe), même journal, même mutex
+`Local\ZiskbitLauncher` (les deux versions ne cohabitent jamais), mêmes
+4 minutiers, mêmes alertes disques, heartbeat et détection de mise à
+jour. Icône de tray et boîtes de dialogue en ctypes pur ; tkinter
+uniquement pour les dialogues ponctuels.
+
+- `ziskbit-launcher.ps1` reste dans le dépôt en secours, mais tous les
+  points d'entrée passent au Python : raccourci Startup `Ziskbit.lnk`
+  → `lance-silencieux.exe ziskbit-launcher.py`, bouton du panneau
+  Rainmeter, relance par `mettre-a-jour-apps.ps1` (qui arrête aussi le
+  lanceur Python pendant la copie).
+- Correctifs de portage : prototypes ctypes complets (handles 64 bits
+  tronqués en silence sans eux), `WNDPROC`/`LRESULT` déclarés à la main
+  (absents de `ctypes.wintypes`), GDI (`CreateDIBSection`,
+  `CreateBitmap`, `DeleteObject`) correctement appelé via `gdi32`,
+  boucle de messages qui journalise sa fin (0 = WM_QUIT, -1 = erreur).
+
+Bilan de la refonte RAM complète : lanceur + services + surveillance
+téléphone tiennent en ~235 Mo tout compris (dont ~150 Mo de caméra
+OpenCV, déchargeable à la demande), contre ~520-620 Mo avant — la
+consommation a été divisée par plus de 2,5, et par 5-6 pour le noyau
+non-caméra (42 + ~92 Mo).
 
 ## 18 décembre 2026 — Caméra à la demande : OpenCV libéré à l'arrêt
 

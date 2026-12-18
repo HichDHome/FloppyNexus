@@ -17,6 +17,7 @@ Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la mêm
 ## Arborescence (depuis le grand rangement)
 
 - `Ziskbit/apps/` : tous les modules ; **chaque script garde sa config JSON à côté de lui**.
+- `Ziskbit/lanceur/ziskbit-launcher.py` : le lanceur (icône de tray, disquettes, menu) est en Python 3.12, bibliothèque standard (tray en ctypes, dialogues tkinter) ; `ziskbit-launcher.ps1` reste en secours mais n'est plus branché. Mutex `Local\ZiskbitLauncher` commun aux deux : une seule instance, PS ou Python. Points d'entrée (Startup `Ziskbit.lnk`, skin, updater) lancent `lance-silencieux.exe ziskbit-launcher.py`.
 - `Ziskbit/apps/ziskbit-services.py` : processus fusionné (stockage + NFC + MIDI + caméra + téléphone), port de contrôle 8420, `%TEMP%\ziskbit-services.log` ; redémarre un service qui crashe, jamais un arrêt propre ; C411 reste autonome (Python embarqué de son installation). Les points de démarrage (GUI, lanceur, skin, updater) passent par lui : `ziskbit-services.py [service]` transmet au superviseur s'il tourne déjà. La caméra est à la demande : `/arreter/camera` décharge OpenCV (pas numpy, non rechargeable), `/demarrer/camera` la recharge ; le superviseur efface `camera-surveillance.stop` avant de relancer.
 - `Ziskbit/lanceur/` : `ziskbit-launcher.ps1`, `lance-silencieux.cs` (+ exe compilé par l'updater avec csc.exe), `mettre-a-jour-cles-usb.ps1`.
 - `Ziskbit/docs/` : guides embarqués dans l'installation (`TUTORIELS.md`, `NFC-SETUP.txt`, `photos-SETUP.txt`, `TELEPHONE-SETUP.txt`).

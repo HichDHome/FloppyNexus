@@ -72,10 +72,13 @@ try {
         New-Item -ItemType Directory -Force -Path (Join-Path $inst 'apps') | Out-Null
     }
     # Le Lanceur bloque la copie de son exe : on l'arrete et on le
-    # relancera a la fin avec le nouveau code.
+    # relancera a la fin avec le nouveau code (exe compile ou Python).
     $lanceurTournait = $false
     Get-Process -Name 'Ziskbit-Lanceur' -ErrorAction SilentlyContinue |
         ForEach-Object { $script:lanceurTournait = $true ; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+    Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
+        Where-Object { $_.CommandLine -match 'ziskbit-launcher\.py' } |
+        ForEach-Object { $script:lanceurTournait = $true ; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     if ($lanceurTournait) { Start-Sleep -Seconds 1 ; Info "Lanceur arrete le temps de la mise a jour." }
 
     Info "Copie des applications..."
@@ -151,8 +154,13 @@ try {
     Info "Verification du demarrage automatique..."
     $wsShell = New-Object -ComObject WScript.Shell
     $lnk = $wsShell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Ziskbit.lnk'))
+    $pyLanceur = Join-Path (Join-Path $inst 'lanceur') 'ziskbit-launcher.py'
     $exeLanceur = Join-Path (Join-Path $inst 'lanceur') 'Ziskbit-Lanceur.exe'
-    if (Test-Path -LiteralPath $exeLanceur) {
+    if ((Test-Path -LiteralPath $pyLanceur) -and (Test-Path -LiteralPath $exeSilencieux)) {
+        # Lanceur Python : meme tray, ~3 fois moins de RAM que PowerShell.
+        $lnk.TargetPath = $exeSilencieux
+        $lnk.Arguments = '"' + $pyLanceur + '"'
+    } elseif (Test-Path -LiteralPath $exeLanceur) {
         # Lanceur compile : visible comme Ziskbit-Lanceur.exe dans le
         # Gestionnaire des taches (au lieu de powershell.exe).
         $lnk.TargetPath = $exeLanceur
@@ -203,7 +211,11 @@ try {
 
     # Relance du Lanceur (s'il tournait) avec le nouveau code.
     $exeLanceurRelance = Join-Path (Join-Path $inst 'lanceur') 'Ziskbit-Lanceur.exe'
-    if ($lanceurTournait -and (Test-Path -LiteralPath $exeLanceurRelance)) {
+    $pyLanceurRelance = Join-Path (Join-Path $inst 'lanceur') 'ziskbit-launcher.py'
+    if ($lanceurTournait -and (Test-Path -LiteralPath $pyLanceurRelance) -and (Test-Path -LiteralPath $exeSilencieux)) {
+        Start-Process -FilePath $exeSilencieux -ArgumentList ('"{0}"' -f $pyLanceurRelance) -WorkingDirectory (Split-Path $exeSilencieux)
+        Ok "Lanceur relance."
+    } elseif ($lanceurTournait -and (Test-Path -LiteralPath $exeLanceurRelance)) {
         Start-Process -FilePath $exeLanceurRelance -WorkingDirectory (Split-Path $exeLanceurRelance)
         Ok "Lanceur relance."
     }
