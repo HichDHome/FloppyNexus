@@ -84,28 +84,32 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 ### Pas à pas
 
 1. **Clique sur le contrôle** à assigner dans la réplique (un pad, un fader, un knob, un bouton de transport…), avec le **clic gauche** ou le **clic droit → « Mapper ce contrôle… »**. Il est entouré de turquoise et l'éditeur **Action du contrôle** se remplit en bas.
-2. Remplis **3 lignes** (les champs affichent en gris ce qu'il faut mettre, et « vide » veut souvent dire « le bon choix par défaut ») :
-   - **Action** : ce que le contrôle doit faire (voir le tableau ci-dessous).
-   - **Quoi ?** : la cible — le bouton **Choisir…** s'adapte (Parcourir…, Choisir des faders…, Choisir dans OBS…, Choisir un réglage…) et écrit la cible en clair tout seul.
-   - **Détail** : souvent vide ; le bouton **Suggestions…** propose les choix courants en clair (volume au fader, on/off, valeur fixe…).
-3. Le **nom affiché s'écrit tout seul** si tu le laisses vide (badge Rainmeter aussi). Nom, badge, couleur du contrôle, on/off et connexion OBS sont sous **« Plus d'options »**.
-4. Clique **Enregistrer** (vert). Utilise **Tester** (bleu) pour essayer sans enregistrer, **Effacer le mapping** (rouge) pour retirer l'action.
+2. Remplis **l'Action** : la liste propose des actions toutes prêtes, en clair (« OBS — Changer de scène », « OBS — Enregistrer : démarrer / arrêter », « Lumière — Allumer / éteindre »…). Une ligne = une action complète, pas besoin de configurer deux choses.
+3. Si l'action a besoin d'une précision, une seule ligne **Précision** apparaît — et pour OBS, c'est une **liste remplie en direct depuis ton OBS** (scènes ou sources audio) : choisis dans la liste, c'est tout. Le bouton **↻** relit la liste si tu viens de créer une scène. Le bouton **Choisir…** ne sert plus que pour Voicemeter (choix multiple de faders) et Parcourir… (programmes, fichiers .cfg).
+4. Le **nom affiché s'écrit tout seul** si tu le laisses vide (badge Rainmeter aussi). Nom, badge, couleur du contrôle, on/off et connexion OBS sont sous **« Plus d'options »**.
+5. Clique **Enregistrer** (vert). Utilise **Tester** (bleu) pour essayer sans enregistrer, **Effacer le mapping** (rouge) pour retirer l'action.
 
 ![Éditeur d'action rempli pour un raccourci clavier](midi-guide/captures/editeur-keylab.png)
 
-### Les types d'action
+### Les actions disponibles
 
-| Action (menu) | Quoi mettre dans « Quoi ? » | Exemple |
+| Action (liste) | Précision | Exemple |
 |---|---|---|
-| **Ne rien faire (contrôle libre)** | — | Le contrôle ne déclenche rien (il reste utilisable en MIDI) |
+| **OBS — Changer de scène** | Scène (liste en direct) | Bascule sur la scène choisie |
+| **OBS — Enregistrer : démarrer / arrêter** | — | Chaque appui démarre ou arrête l'enregistrement |
+| **OBS — Streamer : démarrer / arrêter** | — | Idem pour le stream |
+| **OBS — Couper ou rétablir un son (mute)** | Source audio (liste en direct) | Coupe/rétablit le micro ou une source du mixer |
+| **OBS — Volume d'une source (fader/knob)** | Source audio (liste en direct) | Le fader règle le volume (0-127) |
+| **OBS — Sauver le replay** | — | Sauve les dernières secondes |
+| **Son — Régler Voicemeter** | Bouton **Choisir des faders…** (choix multiple, ils bougent ensemble) | Volume d'une entrée ou d'un bus ; Comportement vide = volume au fader/knob, « toggle » = on/off, ou valeur fixe |
+| **Lumière — Allumer / éteindre** | — | Comportement « toggle » = on/off à chaque appui |
+| **Lumière — Luminosité / Température / Couleur / Saturation** | — | Réglage au knob/fader, ou valeur fixe en Comportement |
 | **Ouvrir un programme** | Chemin du .exe (bouton Parcourir…) | `C:\Program Files\obs-studio\bin\64bit\obs64.exe` + option `--minimized` via Suggestions |
-| **Ouvrir une disquette Ziskbit (.cfg)** | Fichier .cfg (bouton Parcourir…) | Lance un jeu/exe/site configuré en disquette Ziskbit (formats `exe`, `url`, `steam`) |
+| **Ouvrir une disquette Ziskbit (.cfg)** | Fichier .cfg (bouton Parcourir…) | Lance un jeu/exe/site configuré en disquette Ziskbit |
 | **Ouvrir un site web** | Adresse | `https://www.youtube.com` |
-| **Envoyer un raccourci clavier** | Touches séparées par des espaces | `ctrl shift f1` (ex : Enregistrer dans OBS) |
+| **Envoyer un raccourci clavier** | Touches séparées par des espaces | `ctrl shift f1` |
 | **Exécuter une commande Windows** | Commande | `notepad.exe`, `shutdown /s /t 0`, un `.bat`… |
-| **Régler le son (Voicemeter)** | Bouton **Choisir des faders…** (choix multiple possible, ils bougent ensemble) | Volume d'une entrée ou d'un bus ; détail vide = volume au fader/knob, « toggle » = on/off, ou une valeur fixe |
-| **Piloter OBS** | Bouton **Choisir dans OBS…** (commande, scène ou source audio en direct) | Changer de scène, enregistrer, streamer, mute, volume, replay — connexion OBS dans « Plus d'options » |
-| **Régler les lumières** | Bouton **Choisir un réglage…** | Luminosité, température du blanc, couleur, saturation, ou On/Off (tout allumer / tout éteindre) — s'applique à toutes les lampes du volet Éclairage |
+| **Ne rien faire (contrôle libre)** | — | Le contrôle ne déclenche rien (il reste utilisable en MIDI) |
 
 > **Astuce OBS / DAW** : le raccourci clavier est envoyé à la fenêtre **active**. Mets OBS au premier plan, frappe le pad → c'est OBS qui reçoit le raccourci.
 
@@ -139,12 +143,12 @@ Ziskbit pilote OBS **en direct** (changer de scène, enregistrer, streamer, mute
 
 ### Étape 2 — dans Ziskbit : recopier les identifiants
 
-1. Dans l'éditeur, choisis l'action **Piloter OBS**.
+1. Dans l'éditeur, choisis une action **OBS — …** (par ex. « OBS — Changer de scène »).
 2. Déplie **« Plus d'options »** en bas de l'éditeur : la ligne **Connexion OBS** apparaît.
    - **Serveur** : `127.0.0.1:4455` (la valeur par défaut convient dans 99 % des cas — c'est le port d'OBS).
    - **Mot de passe** : recopie celui noté à l'étape 1 (laisse vide si OBS n'en a pas).
 3. Clique **Tester OBS** : tu dois voir « **OBS connecté (obs-websocket 5.x)** — connexion enregistrée ». C'est enregistré définitivement, plus besoin d'y toucher.
-4. De retour dans l'éditeur, clique **Choisir dans OBS…** : liste les scènes et sources **en direct** de ton OBS. Choisis une scène ou une source, enregistre — le pad pilote ton OBS.
+4. De retour dans l'éditeur, la ligne **Précision** liste les scènes ou sources **en direct** de ton OBS : choisis dans la liste (ou clique **↻** pour relire), enregistre — le pad pilote ton OBS.
 
 ### Si « Tester OBS » échoue
 

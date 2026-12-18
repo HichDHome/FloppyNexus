@@ -57,6 +57,31 @@ TYPES_ACTIONS = [
     ("lampe", "Régler les lumières"),
 ]
 
+# Actions proposées à l'utilisateur : une ligne = une action complète
+# (type + cible déjà fixés quand c'est pertinent). Le format du deck ne
+# change pas : on déduit (type, cible) du libellé choisi.
+ACTIONS_VOLET = [
+    # (libellé affiché, type, cible imposée ou None = libre)
+    ("OBS — Changer de scène", "obs", "scene"),
+    ("OBS — Enregistrer : démarrer / arrêter", "obs", "record"),
+    ("OBS — Streamer : démarrer / arrêter", "obs", "stream"),
+    ("OBS — Couper ou rétablir un son (mute)", "obs", "mute"),
+    ("OBS — Volume d'une source (fader/knob)", "obs", "volume"),
+    ("OBS — Sauver le replay", "obs", "replay"),
+    ("Son — Régler Voicemeter (fader, knob, bouton)", "voicemeeter", None),
+    ("Lumière — Allumer / éteindre (bouton)", "lampe", "onoff"),
+    ("Lumière — Luminosité", "lampe", "luminosite"),
+    ("Lumière — Température du blanc", "lampe", "temperature"),
+    ("Lumière — Couleur", "lampe", "couleur"),
+    ("Lumière — Saturation", "lampe", "saturation"),
+    ("Ouvrir un programme", "launch_exe", None),
+    ("Ouvrir une disquette Ziskbit (.cfg)", "disquette", None),
+    ("Ouvrir un site web", "url", None),
+    ("Envoyer un raccourci clavier", "hotkey", None),
+    ("Exécuter une commande Windows", "commande", None),
+    ("Ne rien faire (contrôle libre)", "none", None),
+]
+
 MOTS_CLES_PORTS = {
     "m-audio-trigger-finger-pro": ("trigger", "m-audio"),
     "arturia-keylab-essential-49-mk4": ("keylab", "arturia"),
@@ -1073,14 +1098,14 @@ class VoletMidi:
 
         tk.Label(grille, text="Action", bg=PANEL, fg=MUTED,
                  font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=2)
-        self.type_var = tk.StringVar()
-        self.combo_type = ttk.Combobox(grille, textvariable=self.type_var, state="readonly",
-                                       values=[libelle for _t, libelle in TYPES_ACTIONS])
-        self.combo_type.current(0)
-        self.combo_type.grid(row=0, column=1, sticky="we", padx=8, pady=2)
-        self.combo_type.bind("<<ComboboxSelected>>", lambda _e: self._maj_champs_type())
+        self.action_var = tk.StringVar()
+        self.combo_action = ttk.Combobox(grille, textvariable=self.action_var, state="readonly",
+                                         values=[libelle for libelle, _t, _c in ACTIONS_VOLET])
+        self.action_var.set(ACTIONS_VOLET[-1][0])
+        self.combo_action.grid(row=0, column=1, sticky="we", padx=8, pady=2)
+        self.combo_action.bind("<<ComboboxSelected>>", lambda _e: self._maj_champs_type())
 
-        # Quoi ? — la cible, avec un libellé et un bouton adaptés au type.
+        # Quoi ? — la précision, avec un libellé et un bouton adaptés à l'action.
         self.label_cible = tk.Label(grille, text="Quoi ?", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
         self.label_cible.grid(row=1, column=0, sticky="w", pady=2)
         ligne_cible = tk.Frame(grille, bg=PANEL)
@@ -1089,8 +1114,18 @@ class VoletMidi:
         self.champ_cible = ttk.Entry(ligne_cible)
         self.champ_cible.grid(row=0, column=0, sticky="we")
         self.champ_cible.bind("<FocusIn>", lambda _e: self._retire_placeholder(self.champ_cible))
+        # Liste en direct (scènes / sources OBS) : même emplacement que le
+        # champ texte, l'un ou l'autre visible selon l'action. Editable :
+        # on peut aussi taper le nom à la main si OBS est fermé.
+        self.champ_cible_liste = ttk.Combobox(ligne_cible)
+        self.champ_cible_liste.grid(row=0, column=0, sticky="we")
+        self.champ_cible_liste.grid_remove()
+        self.bouton_rafraichir = PillButton(ligne_cible, "↻", self._rafraichir_liste, "quiet",
+                                            height=30, width=34)
+        self.bouton_rafraichir.grid(row=0, column=1, padx=(6, 0))
+        self.bouton_rafraichir.grid_remove()
         self.bouton_choisir_cible = PillButton(ligne_cible, "Choisir…", self._choisir_cible, "quiet", height=30)
-        self.bouton_choisir_cible.grid(row=0, column=1, padx=(6, 0))
+        self.bouton_choisir_cible.grid(row=0, column=2, padx=(6, 0))
 
         # Détail — options/comportement, libellé adapté au type.
         self.label_detail = tk.Label(grille, text="Détail", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
@@ -1629,10 +1664,19 @@ class VoletMidi:
             return
         entry = self._entry_vue(self.controle_actif) or {}
         self._remplit(self.champ_titre, entry.get("titre") or "")
-        type_action = str(entry.get("type") or "none")
-        self.type_var.set(dict(TYPES_ACTIONS).get(type_action, TYPES_ACTIONS[0][1]))
-        self._remplit(self.champ_cible, entry.get("cible") or "")
-        self._remplit(self.champ_args, entry.get("args") or "")
+        self._fixer_action(str(entry.get("type") or "none"), str(entry.get("cible") or ""))
+        type_action = self._type_courant()
+        # La précision vit soit dans champ_cible (types à cible libre),
+        # soit dans champ_cible_liste (OBS : c'est le nom de scène/source,
+        # stocké en Arguments), soit nulle part (lampe : cible = réglage).
+        if type_action == "obs":
+            self._remplit(self.champ_cible_liste, entry.get("args") or "")
+            self._remplit(self.champ_cible, "")
+        elif type_action == "lampe":
+            self._remplit(self.champ_cible, "")
+        else:
+            self._remplit(self.champ_cible, entry.get("cible") or "")
+        self._remplit(self.champ_args, "" if type_action == "obs" else (entry.get("args") or ""))
         self._remplit(self.champ_badge, entry.get("badge") or "")
         if not entry.get("titre"):
             self._pose_placeholder(self.champ_titre, "(vide = nom automatique)")
@@ -1655,24 +1699,57 @@ class VoletMidi:
         self.label_vue.config(text=f"{nom_appareil} · {nom_controle}")
 
     def _type_courant(self) -> str:
-        return dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
+        return self._choix_action_courant()[0]
+
+    def _choix_action_courant(self):
+        """(type, cible) déduits de l'action choisie dans la liste."""
+        libelle = self.action_var.get()
+        for texte, t, c in ACTIONS_VOLET:
+            if texte == libelle:
+                return t, c
+        return "none", None
+
+    def _fixer_action(self, type_action: str, cible: str = ""):
+        """Sélectionne dans la liste l'action correspondant à (type, cible)."""
+        cible = (cible or "").strip().lower()
+        for texte, t, c in ACTIONS_VOLET:
+            if t == type_action and (c is None or c == cible):
+                self.action_var.set(texte)
+                return
+        for texte, t, _c in ACTIONS_VOLET:  # repli : première action du type
+            if t == type_action:
+                self.action_var.set(texte)
+                return
+        self.action_var.set(ACTIONS_VOLET[-1][0])
+
+    def _rafraichir_liste(self):
+        """Bouton ↻ : force une nouvelle lecture en direct depuis OBS."""
+        self._liste_obs_memo = ("", ())
+        self._maj_champs_type()
+
+    def _lister_obs(self, cible: str):
+        """Scènes ou sources OBS en direct ; [] si OBS ne répond pas.
+
+        Résultat gardé en mémoire : la liste n'est relue que si la commande
+        change ou si elle était vide — pas à chaque clic sur un contrôle.
+        """
+        memo = getattr(self, "_liste_obs_memo", ("", ()))
+        if memo[0] == cible and memo[1]:
+            return list(memo[1])
+        try:
+            if cible == "scene":
+                valeurs = midi_nexus.obs_liste("GetSceneList", "scenes", "sceneName")
+            elif cible in ("mute", "volume"):
+                valeurs = midi_nexus.obs_liste("GetInputList", "inputs", "inputName")
+            else:
+                valeurs = []
+        except Exception:
+            valeurs = []
+        self._liste_obs_memo = (cible, tuple(valeurs))
+        return valeurs
 
     def _maj_champs_type(self):
-        type_action = self._type_courant()
-        # Libellés des deux lignes selon le type : (Quoi ?, Détail).
-        # None = la ligne est masquée pour ce type.
-        libelles = {
-            "launch_exe": ("Programme à ouvrir", "Options (souvent vide)"),
-            "disquette": ("Disquette à ouvrir (.cfg)", None),
-            "url": ("Adresse du site", None),
-            "hotkey": ("Touches à envoyer", None),
-            "commande": ("Commande à exécuter", "Arguments du script"),
-            "voicemeeter": ("Réglages Voicemeter", "Comportement"),
-            "obs": ("Action OBS", "Scène ou source"),
-            "lampe": ("Réglage lumière", "Comportement"),
-            "none": (None, None),
-        }
-        quoi, detail = libelles.get(type_action, (None, None))
+        type_action, cible_fixe = self._choix_action_courant()
 
         def montrer(widget, visible):
             if visible and not widget.grid_info():
@@ -1680,33 +1757,62 @@ class VoletMidi:
             elif not visible and widget.grid_info():
                 widget.grid_remove()
 
-        for widget in (self.label_cible, self.champ_cible.master, self.bouton_choisir_cible):
-            montrer(widget, bool(quoi))
+        # --- rangée « Précision » -----------------------------------------
+        # (libellé, liste déroulante en direct ?, écrit dans les Arguments ?,
+        #  bouton « Choisir/Parcourir », texte du bouton)
+        # None = rangée masquée.
+        precision_par_type = {
+            "launch_exe": ("Programme", False, False, True, "Parcourir…"),
+            "disquette": ("Fichier .cfg", False, False, True, "Parcourir…"),
+            "voicemeeter": ("Réglages", False, False, True, "Choisir des faders…"),
+            "url": ("Adresse", False, False, False, ""),
+            "hotkey": ("Touches", False, False, False, ""),
+            "commande": ("Commande", False, False, False, ""),
+        }
+        precision_par_obs = {
+            "scene": ("Scène", True, True, False, ""),
+            "mute": ("Source audio", True, True, False, ""),
+            "volume": ("Source audio", True, True, False, ""),
+            # record / stream / replay : rien à préciser → rangée masquée
+        }
+        precision = (precision_par_obs.get(cible_fixe) if type_action == "obs"
+                     else precision_par_type.get(type_action))
+
+        visible = precision is not None
+        libelle_prec, avec_liste, vers_args, avec_bouton, texte_bouton = \
+            precision if precision else ("", False, False, False, "")
+        for widget in (self.label_cible, self.champ_cible.master,
+                       self.bouton_rafraichir, self.bouton_choisir_cible):
+            montrer(widget, visible)
+        if visible:
+            self.label_cible.config(text=libelle_prec)
+            montrer(self.champ_cible, not avec_liste)
+            montrer(self.champ_cible_liste, avec_liste)
+            montrer(self.bouton_rafraichir, avec_liste)
+            montrer(self.bouton_choisir_cible, avec_bouton)
+            if avec_bouton and texte_bouton:
+                self.bouton_choisir_cible.set_text(texte_bouton)
+            if avec_liste:
+                valeurs = self._lister_obs(cible_fixe)
+                self.champ_cible_liste["values"] = tuple(valeurs)
+                self.aide_obs_liste = (
+                    "Liste remplie en direct depuis OBS" if valeurs else
+                    "OBS ne répond pas : tape le nom exact (OBS lancé ? serveur activé ?) ou "
+                    "relance « Tester OBS » dans Plus d'options, puis ↻.")
+
+        # --- rangée « Détail » (options / comportement) --------------------
+        detail = {
+            "launch_exe": "Options",
+            "commande": "Arguments",
+            "voicemeeter": "Comportement",
+            "lampe": "Comportement",
+        }.get(type_action)
         for widget in (self.label_detail, self.champ_args.master, self.bouton_suggestions):
             montrer(widget, bool(detail))
-        if quoi:
-            self.label_cible.config(text=quoi)
         if detail:
             self.label_detail.config(text=detail)
+        montrer(self.bouton_suggestions, type_action in ("launch_exe", "commande", "voicemeeter", "lampe"))
 
-        # Libellé du bouton « Choisir… » : un seul bouton contextuel.
-        libelles_bouton = {
-            "launch_exe": "Parcourir…",
-            "disquette": "Parcourir…",
-            "voicemeeter": "Choisir des faders…",
-            "obs": "Choisir dans OBS…",
-            "lampe": "Choisir un réglage…",
-        }
-        montrer(self.bouton_choisir_cible, type_action in libelles_bouton)
-        if type_action in libelles_bouton:
-            self.bouton_choisir_cible.set_text(libelles_bouton[type_action])
-
-        # Bouton « Suggestions… » : types qui ont des choix prêts à l'emploi.
-        montrer(self.bouton_suggestions,
-                type_action in ("launch_exe", "commande", "voicemeeter", "lampe"))
-
-        # Placeholders : le champ dit lui-même quoi faire / ce que « vide »
-        # signifie. Texte gris, jamais enregistré.
         placeholders_cible = {
             "launch_exe": "Clique « Parcourir… » — chemin du programme",
             "disquette": "Clique « Parcourir… » — fichier .cfg",
@@ -1714,43 +1820,51 @@ class VoletMidi:
             "hotkey": "ex : ctrl shift f1",
             "commande": "ex : notepad.exe C:\\notes.txt",
             "voicemeeter": "Clique « Choisir des faders… »",
-            "obs": "Clique « Choisir dans OBS… »",
-            "lampe": "Clique « Choisir un réglage… »",
         }
         placeholders_args = {
             "launch_exe": "vide = aucune option (le plus courant)",
             "commande": "vide = aucune option",
-            "voicemeter": "vide = volume au fader/knob",
-            "lampe": "vide = réglage au knob/fader",
-            "obs": "rempli tout seul par « Choisir dans OBS… »",
+            "voicemeeter": "vide = volume au fader/knob · toggle = on/off à chaque appui · ou valeur fixe (ex : 1)",
+            "lampe": "vide = réglage au knob/fader · toggle = on/off à chaque appui · ou valeur fixe (ex : 40)",
         }
         self._ph_cible = placeholders_cible.get(type_action, "")
         self._ph_args = placeholders_args.get(type_action, "")
-        if quoi and self._ph_cible:
+        if visible and not avec_liste and self._ph_cible:
             self._pose_placeholder(self.champ_cible, self._ph_cible)
-        else:
+        elif not avec_liste:
             self._retire_placeholder(self.champ_cible)
         if detail and self._ph_args:
             self._pose_placeholder(self.champ_args, self._ph_args)
         else:
             self._retire_placeholder(self.champ_args)
 
+        # --- aide -----------------------------------------------------------
         aides = {
+            "obs_scene": "Choisis la scène dans la liste (remplie en direct depuis OBS).",
+            "obs_mute": "Choisis la source dans la liste : chaque appui coupe/rétablit ce son.",
+            "obs_volume": "Choisis la source : le fader/knob règle son volume (0-127).",
+            "obs_record": "Aucune précision : chaque appui démarre ou arrête l'enregistrement.",
+            "obs_stream": "Aucune précision : chaque appui démarre ou arrête le stream.",
+            "obs_replay": "Aucune précision : chaque appui sauve les dernières secondes (replay).",
             "launch_exe": "Clique « Parcourir… » : le chemin et le nom s'écrivent tout seuls. "
                           "Laisse les options VIDE la plupart du temps (« Suggestions… » pour les rares cas, ex : démarrer réduit).",
             "disquette": "Choisis un fichier .cfg créé par le volet Ziskbit (jeu, site, application…).",
             "url": "Adresse complète, ex : https://youtube.com/tv",
             "hotkey": "Touches séparées par des espaces, ex : ctrl shift f1 — envoyées à la fenêtre active (OBS, FL Studio…).",
             "commande": "Commande Windows complète, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 suivi de ses arguments.",
-            "voicemeeter": "« Choisir des faders… » : coche un ou PLUSIEURS réglages (ils bougent ensemble), la cible s'écrit en clair toute seule. "
+            "voicemeeter": "« Choisir des faders… » : coche un ou PLUSIEURS réglages (ils bougent ensemble). "
                            "Comportement : VIDE = volume au fader/knob (0-127 → -60/0 dB) · « toggle » = on/off à chaque appui · ou une valeur fixe (ex : 1). Nécessite Voicemeter lancé.",
-            "lampe": "« Choisir un réglage… » : on/off, luminosité, température du blanc, couleur ou saturation — appliqué à toutes les lampes "
-                     "du volet Éclairage (Tuya + PC RVB). Comportement : VIDE = réglage au knob/fader · « toggle » = on/off · ou une valeur fixe (scène tamisée…).",
-            "obs": "« Choisir dans OBS… » : commande (scène, enregistrer, streamer, mute, volume, replay), scène ou source audio en direct. "
-                   "Renseigne la connexion dans « Plus d'options » (dans OBS : Outils → WebSocket Server Settings).",
+            "lampe": "Comportement : VIDE = réglage au knob/fader · « toggle » = on/off à chaque appui · ou une valeur fixe (ex : 40 = scène tamisée). "
+                     "Appliqué à toutes les lampes du volet Éclairage (Tuya + PC RVB).",
             "none": "Contrôle libre : il ne déclenche rien mais reste visible et assignable plus tard.",
         }
-        self.aide_type.config(text=aides.get(type_action, ""))
+        cle_aide = (f"obs_{cible_fixe}" if type_action == "obs" else type_action)
+        texte_aide = aides.get(cle_aide, "")
+        if getattr(self, "aide_obs_liste", "") and type_action == "obs" and cible_fixe in ("scene", "mute", "volume"):
+            texte_aide = f"{self.aide_obs_liste}."
+        self.aide_type.config(text=texte_aide)
+
+        # --- connexion OBS : visible pour toute action OBS ------------------
         if type_action == "obs":
             cfg_obs = midi_nexus.obs_config()
             if self.champ_obs_serveur.get().strip() in ("", "127.0.0.1:4455"):
@@ -1765,22 +1879,15 @@ class VoletMidi:
                 widget.grid_remove()
 
     def _choisir_cible(self):
-        """Bouton « Choisir… » unique : délègue selon le type d'action."""
+        """Bouton « Choisir… » : délègue selon le type d'action.
+
+        Les actions OBS n'y passent plus : la liste en direct les remplace.
+        """
         type_action = self._type_courant()
         if type_action in ("launch_exe", "disquette"):
             self._parcourir()
         elif type_action == "voicemeeter":
             self._choisir_vm()
-        elif type_action == "obs":
-            menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
-            menu.add_command(label="Commande OBS… (scène, record, stream, mute, volume, replay)",
-                             command=self._choisir_obs_commande)
-            menu.add_command(label="Choisir une scène…", command=self._choisir_obs_scene)
-            menu.add_command(label="Choisir une source audio…", command=self._choisir_obs_source)
-            bouton = self.bouton_choisir_cible
-            menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
-        elif type_action == "lampe":
-            self._choisir_lampe_param()
 
     def _choisir_suggestions(self):
         """Bouton « Suggestions… » : choix prêts à l'emploi selon le type."""
@@ -1801,7 +1908,7 @@ class VoletMidi:
         menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
 
     def _parcourir(self):
-        type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
+        type_action = self._type_courant()
         from tkinter import filedialog
         if type_action == "launch_exe":
             chemin = filedialog.askopenfilename(title="Programme à lancer",
@@ -1917,78 +2024,6 @@ class VoletMidi:
             selection_init=deja_libelles,
         )
 
-    def _choisir_lampe_param(self):
-        reglages = [
-            ("onoff", "On/Off — bouton : tout allume ou tout éteint (Arguments : toggle)"),
-            ("luminosite", "Luminosité — 0-100 % (knob bas = éteint)"),
-            ("temperature", "Température du blanc — froid ↔ chaud"),
-            ("couleur", "Couleur — teinte arc-en-ciel (0-360)"),
-            ("saturation", "Saturation — pâle ↔ vive"),
-        ]
-        menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
-        for cle, libelle in reglages:
-            menu.add_command(label=libelle, command=lambda c=cle: self._fixer_cible(c))
-        bouton = self.bouton_choisir_cible
-        menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
-
-    def _fixer_cible(self, valeur):
-        self._retire_placeholder(self.champ_cible)
-        self.champ_cible.delete(0, "end")
-        if valeur:
-            self.champ_cible.insert(0, valeur)
-        elif getattr(self, "_ph_cible", ""):
-            self._pose_placeholder(self.champ_cible, self._ph_cible)
-        self._maj_champs_type()
-
-    def _choisir_obs_commande(self):
-        commandes = [
-            ("scene", "Changer de scène — Arguments : nom de la scène (voir « Scènes OBS… »)"),
-            ("record", "Enregistrer : démarrer / arrêter (bouton toggle)"),
-            ("stream", "Streamer : démarrer / arrêter (bouton toggle)"),
-            ("mute", "Mute d'une source audio — Arguments : nom de la source (voir « Sources audio… »)"),
-            ("volume", "Volume d'une source audio au fader/knob (0-127 → -60/+6 dB) — Arguments : nom de la source"),
-            ("replay", "Sauver le replay buffer"),
-        ]
-        menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
-        for cle, libelle in commandes:
-            menu.add_command(label=libelle, command=lambda c=cle: self._fixer_cible(c))
-        bouton = self.bouton_choisir_cible
-        menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
-
-    def _choisir_obs_scene(self):
-        try:
-            scenes = midi_nexus.obs_liste("GetSceneList", "scenes", "sceneName")
-        except Exception as exc:
-            erreurs.afficher(self.root, "MIDI", exc, "la liste des scènes OBS")
-            return
-        if not scenes:
-            erreurs.afficher(self.root, "MIDI", RuntimeError("aucune scène trouvée"),
-                             "la liste des scènes OBS — OBS est-il lancé ?")
-            return
-        self._fenetre_liste("Scènes OBS", scenes, scenes, self._choisir_scene_finale)
-
-    def _choisir_scene_finale(self, scene):
-        self._fixer_cible("scene")
-        self._fixer_args(scene)
-
-    def _choisir_obs_source(self):
-        try:
-            sources = midi_nexus.obs_liste("GetInputList", "inputs", "inputName")
-        except Exception as exc:
-            erreurs.afficher(self.root, "MIDI", exc, "la liste des sources OBS")
-            return
-        sources = [s for s in sources]
-        if not sources:
-            erreurs.afficher(self.root, "MIDI", RuntimeError("aucune source trouvée"),
-                             "la liste des sources OBS — OBS est-il lancé ?")
-            return
-        self._fenetre_liste("Sources audio OBS", sources, sources, self._choisir_source_finale)
-
-    def _choisir_source_finale(self, source):
-        if self._valeur_champ(self.champ_cible) == "":
-            self._fixer_cible("mute")
-        self._fixer_args(source)
-
     def _titre_automatique(self, type_action, cible, args) -> str:
         """Nom affiché par défaut, lisible, quand le champ est laissé vide."""
         try:
@@ -2019,10 +2054,19 @@ class VoletMidi:
         return ""
 
     def _entry_depuis_formulaire(self) -> dict:
-        type_action = self._type_courant()
+        type_action, cible_fixe = self._choix_action_courant()
         titre = self._valeur_champ(self.champ_titre)
-        cible = self._valeur_champ(self.champ_cible)
-        args = self._valeur_champ(self.champ_args)
+        # La précision vit dans champ_cible (cible libre) ou, pour OBS,
+        # dans champ_cible_liste → stockée en Arguments (nom de scène/source).
+        if type_action == "obs":
+            cible = cible_fixe or ""
+            args = self.champ_cible_liste.get().strip()
+        elif type_action == "lampe":
+            cible = cible_fixe or ""
+            args = self._valeur_champ(self.champ_args)
+        else:
+            cible = self._valeur_champ(self.champ_cible)
+            args = self._valeur_champ(self.champ_args)
         if not titre:
             titre = self._titre_automatique(type_action, cible, args)
         # Badge Rainmeter automatique : même nom que le contrôle si le champ
@@ -2077,8 +2121,7 @@ class VoletMidi:
             self.statut.config(text="Choisis d'abord un contrôle à enregistrer.", fg=DANGER)
             return
         self._ecrire_vue(self.controle_actif, self._entry_depuis_formulaire())
-        type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
-        if type_action == "obs":
+        if self._type_courant() == "obs":
             try:
                 midi_nexus.obs_enregistrer_config(self._obs_cfg_formulaire())
             except Exception as exc:
