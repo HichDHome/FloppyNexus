@@ -557,9 +557,11 @@ class Configuration:
             stop = DOSSIER_CONFIG / "camera-surveillance.stop"
             if stop.exists():
                 stop.unlink()
-            script = Path(__file__).with_name("camera-surveillance.py")
+            # Processus fusionné : transmet au superviseur s'il tourne déjà.
+            script = Path(__file__).with_name("ziskbit-services.py")
             pythonw = sys.executable.replace("python.exe", "pythonw.exe")
-            subprocess.Popen([pythonw, str(script)], creationflags=subprocess.CREATE_NO_WINDOW)
+            subprocess.Popen([pythonw, str(script), "camera"],
+                             creationflags=subprocess.CREATE_NO_WINDOW)
             self._statut_camera("Service de surveillance démarré — les clips arrivent dans le dossier configuré.")
         except OSError as exc:
             self._statut_camera("Démarrage impossible : " + erreurs.court(exc), erreur=True)

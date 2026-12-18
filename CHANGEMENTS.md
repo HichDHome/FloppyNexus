@@ -1,5 +1,24 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Un seul processus pour quatre services (RAM)
+
+`ziskbit-services.py` fusionne les quatre services Python (Gestion réseau,
+NFC, MIDI, caméra) dans un interpréteur unique supervisé : même RAM au
+repos divisée par deux pour l'ensemble (l'essentiel de chaque processus
+était l'interpréteur lui-même), sans changer un seul port ni endpoint.
+
+- Un thread et un superviseur par service : un service qui crashe est
+  relancé (5 essais), un arrêt propre (`/arret`, port occupé, option
+  désactivée) ne l'est jamais.
+- Port de contrôle interne 8420 : `/etat`, `/demarrer/<service>`,
+  `/arreter/<service>`. Tout point de démarrage (boutons des volets,
+  lanceur, panneau, updater) passe par `ziskbit-services.py [service]` :
+  si le superviseur tourne déjà, la demande lui est transmise.
+- Le service **C411 reste volontairement autonome** : il exige le Python
+  embarqué de son installation (c411_autodl).
+- Journal commun : `%TEMP%\ziskbit-services.log` ; les journaux
+  individuels de chaque service sont inchangés.
+
 ## 18 décembre 2026 — Adieu VBScript : lance-silencieux.exe
 
 Microsoft a déprécié VBScript : il sera désactivé par défaut dans une future

@@ -661,11 +661,13 @@ class GestionReseau:
             Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Python" / "Python312" / "pythonw.exe",
         ]
         pythonw = next((c for c in candidats if c.is_file()), None)
-        script = Path(__file__).resolve().parent / "stockage-service.py"
+        # Processus fusionné : un seul interpreteur pour stockage, NFC,
+        # MIDI et caméra (transmis au superviseur s'il tourne déjà).
+        script = Path(__file__).resolve().parent / "ziskbit-services.py"
         if pythonw is None or not script.is_file():
-            self._statut("pythonw.exe ou stockage-service.py introuvable.", erreur=True)
+            self._statut("pythonw.exe ou ziskbit-services.py introuvable.", erreur=True)
             return
-        subprocess.Popen([str(pythonw), str(script)],
+        subprocess.Popen([str(pythonw), str(script), "stockage"],
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self._statut("Service lancé — reconnexion dans quelques secondes.")
         self.root.after(3000, self.charger_disques)

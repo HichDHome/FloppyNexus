@@ -570,11 +570,12 @@ class TagsNfc:
     def _demarrer_serveur_si_besoin(self):
         if port_ouvert(self.port):
             return True
-        script = Path(__file__).with_name("nfc-serveur.py")
+        # Processus fusionné : transmet au superviseur s'il tourne déjà.
+        script = Path(__file__).with_name("ziskbit-services.py")
         if not script.is_file():
-            self._statut(f"nfc-serveur.py introuvable : {script}", erreur=True)
+            self._statut(f"ziskbit-services.py introuvable : {script}", erreur=True)
             return False
-        subprocess.Popen([sys.executable, str(script)], cwd=str(script.parent),
+        subprocess.Popen([sys.executable, str(script), "nfc"], cwd=str(script.parent),
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.root.update_idletasks()
         self.root.after(1200, self.rafraichir)

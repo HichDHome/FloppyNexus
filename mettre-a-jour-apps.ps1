@@ -164,43 +164,41 @@ try {
     }
     $lnk.Save()
 
-    # Raccourcis de demarrage automatique encore attaches aux .vbs :
-    # rebranches vers le lanceur silencieux. Ceux qui n'existent pas
-    # ne sont pas crees (le choix de l'utilisateur est respecte), sauf
-    # camera si son ancien .vbs venait d'etre retire du Demarrage.
+    # Raccourcis de demarrage automatique : le processus fusionne
+    # ziskbit-services.py (stockage + NFC + MIDI + camera) remplace les
+    # anciens .vbs et raccourcis par service. Ceux qui n'existent pas ne
+    # sont pas crees (le choix de l'utilisateur est respecte).
     $cameraVbsDemarrage = Join-Path ([Environment]::GetFolderPath('Startup')) 'camera-demarrer.vbs'
     $cameraVbsExistant = Test-Path -LiteralPath $cameraVbsDemarrage
-    foreach ($paire in @(
-        @{ Nom = 'Ziskbit - Gestion reseau.lnk'; Cible = 'stockage-service.py' },
-        @{ Nom = 'Ziskbit - Surveillance camera.lnk'; Cible = 'camera-surveillance.py' }
-    )) {
-        $cheminLnk = Join-Path ([Environment]::GetFolderPath('Startup')) $paire.Nom
-        $creer = Test-Path -LiteralPath $cheminLnk
-        if (-not $creer -and $paire.Nom -eq 'Ziskbit - Surveillance camera.lnk' -and $cameraVbsExistant) { $creer = $true }
-        if ($creer -and (Test-Path -LiteralPath $exeSilencieux)) {
-            $lnkSvc = $wsShell.CreateShortcut($cheminLnk)
-            $lnkSvc.TargetPath = $exeSilencieux
-            $lnkSvc.Arguments = '"' + (Join-Path $dossierApps $paire.Cible) + '"'
-            $lnkSvc.Save()
-            Ok ("Demarrage auto rebranche : " + $paire.Nom)
-        }
+    $cheminGestionLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Ziskbit - Gestion reseau.lnk'
+    if ((Test-Path -LiteralPath $cheminGestionLnk -or $cameraVbsExistant) -and (Test-Path -LiteralPath $exeSilencieux)) {
+        $lnkSvc = $wsShell.CreateShortcut($cheminGestionLnk)
+        $lnkSvc.TargetPath = $exeSilencieux
+        $lnkSvc.Arguments = '"' + (Join-Path $dossierApps 'ziskbit-services.py') + '"'
+        $lnkSvc.Save()
+        Ok "Demarrage auto rebranche : Ziskbit - Gestion reseau.lnk (services fusionnes)"
+    }
+    $cheminCameraLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Ziskbit - Surveillance camera.lnk'
+    if (Test-Path -LiteralPath $cheminCameraLnk) {
+        Remove-Item -LiteralPath $cheminCameraLnk -Force -ErrorAction SilentlyContinue
+        Ok "Raccourci camera separe retire : la camera est couverte par les services fusionnes."
     }
 
-    Info "Redemarrage du service Gestion reseau (sinon l'ancien code tourne encore en memoire)..."
+    Info "Redemarrage des services (sinon l'ancien code tourne encore en memoire)..."
     try {
         Get-CimInstance Win32_Process -Filter "Name like 'python%'" -ErrorAction SilentlyContinue |
-            Where-Object { $_.CommandLine -match 'stockage-service\.py' } |
+            Where-Object { $_.CommandLine -match 'stockage-service\.py|nfc-serveur\.py|midi-nexus\.py|camera-surveillance\.py|ziskbit-services\.py' } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         $lanceSil = Join-Path (Join-Path $inst 'lanceur') 'lance-silencieux.exe'
-        $svcStockage = Join-Path $dossierApps 'stockage-service.py'
-        if ((Test-Path -LiteralPath $lanceSil) -and (Test-Path -LiteralPath $svcStockage)) {
-            Start-Process -FilePath $lanceSil -ArgumentList ('"{0}"' -f $svcStockage)
-            Ok "Service Gestion reseau redemarre avec le nouveau code."
+        $svcFusion = Join-Path $dossierApps 'ziskbit-services.py'
+        if ((Test-Path -LiteralPath $lanceSil) -and (Test-Path -LiteralPath $svcFusion)) {
+            Start-Process -FilePath $lanceSil -ArgumentList ('"{0}"' -f $svcFusion)
+            Ok "Services redemarres avec le nouveau code (processus fusionne)."
         } else {
-            Info "lance-silencieux.exe ou stockage-service.py introuvable : le service redemarrera au prochain lancement de la Gestion reseau."
+            Info "lance-silencieux.exe ou ziskbit-services.py introuvable : les services redemarreront au prochain demarrage."
         }
     } catch {
-        Info "Redemarrage du service impossible ($($_.Exception.Message)) : redemarre le PC ou relance la Gestion reseau."
+        Info "Redemarrage des services impossible ($($_.Exception.Message)) : redemarre le PC ou relance la Gestion reseau."
     }
 
     # Relance du Lanceur (s'il tournait) avec le nouveau code.

@@ -329,14 +329,16 @@ function Test-PortLocal($port) {
 }
 
 function Start-NfcServeur {
-    # Demarre nfc-serveur.py sans fenetre, si ce n'est pas deja fait.
+    # Demarre le service NFC sans fenetre, si ce n'est pas deja fait.
+    # Passe par le processus fusionne ziskbit-services.py (un seul
+    # interpreteur pour stockage + NFC + MIDI + camera).
     if (Test-PortLocal 48721) { return }
     $cfg = Read-NfcConfig
     $port = if ($cfg) { $cfg.Port } else { 48721 }
     if (Test-PortLocal $port) { return }
     $pythonw = Get-PythonW
     if (-not $pythonw) { throw 'pythonw.exe est introuvable.' }
-    Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $script:Apps 'nfc-serveur.py')) -WorkingDirectory $script:Apps
+    Start-Process -FilePath $pythonw -ArgumentList ('"{0}" nfc' -f (Join-Path $script:Apps 'ziskbit-services.py')) -WorkingDirectory $script:Apps
 }
 
 # --- Contrôle du service C411 local ---

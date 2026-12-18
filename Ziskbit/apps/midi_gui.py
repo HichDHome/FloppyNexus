@@ -1532,8 +1532,10 @@ class VoletMidi:
         except Exception:
             pass
         try:
+            # Processus fusionné : transmet au superviseur s'il tourne déjà.
             self.service_proc = subprocess.Popen(
-                [sys.executable, str(CHEMIN_SERVICE)], cwd=str(DOSSIER),
+                [sys.executable, str(DOSSIER / "ziskbit-services.py"), "midi"],
+                cwd=str(DOSSIER),
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except Exception as exc:
             if not silencieux:

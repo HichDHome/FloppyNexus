@@ -207,18 +207,19 @@ def script_python(relatif):
     return pythonw, script
 
 
-def demarrer_python_cache(relatif):
+def demarrer_python_cache(relatif, arguments=None):
     paire = script_python(relatif)
     if not paire:
         return
     pythonw, script = paire
-    subprocess.Popen([pythonw, script], cwd=root)
+    subprocess.Popen([pythonw, script] + (arguments or []), cwd=root)
 
 
 def action_nfc():
-    # Démarre le serveur NFC s'il ne tourne pas, puis ouvre le volet
+    # Démarre les services (processus fusionné ziskbit-services.py, qui
+    # transmet au superviseur s'il tourne déjà), puis ouvre le volet
     # tkinter « Tags NFC et QR codes » (plus aucune page web côté PC).
-    demarrer_python_cache("nfc-serveur.py")
+    demarrer_python_cache("ziskbit-services.py", ["nfc"])
     time.sleep(0.9)
     lancer_module(r"apps\Ziskbit-Nfc.exe", "nfc_gui.py")
 

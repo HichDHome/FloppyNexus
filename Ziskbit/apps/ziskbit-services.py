@@ -1,0 +1,264 @@
+# -*- coding: utf-8 -*-
+"""ziskbit-services.py — un seul processus pour les services Ziskbit.
+
+Fusionne quatre services qui tournaient chacun dans leur propre
+interpréteur Python (soit ~4 × 30 Mo de RAM pour le même travail) :
+
+    stockage  -> stockage-service.py      (port 8415, écran du boîtier)
+    nfc       -> nfc-serveur.py           (port 48721, tags NFC et QR)
+    midi      -> midi-nexus.py            (port 8416, contrôleurs MIDI)
+    camera    -> camera-surveillance.py   (clips, sans port HTTP)
+
+Chaque service tourne dans son thread, avec son propre HTTP et son propre
+journal ; aucun port ni comportement ne change pour les applications et
+le panneau. Le superviseur relance un service qui crashe (5 essais
+consécutifs), jamais un service qui s'arrête proprement (/arret…).
+Le service C411 reste volontairement autonome : il exige le Python
+embarqué de son installation (c411_autodl), pas celui-ci.
+
+Usage :
+    pythonw ziskbit-services.py              # démarre les 4 services
+    pythonw ziskbit-services.py nfc midi     # démarre seulement ceux-là
+
+Si un superviseur tourne déjà (port de contrôle 8420), la commande est
+transmise au processus existant et celle-ci s'efface.
+
+Journal : %TEMP%\\ziskbit-services.log
+"""
+
+import importlib.util
+import json
+import os
+import socket
+import sys
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DOSSIER = os.path.dirname(os.path.abspath(__file__))
+if DOSSIER not in sys.path:
+    sys.path.insert(0, DOSSIER)
+
+PORT_CONTROLE = 8420
+PORTS = {"stockage": 8415, "nfc": 48721, "c411": 8412, "midi": 8416}
+SERVICES = {
+    "stockage": "stockage-service.py",
+    "nfc": "nfc-serveur.py",
+    "midi": "midi-nexus.py",
+    "camera": "camera-surveillance.py",
+}
+ESSAIS_MAX = 5
+DELAI_RELANCÉ = 5.0
+
+JOURNAL = os.path.join(
+    os.environ.get("TEMP", DOSSIER), "ziskbit-services.log")
+_verrou_journal = threading.Lock()
+
+
+def journaliser(nom, message):
+    ligne = "%s [%s] %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), nom, message)
+    try:
+        with _verrou_journal:
+            with open(JOURNAL, "a", encoding="utf-8") as f:
+                f.write(ligne + "\n")
+    except OSError:
+        pass
+
+
+def port_repond(port, delai=0.4):
+    if not port:
+        return False
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=delai):
+            return True
+    except OSError:
+        return False
+
+
+def charger_module(nom):
+    """(Re)charge le module du service : états propres à chaque démarrage."""
+    nom_module = "ziskbit_service_" + nom.replace("-", "_")
+    spec = importlib.util.spec_from_file_location(
+        nom_module, os.path.join(DOSSIER, SERVICES[nom]))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[nom_module] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+_etats = {}           # nom -> "actif" | "arrete" | "crash"
+_threads = {}         # nom -> thread de supervision
+_verrous = {nom: threading.Lock() for nom in SERVICES}
+
+
+def _boucle_service(nom):
+    """Supervise un service : relance-le s'il crashe, jamais s'il s'arrête
+    proprement (/arret, port occupé, désactivé dans la config…)."""
+    essais = 0
+    while essais < ESSAIS_MAX:
+        try:
+            module = charger_module(nom)
+        except Exception as exc:
+            journaliser(nom, "Chargement impossible (%s) : abandon après %d essai(s)."
+                        % (exc, essais + 1))
+            _etats[nom] = "crash"
+            essais += 1
+            time.sleep(DELAI_RELANCÉ)
+            continue
+
+        resultat = {}
+
+        def cible():
+            try:
+                module.main()
+                resultat["fin"] = "propre"
+            except Exception as exc:  # noqa: BLE001 — superviseur : tout intercepter
+                resultat["fin"] = "crash"
+                resultat["erreur"] = exc
+
+        fil = threading.Thread(target=cible, name="svc-" + nom, daemon=True)
+        fil.start()
+        fil.join()
+        _threads[nom] = None
+
+        if resultat.get("fin") == "propre":
+            journaliser(nom, "Service arrêté proprement (plus de supervision).")
+            _etats[nom] = "arrete"
+            return
+        essais += 1
+        _etats[nom] = "crash"
+        journaliser(nom, "CRASH (%r) : relance %d/%d dans %d s."
+                    % (resultat.get("erreur"), essais, ESSAIS_MAX, DELAI_RELANCÉ))
+        time.sleep(DELAI_RELANCÉ)
+    journaliser(nom, "Abandon : %d crashes consécutifs." % ESSAIS_MAX)
+
+
+def demarrer_service(nom):
+    with _verrous[nom]:
+        fil = _threads.get(nom)
+        if fil is not None and fil.is_alive():
+            return "deja-actif", None
+        _etats[nom] = "actif"
+        superviseur = threading.Thread(
+            target=_boucle_service, name="sup-" + nom, daemon=True, args=(nom,))
+        _threads[nom] = superviseur
+        superviseur.start()
+        journaliser(nom, "Démarrage demandé.")
+        return "demarre", None
+
+
+def arreter_service(nom):
+    """Arrêt gracieux, avec la méthode propre à chaque service."""
+    if nom == "stockage" and port_repond(PORTS["stockage"]):
+        try:
+            urllib.request.urlopen("http://127.0.0.1:8415/arret", timeout=2).read()
+            return "arret-demande"
+        except OSError:
+            pass
+    elif nom == "midi" and port_repond(PORTS["midi"]):
+        try:
+            urllib.request.urlopen("http://127.0.0.1:8416/arreter", timeout=2).read()
+            return "arret-demande"
+        except OSError:
+            pass
+    elif nom == "camera":
+        try:
+            module = sys.modules.get("ziskbit_service_camera")
+            if module is not None and hasattr(module, "demander_arret"):
+                module.demander_arret()
+                return "arret-demande"
+        except Exception:
+            pass
+    journaliser(nom, "Arrêt demandé mais aucune méthode gracieuse disponible.")
+    return "impossible"
+
+
+def etat_services():
+    etat = {}
+    for nom in SERVICES:
+        fil = _threads.get(nom)
+        actif = fil is not None and fil.is_alive()
+        etat[nom] = {
+            "supervise": actif,
+            "etat": _etats.get(nom, "inconnu"),
+            "port_repond": port_repond(PORTS.get(nom)),
+        }
+    return etat
+
+
+class ControleHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _json(self, code, donnees):
+        corps = json.dumps(donnees).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
+
+    def do_GET(self):
+        chemin = self.path.split("?")[0].strip("/")
+        if chemin == "etat":
+            self._json(200, etat_services())
+            return
+        parties = chemin.split("/")
+        if len(parties) == 2 and parties[0] in ("demarrer", "arreter") \
+                and parties[1] in SERVICES:
+            nom = parties[1]
+            if parties[0] == "demarrer":
+                statut, _ = demarrer_service(nom)
+                self._json(200, {"service": nom, "resultat": statut})
+            else:
+                self._json(200, {"service": nom, "resultat": arreter_service(nom)})
+            return
+        self._json(404, {"erreur": "Introuvable."})
+
+
+def controler_port_compete(args):
+    """Si un superviseur tourne déjà : transmettre la demande et sortir."""
+    if not port_repond(PORT_CONTROLE, 0.3):
+        return False
+    cibles = [a for a in args if a in SERVICES] or list(SERVICES)
+    for nom in cibles:
+        try:
+            urllib.request.urlopen(
+                "http://127.0.0.1:%d/demarrer/%s" % (PORT_CONTROLE, nom),
+                timeout=3).read()
+            journaliser(nom, "Démarrage transmis au superviseur existant.")
+        except OSError as exc:
+            journaliser(nom, "Transmission impossible : %s" % exc)
+    return True
+
+
+def main():
+    args = [a.lower() for a in sys.argv[1:]]
+    inconnus = [a for a in args if a not in SERVICES]
+    if inconnus:
+        print("Services inconnus : %s (connus : %s)"
+              % (", ".join(inconnus), ", ".join(SERVICES)), file=sys.stderr)
+        return 1
+    if controler_port_compete(args):
+        return 0
+
+    journaliser("superviseur", "=== Ziskbit services (%s) ==="
+                % (", ".join(args) or "tous"))
+    serveur = ThreadingHTTPServer(("127.0.0.1", PORT_CONTROLE), ControleHandler)
+    threading.Thread(target=serveur.serve_forever, daemon=True,
+                     name="controle").start()
+
+    for nom in (args or list(SERVICES)):
+        demarrer_service(nom)
+    journaliser("superviseur", "Prêt. Port de contrôle : %d" % PORT_CONTROLE)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        journaliser("superviseur", "Arrêt du superviseur.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
