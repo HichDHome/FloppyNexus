@@ -2006,7 +2006,7 @@ class Panneau:
                 tx, y + 265, text="",
                 font=("Segoe UI", 7), fill=MUTED)
             id_pct = self.canvas.create_text(
-                tx, y + 133, text="",
+                tx, y + 136, text="",
                 font=("Segoe UI", 7), fill=MUTED)
             self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
@@ -2017,7 +2017,7 @@ class Panneau:
             kx = x + (84, 143, 203, 262)[i]
             id_img = self.canvas.create_image(kx, y + 95, image="")
             id_nom = self.canvas.create_text(
-                kx, y + 112, text="", font=("Segoe UI", 7), fill=MUTED)
+                kx, y + 126, text="", font=("Segoe UI", 7), fill=MUTED)
             self.knobs.append({"img": id_img, "nom": id_nom,
                                "val": None, "image": None})
         self.id_midi_vide = self.canvas.create_text(
@@ -2530,7 +2530,7 @@ class Panneau:
                     self.canvas.itemconfigure(knob["nom"], text=ktitre)
                 if (knob["val"] is None
                         or abs(kvaleur - knob["val"]) >= 0.02):
-                    knob["image"] = self._rendre_anneau(36, kvaleur, VIOLET)
+                    knob["image"] = self._rendre_anneau(46, kvaleur, VIOLET)
                     knob["val"] = kvaleur
                     self.canvas.itemconfigure(knob["img"], image=knob["image"])
             else:
