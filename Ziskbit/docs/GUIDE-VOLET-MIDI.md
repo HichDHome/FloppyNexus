@@ -23,6 +23,8 @@ Le TFP embarque un séquenceur avec **horloge MIDI hardware** (24 impulsions par
    - **Port 3** : communication Arsenal → ignore-le.
 5. Le **capteur de pression des pads** envoie de l'aftertouch (ou un CC, au choix en mode **Pad**) en continu tant que tu appuies : c'est normal, Ziskbit le filtre ; mais évite de laisser un objet posé sur un pad.
 
+> **Raccordement en MIDI DIN** : le TFP peut être branché **en câble MIDI 5 broches vers une interface audio** (ex : M-Audio AIR 192|6) au lieu de l'USB. Dans ce cas ses messages arrivent sur le port de l'interface (ex : `AIR 192 6 0`) — Ziskbit le reconnaît automatiquement ; sinon, sélectionne ce port dans **« Port MIDI de ce contrôleur »** (section 13). Les réglages d'horloge ci-dessus s'appliquent pareil : l'horloge part alors dans le câble DIN et sature le port de l'interface.
+
 ### Arturia KeyLab Essential 49 MK4
 
 Le KeyLab expose **plusieurs ports USB virtuels** : `MIDI` (notes/CC du clavier, pads, knobs, faders), `MCU/HUI` (transport DAW), `ALV` et `DIN Thru`. **Ziskbit écoute le port `MIDI`** : c'est là que doivent vivre tes mappings.
@@ -103,7 +105,8 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 | **Ouvrir un site web** | Adresse | `https://www.youtube.com` |
 | **Raccourci clavier (ex : OBS, DAW)** | Combinaison de touches | `ctrl+shift+r` (Enregistrer dans OBS), `ctrl+alt+1` (scène 1) — touches séparées par des espaces : `ctrl shift f1` |
 | **Commande Windows / script** | Commande | `notepad.exe`, `shutdown /s /t 0`, un `.bat`… |
-| **Voicemeter (paramètre)** | Paramètre Voicemeeter | Volume d'une bande via VoicemeeterRemote (si Voicemeeter est installé) |
+| **Voicemeter (paramètre)** | Paramètre Voicemeeter | Volume d'une bande via VoicemeeterRemote (si Voicemeeter est installé). **Multi-cible** : sépare plusieurs paramètres par `|` pour les piloter ensemble, ex `Strip[3].Gain|Strip[4].Gain` (le toggle et le mode continu s'appliquent à chaque cible) |
+| **Lampes (luminosité / couleur)** | Paramètre lampe | Via **Réglage lumière…** : `luminosite`, `temperature`, `couleur`, `saturation`, ou **On/Off** (tout allumer / tout éteindre, en bascule à chaque appui) |
 
 > **Astuce OBS / DAW** : le raccourci clavier est envoyé à la fenêtre **active**. Mets OBS au premier plan, frappe le pad → c'est OBS qui reçoit le raccourci.
 
@@ -111,8 +114,13 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 
 1. Le pad **s'illumine en blanc** sur la réplique.
 2. L'action se déclenche (programme lancé, touches envoyées…).
-3. Une **notification Windows** confirme le lancement.
-4. Le **journal en direct** trace la ligne, et le panneau Rainmeter affiche le badge.
+3. Une **pastille** apparaît brièvement en bas au centre de l'écran : pictogramme de l'action (🎚️ Voicemeter, 💡 lampe, 🎥 OBS, 🎮 disquette, ⌨️ raccourci…), son nom, et pour les knobs/faders un **arc de cercle animé avec le pourcentage MIDI** (0-127 → 0-100 %). Elle s'efface seule après ~1,4 s — même avec les volets fermés.
+4. Une **notification Windows** confirme le lancement.
+5. Le **journal en direct** trace la ligne, et le panneau Rainmeter affiche le badge.
+
+### Le contrôle continu et la zone morte
+
+Les knobs et faders pilotent leurs cibles **en continu** (tu tournes, le volume suit). Les potentiomètres usés qui « dérivent » tout seuls sont filtrés par une **zone morte** : une variation de moins de 6 points par rapport à la dernière valeur émise est ignorée, et un pot au repos doit dériver d'au moins 16 points d'un coup pour se « réveiller ». Une vraie rotation passe toujours ; la gigue et la lente dérive, jamais.
 
 ---
 
@@ -222,10 +230,11 @@ Si une action ne marche pas, **regarde d'abord le journal** : il dit ce qui a é
 1. Ouvrir **MIDI** depuis le Lanceur : **deux fenêtres** s'ouvrent (M-Audio et Arturia).
 2. **Clic gauche** sur un contrôle (ou **clic droit → Mapper ce contrôle…**, ou **MIDI Learn** + appui physique).
 3. Choisir le **type d'action**, la **cible**, **Enregistrer**.
-4. Frapper le pad → ça se lance, le pad s'illumine, le journal trace.
+4. Frapper le pad → ça se lance, le pad s'illumine, la **pastille** s'affiche en bas de l'écran, le journal trace.
 5. Envie de 4 usages différents ? **Banques A-D**. Par application ? **Profils**.
 6. Couleurs de pads : **clic droit sur le pad → Changer la couleur…**.
 7. Pour FL Studio en parallèle : **loopMIDI** (port créé = retransmission automatique).
+8. Voicemeter en multi-cible : `Strip[3].Gain|Strip[4].Gain` dans la cible. Lampe on/off : **Réglage lumière… → On/Off**.
 
 Bons lancements ! 🎛️
 
@@ -260,4 +269,13 @@ Si tu bouges un knob et que rien ne s'affiche : le contrôleur n'envoie rien sur
 
 ### Transport du KeyLab
 
-Les boutons **stop, play, record et loop** sont présents dans la réplique (rangée sous les pads). Par défaut ils écoutent les CC Mackie (117/118/119/114) ; si ton matériel envoie autre chose, fais un **clic droit → Mapper ce contrôle…** sur chacun, puis appuie sur le bouton physique.
+Les boutons **play, stop, rec et loop** sont présents dans la réplique (rangée sous les pads). En mode User, le matériel envoie **Play CC 21, Stop CC 20, Rec CC 22, Loop CC 24** (canal 1) et le **gros encoder CC 114** : le layout les écoute déjà par défaut. Si tu reprogrammes le matériel via le MIDI Control Center, fais un **clic droit → Mapper ce contrôle…** sur chacun, puis appuie sur le bouton physique.
+
+### Carte MIDI complète des deux contrôleurs
+
+Les tableaux complets (knobs, faders, pads, notes réelles mesurées sur le matériel) sont dans la fiche technique : [`materiel/MIDI-MATERIEL.md`](materiel/MIDI-MATERIEL.md). En résumé :
+
+| Contrôleur | Knobs | Faders | Transport | Pads |
+|---|---|---|---|---|
+| **Arturia** (port MIDI 3) | CC 74, 71, 76, 77, 93, 18, 19, 16, 17 | CC 73, 75, 79, 72, 80, 81, 82, 83, 85 | Play 21 · Stop 20 · Rec 22 · Loop 24 | Canal 10, notes 40–43 puis 36–39 |
+| **M-Audio** (banque A) | CC 30–33 (constructeur) | CC 20–23 (constructeur) | à capturer au cas par cas | Canal 1, notes 48–55 puis 60–67 |
