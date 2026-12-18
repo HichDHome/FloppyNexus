@@ -16,10 +16,12 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 6. [Le téléphone comme disque réseau](#le-téléphone-comme-disque-réseau)
 7. [Le volet MIDI : contrôleurs en lanceurs physiques](#le-volet-midi--contrôleurs-en-lanceurs-physiques)
 8. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
-9. [Configuration et journaux](#configuration-et-journaux)
-10. [Sécurité et vie privée](#sécurité-et-vie-privée)
-11. [Dépannage](#dépannage)
-12. [Structure du dépôt](#structure-du-dépôt)
+9. [Les volets en images](#les-volets-en-images)
+10. [Configuration et journaux](#configuration-et-journaux)
+11. [Sécurité et vie privée](#sécurité-et-vie-privée)
+12. [Dépannage](#dépannage)
+13. [Structure du dépôt](#structure-du-dépôt)
+14. [Pistes et idées d'améliorations à venir](#pistes-et-idées-daméliorations-à-venir)
 
 ---
 
@@ -292,6 +294,89 @@ L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe e
 
 ---
 
+## Les volets en images
+
+Chaque application de bureau ouvre un **volet** : une fenêtre tkinter dans le style Ziskbit. Voici les principaux, avec les zones numérotées (①②③…) repérées sur chaque capture.
+
+### Éclairage — `lampe_gui.py`
+
+![Volet Éclairage](docs/captures-volets/eclairage.png)
+
+1. **＋ Lumière** : ajouter une lampe Tuya ou une sortie RVB du PC (OpenRGB).
+2. **Allumer / Éteindre** toutes les lampes d'un coup.
+3. **Ambilight** : les lampes suivent les couleurs de l'écran (écran gauche / droite au choix).
+4. **Filtre par pièce** (« Gérer les pièces »).
+5. Par lampe : ambiances, luminosité, température et menu **Plus ▾**.
+
+### Gestion réseau — `stockage_gui.py`
+
+![Volet Gestion réseau](docs/captures-volets/gestion-reseau.png)
+
+1. Ajouter un disque, démarrer le service, raccourcis **Téléphone** et **Photos**.
+2. Nom affiché + chemin (partage réseau ou disque local).
+3. Réordonner (haut/bas) · Modifier · Supprimer.
+4. Monter une lettre · lien direct · Explorateur.
+
+### Surveillance C411 — `c411_gui.py`
+
+![Volet Surveillance C411](docs/captures-volets/c411.png)
+
+1. État du moteur, ratio C411 et dernier passage.
+2. **Ajoute tes titres** : le moteur télécharge et range tout seul.
+3. Tableau de bord web et démarrage du service.
+4. Téléchargements qBittorrent en direct : catégorie, vitesse, ratio.
+
+### Configuration — `configuration_gui.py`
+
+![Volet Configuration](docs/captures-volets/configuration.png)
+
+1. **Code postal → commune** (météo du skin).
+2. Enregistre la commune (met le skin à jour).
+3. MAC du PC serveur, bouton **Tester le réveil** (Wake-on-LAN).
+4. Bulles : quels services peuvent notifier.
+
+### Assistant téléphone — `telephone_gui.py`
+
+![Volet Assistant téléphone](docs/captures-volets/telephone.png)
+
+1. **QR WebDAV** : stockage du téléphone en disque réseau (T:).
+2. **QR Syncthing** : envoie les photos au PC.
+3. Connexion PC : IP, port, partage, lecteur (`telephone.json`).
+
+### Tags NFC et QR codes — `nfc-serveur.py`
+
+![Volet Tags NFC](docs/captures-volets/nfc.png)
+
+1. **Créer une action…** (jeu, programme, URL).
+2. **Page d'écriture** sur le téléphone.
+3. URL du tag : le token secret protège l'accès.
+4. Renommer, copier, tester ou supprimer.
+
+### Générateur de lancements — `nfc-generateur.py`
+
+![Volet Générateur de lancements](docs/captures-volets/generateur.png)
+
+1. Nom unique : minuscules et tirets.
+2. 4 types de lancement ; « Choisir un jeu » liste tes jeux installés.
+3. Produit la disquette, le NFC et le QR.
+
+### Écran du boîtier — `ecran-boitier_gui.py`
+
+![Volet Écran du boîtier](docs/captures-volets/ecran-boitier.png)
+
+1. État de la connexion USB HID.
+2. Contenu de chaque zone (températures, horloge…).
+
+### Climat (Daikin Onecta) — `scripts/dashboard/`
+
+![Volet Climat](docs/captures-volets/climat.png)
+
+1. Connecte ton compte Onecta (jetons DPAPI).
+2. Onglets : appareils détectés / programmation hebdomadaire.
+3. Par split : allumer/éteindre, mode, consigne, horaires.
+
+---
+
 ## Configuration et journaux
 
 Toutes les applications suivent la même convention : un fichier de configuration **à côté du script**, un journal dans **`%TEMP%`**, aucun réglage dans le code.
@@ -446,4 +531,39 @@ powershell -File installateur\construire-exe.ps1
 ```
 
 Le script produit `Ziskbit\lanceur\Ziskbit-Lanceur.exe` (+ son `.config`) et `Ziskbit\apps\Ziskbit.exe`, repris tels quels par `preparer-build.ps1` et le NSIS. Les infos de version affichées par le Gestionnaire des tâches (nom « Ziskbit — Configuration », éditeur) se règlent dans `installateur\exe\ziskbit-version.txt` et les paramètres `Invoke-ps2exe` du script.
+
+---
+
+## Pistes et idées d'améliorations à venir
+
+Idées prospectives, aucune n'est engagée — elles servent de feuille de route ouverte :
+
+**Lanceur et disquettes**
+
+- **Historique des lancements** : un volet (ou une carte du skin) qui liste les dernières disquettes insérées, taps NFC et déclenchements MIDI, avec horodatage — le journal existe déjà dans `%TEMP%`, il reste à le rendre consultable.
+- **Éditeur de `launch.cfg` dans le menu** : créer ou modifier une disquette depuis l'icône de la zone de notification, sans passer par le générateur complet.
+- **Détection au démarrage** : si une clé est déjà insérée quand le Lanceur démarre, la traiter immédiatement au lieu d'attendre la prochaine insertion.
+
+**Volets et ergonomie**
+
+- **Recherche / filtre global** : un champ de recherche dans les volets à listes longues (Tags NFC, Gestion réseau, Éclairage).
+- **Thème sombre** pour les volets tkinter, aligné sur les thèmes Rainmeter.
+- **Menu unifié** : regrouper volets, services et outils rapides dans un même panneau (aujourd'hui répartis entre le menu de l'icône, le skin et les cartes).
+
+**Fiabilité des services**
+
+- **Redémarrage automatique** de `c411-service.py` et `stockage-service.py` en cas de crash (surveillance par le Lanceur, avec bulle d'information).
+- **États des services dans le volet Configuration** : une ligne par service local (ports 8412/8415/8416/48721) avec état, démarrage/arrêt et lien vers le journal.
+
+**Notifications et caméra**
+
+- **Bulles cliquables** : cliquer la bulle « torrent ajouté » ouvre le volet C411, « disquette détectée » ouvre le journal, etc.
+- **Galerie des clips de surveillance** : miniatures et lecture des clips (personne/animal/véhicule) directement dans un volet, plutôt que dans l'Explorateur.
+
+**Ouverture**
+
+- **Tests unitaires élargis** : les fonctions pures de `cours.py` et `photos.py` sont déjà testables ; étendre aux parseurs `launch.cfg`, à la validation des plannings Daikin et aux parseurs qBittorrent.
+- **Documentation anglaise** : traduire ce README pour élargir l'audience du projet.
+- **Version portable** : un `.zip` sans installation (le lanceur embarqué suffit déjà en grande partie), pour les PC où l'on ne veut pas d'installeur.
+
 
