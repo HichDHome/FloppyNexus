@@ -247,7 +247,91 @@ class Parametres:
         self._entete_categorie(page)
         self._carte_meteo(page)
         self._carte_notifications(page)
+        self._carte_demarrage(page)
         return hote
+
+    # Raccourcis du dossier Démarrage gérés par la carte ci-dessous :
+    # (fichier .lnk, libellé). Le lanceur et le panneau y sont installés
+    # par défaut ; la gestion réseau démarre la surveillance des disques.
+    RACCOURCIS_DEMARRAGE = (
+        ("Ziskbit.lnk", "Lanceur (zone de notification, disquettes)"),
+        ("Ziskbit - Panneau du bureau.lnk", "Panneau du bureau (widget)"),
+        ("Ziskbit - Gestion reseau.lnk", "Gestion réseau (disques surveillés)"),
+    )
+
+    def _carte_demarrage(self, parent):
+        carte = _carte(parent, "DÉMARRAGE AVEC WINDOWS")
+        tk.Label(carte.content, text="Coche ce qui doit se lancer tout seul à "
+                                     "l'ouverture de la session (raccourcis du "
+                                     "dossier Démarrage). Décoché = le volet se "
+                                     "lance uniquement à la main.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        self.coches_demarrage = {}
+        for nom, libelle in self.RACCOURCIS_DEMARRAGE:
+            var = tk.BooleanVar(value=self._raccourci_present(nom))
+            case = ttk.Checkbutton(carte.content, text=libelle, variable=var)
+            case.pack(anchor="w", pady=1)
+            self.coches_demarrage[nom] = var
+        actions = tk.Frame(carte.content, bg=PANEL)
+        actions.pack(anchor="w", pady=(8, 0))
+        PillButton(actions, "Appliquer", self.appliquer_demarrage,
+                   variant="primary").pack(side="left")
+        self.statut_demarrage = tk.Label(carte.content, text=" ", bg=PANEL,
+                                         fg=MUTED, font=("Segoe UI", 9))
+        self.statut_demarrage.pack(anchor="w", pady=(8, 0))
+
+    def _dossier_demarrage(self) -> Path:
+        return (Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows"
+                / "Start Menu" / "Programs" / "Startup")
+
+    def _raccourci_present(self, nom: str) -> bool:
+        return (self._dossier_demarrage() / nom).is_file()
+
+    def _creer_raccourci(self, nom: str) -> bool:
+        """Crée un .lnk du dossier Démarrage (COM via PowerShell, comme
+        l'installeur) : pythonw + le script apps correspondant."""
+        cible = {
+            "Ziskbit.lnk": DOSSIER_RACINE / "lanceur" / "ziskbit-launcher.py",
+            "Ziskbit - Panneau du bureau.lnk": Path(__file__).with_name("ziskbit-panel.py"),
+            "Ziskbit - Gestion reseau.lnk": Path(__file__).with_name("stockage_gui.py"),
+        }.get(nom)
+        if cible is None or not cible.is_file():
+            return False
+        pythonw = sys.executable.replace("python.exe", "pythonw.exe")
+        script = (
+            "$l = (New-Object -ComObject WScript.Shell).CreateShortcut("
+            "'%s'); $l.TargetPath = '%s'; $l.Arguments = '\"%s\"'; "
+            "$l.WorkingDirectory = '%s'; $l.Save()"
+            % (self._dossier_demarrage() / nom, pythonw, cible,
+               str(cible.parent)))
+        try:
+            subprocess.run(
+                ["powershell.exe", "-NoProfile", "-Command", script],
+                capture_output=True, timeout=15, check=True)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    def appliquer_demarrage(self):
+        for nom, _libelle in self.RACCOURCIS_DEMARRAGE:
+            voulu = self.coches_demarrage[nom].get()
+            present = self._raccourci_present(nom)
+            if voulu and not present:
+                if not self._creer_raccourci(nom):
+                    self.statut_demarrage.configure(
+                        text="Impossible de créer %s." % nom, fg=DANGER)
+                    return
+            elif not voulu and present:
+                try:
+                    (self._dossier_demarrage() / nom).unlink()
+                except OSError:
+                    self.statut_demarrage.configure(
+                        text="Impossible de retirer %s." % nom, fg=DANGER)
+                    return
+        self.statut_demarrage.configure(
+            text="Démarrage enregistré ✓ — actif à la prochaine session.",
+            fg=MUTED)
 
     def _carte_meteo(self, parent):
         carte = _carte(parent, "MÉTÉO DU SKIN")
@@ -331,8 +415,83 @@ class Parametres:
         self._entete_categorie(page)
         self._carte_identifiants_camera(page)
         self._carte_camera(page)
+        self._carte_animaux(page)
         self._carte_captures(page)
         return hote
+
+    def _carte_animaux(self, parent):
+        """Réglages de la reconnaissance des animaux du service caméra."""
+        carte = _carte(parent, "RECONNAISSANCE DES ANIMAUX")
+        tk.Label(carte.content, text="La caméra distingue personnes, animaux et véhicules. "
+                                     "Les clips d'animaux vont dans le sous-dossier « animaux », avec "
+                                     "l'espèce reconnue dans le nom du fichier quand elle est connue.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        config = lire_json(FICHIER_CAMERA)
+        self.case_animaux_actif = tk.BooleanVar(value=bool(config.get("animaux_actif", True)))
+        self.case_animaux_especes = tk.BooleanVar(value=bool(config.get("animaux_especes", True)))
+        self.case_animaux_araignees = tk.BooleanVar(value=bool(config.get("animaux_araignees", True)))
+        ttk.Checkbutton(carte.content, text="Détecter les animaux (chien, chat, oiseau…)",
+                        variable=self.case_animaux_actif).pack(anchor="w", pady=1)
+        ttk.Checkbutton(carte.content, text="Reconnaître l'espèce (races de chiens et de chats, oiseaux, araignées)",
+                        variable=self.case_animaux_especes).pack(anchor="w", pady=1)
+        ttk.Checkbutton(carte.content, text="Clips d'araignées (gros plan de mouvement sans objet connu — "
+                                            "nécessite la reconnaissance d'espèce)",
+                        variable=self.case_animaux_araignees).pack(anchor="w", pady=1)
+        grille = tk.Frame(carte.content, bg=PANEL)
+        grille.pack(fill="x", pady=(8, 0))
+        tk.Label(grille, text="Taille minimale d'un animal (% de l'image)", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w")
+        self.champ_taille_animal = ttk.Entry(grille, style="Champ.TEntry", width=6)
+        self.champ_taille_animal.grid(row=0, column=1, sticky="w", padx=(10, 0))
+        self.champ_taille_animal.insert(0, str(config.get("taille_animal_min", 5)))
+        tk.Label(grille, text="Montre uniquement les animaux assez proches (anti-fausses détections au loin)",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=1, column=0, columnspan=2, sticky="w")
+        tk.Label(grille, text="Confiance de détection (0.20 – 0.80)", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self.champ_confiance = ttk.Entry(grille, style="Champ.TEntry", width=6)
+        self.champ_confiance.grid(row=2, column=1, sticky="w", padx=(10, 0), pady=(6, 0))
+        self.champ_confiance.insert(0, str(config.get("confiance_detection", 0.45)))
+        tk.Label(grille, text="Bas pour tout détecter (risque de fausses alertes), haut pour ne garder que l'évident",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=3, column=0, columnspan=2, sticky="w")
+        actions = tk.Frame(carte.content, bg=PANEL)
+        actions.pack(anchor="w", pady=(10, 0))
+        PillButton(actions, "Appliquer (redémarre la surveillance)",
+                   self.appliquer_animaux, variant="primary").pack(side="left")
+        self.statut_animaux = tk.Label(carte.content, text=" ", bg=PANEL, fg=MUTED,
+                                       font=("Segoe UI", 9), wraplength=600, justify="left")
+        self.statut_animaux.pack(anchor="w", pady=(8, 0))
+
+    def appliquer_animaux(self):
+        """Enregistre les options animales puis redémarre la surveillance
+        (le service lit sa configuration au démarrage seulement)."""
+        try:
+            taille = max(1, min(30, int(self.champ_taille_animal.get())))
+        except ValueError:
+            self.statut_animaux.configure(text="Taille minimale invalide (nombre entier).", fg=DANGER)
+            return
+        try:
+            confiance = float(self.champ_confiance.get().replace(",", "."))
+            if not 0.20 <= confiance <= 0.80:
+                raise ValueError
+        except ValueError:
+            self.statut_animaux.configure(text="Confiance invalide (nombre entre 0.20 et 0.80).", fg=DANGER)
+            return
+        config = lire_json(FICHIER_CAMERA)
+        config["animaux_actif"] = bool(self.case_animaux_actif.get())
+        config["animaux_especes"] = bool(self.case_animaux_especes.get())
+        config["animaux_araignees"] = bool(self.case_animaux_araignees.get())
+        config["taille_animal_min"] = taille
+        config["confiance_detection"] = confiance
+        if not ecrire_json(FICHIER_CAMERA, config):
+            self.statut_animaux.configure(text="Écriture de camera-surveillance.json impossible.", fg=DANGER)
+            return
+        self.statut_animaux.configure(text="Options enregistrées ✓ — application en cours…", fg=MUTED)
+        # Redémarrage du service pour appliquer (même mécanique que la
+        # surveillance : arrêt propre puis démarrage via le superviseur).
+        threading.Thread(target=self._appliquer_camera,
+                         args=(bool(config.get("actif", True)),),
+                         daemon=True).start()
 
     def _carte_camera(self, parent):
         carte = _carte(parent, "SURVEILLANCE CAMÉRA IP")
@@ -471,7 +630,39 @@ class Parametres:
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
                  justify="left").pack(anchor="w", pady=(4, 8))
         PillButton(carte.content, "Ouvrir le dossier des captures",
-                   self.ouvrir_captures, variant="accent").pack(anchor="w")
+                   self.ouvrir_captures, variant="accent").pack(side="left")
+        PillButton(carte.content, "Vider les clips",
+                   self.vider_captures, variant="danger").pack(side="left", padx=(8, 0))
+
+    def vider_captures(self):
+        """Supprime tous les clips (surveillance + animaux) après
+        confirmation : la conservation automatique fait le reste en
+        temps normal, ceci sert à repartir de zéro."""
+        config = lire_json(FICHIER_CAMERA)
+        dossier = str(config.get("dossier") or "") or str(DOSSIER_CONFIG / "camera")
+        if not messagebox.askyesno(
+                "Ziskbit · Caméra",
+                "Supprimer TOUS les clips enregistrés (animaux compris) "
+                "dans :\n%s\n\nCette action est définitive." % dossier,
+                icon="warning"):
+            return
+        supprimes, echecs = 0, 0
+        for racine, _dossiers, fichiers in os.walk(dossier):
+            for nom in fichiers:
+                if nom.lower().endswith((".mp4", ".avi", ".mkv", ".mov")):
+                    try:
+                        os.remove(os.path.join(racine, nom))
+                        supprimes += 1
+                    except OSError:
+                        echecs += 1
+        if echecs:
+            messagebox.showwarning("Ziskbit · Caméra",
+                                   "%d clip(s) supprimé(s), %d en échec "
+                                   "(fichier en cours d'écriture ?)."
+                                   % (supprimes, echecs))
+        else:
+            messagebox.showinfo("Ziskbit · Caméra",
+                                "%d clip(s) supprimé(s)." % supprimes)
 
     def ouvrir_captures(self):
         config = lire_json(FICHIER_CAMERA)
@@ -520,7 +711,51 @@ class Parametres:
         self.statut_reveil = tk.Label(carte.content, text=" ", bg=PANEL, fg=MUTED,
                                       font=("Segoe UI", 9), wraplength=600, justify="left")
         self.statut_reveil.pack(anchor="w", pady=(8, 0))
+        self._carte_alertes_disques(page)
         return hote
+
+    def _carte_alertes_disques(self, parent):
+        """Seuil de l'alerte « disque presque plein » (ballon Windows).
+        Lu par le service stockage à chaque mesure : appliqué à chaud."""
+        carte = _carte(parent, "ALERTES DISQUES PLEINS")
+        tk.Label(carte.content, text="Un ballon Windows prévient quand un disque "
+                                     "surveillé (gestion réseau) dépasse ce taux de "
+                                     "remplissage. Appliqué immédiatement, sans "
+                                     "redémarrage.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        ligne = tk.Frame(carte.content, bg=PANEL)
+        ligne.pack(fill="x")
+        tk.Label(ligne, text="Seuil d'alerte (%)", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(side="left")
+        self.champ_seuil_disque = ttk.Entry(ligne, style="Champ.TEntry", width=6)
+        self.champ_seuil_disque.pack(side="left", padx=(10, 0))
+        config = lire_json(FICHIER_STOCKAGE)
+        self.champ_seuil_disque.insert(0, str(config.get("seuil_alerte", 95)))
+        PillButton(ligne, "Enregistrer", self.enregistrer_seuil_disque,
+                   variant="primary").pack(side="left", padx=(10, 0))
+        self.statut_seuil_disque = tk.Label(carte.content, text=" ", bg=PANEL,
+                                            fg=MUTED, font=("Segoe UI", 9))
+        self.statut_seuil_disque.pack(anchor="w", pady=(8, 0))
+
+    def enregistrer_seuil_disque(self):
+        try:
+            seuil = max(50, min(100, int(self.champ_seuil_disque.get())))
+        except ValueError:
+            self.statut_seuil_disque.configure(
+                text="Entrez un nombre entre 50 et 100.", fg=DANGER)
+            return
+        config = lire_json(FICHIER_STOCKAGE)
+        config["seuil_alerte"] = seuil
+        if not ecrire_json(FICHIER_STOCKAGE, config):
+            self.statut_seuil_disque.configure(
+                text="Écriture du fichier stockage.json impossible.", fg=DANGER)
+            return
+        self.champ_seuil_disque.delete(0, "end")
+        self.champ_seuil_disque.insert(0, str(seuil))
+        self.statut_seuil_disque.configure(
+            text="Seuil enregistré ✓ — appliqué dès la prochaine mesure.",
+            fg=MUTED)
 
     # ------------------------------------------------------------------
     #  Page Média
@@ -536,7 +771,24 @@ class Parametres:
                  justify="left").pack(anchor="w", pady=(4, 8))
         PillButton(carte.content, "Ouvrir Vidéos Discord",
                    self.ouvrir_videosdiscord, variant="accent").pack(anchor="w")
+
+        carte_photos = _carte(page, "IMPORT DES PHOTOS")
+        tk.Label(carte_photos.content, text="Importe les photos du téléphone "
+                                            "(dossier synchronisé par Syncthing), "
+                                            "triées et renommées à la date de prise de vue.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        PillButton(carte_photos.content, "Lancer l'import des photos",
+                   self.lancer_photos, variant="accent").pack(anchor="w")
         return hote
+
+    def lancer_photos(self):
+        script = Path(__file__).with_name("photos.py")
+        try:
+            subprocess.Popen([sys.executable, str(script)],
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError as exc:
+            messagebox.showerror("Ziskbit", "Lancement impossible : " + erreurs.court(exc))
 
     def ouvrir_videosdiscord(self):
         script = str(Path(__file__).with_name("videosdiscord_gui.py"))
@@ -714,7 +966,45 @@ class Parametres:
                  justify="left").pack(anchor="w", pady=(4, 8))
         PillButton(carte_lanceur.content, "Redémarrer le lanceur",
                    self.redemarrer_lanceur, variant="quiet").pack(anchor="w")
+        self._carte_a_propos(page)
         return hote
+
+    def _carte_a_propos(self, parent):
+        carte = _carte(parent, "À PROPOS")
+        version, datemaj = self._lire_version()
+        tk.Label(carte.content,
+                 text="Ziskbit %s — %s\nInstallation : %s"
+                      % (version or "—", datemaj or "",
+                         DOSSIER_RACINE),
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9),
+                 justify="left").pack(anchor="w", pady=(4, 0))
+
+    def _lire_version(self):
+        """Version et date, lues dans les [Variables] du skin déployé
+        (même source que le panneau), avec repli sur le dépôt."""
+        candidats = [
+            Path.home() / "Documents" / "Rainmeter" / "Skins" / "ZiskbitPanel"
+            / "ZiskbitPanel.ini",
+            DOSSIER_RACINE / "rainmeter" / "ZiskbitPanel.ini",
+        ]
+        for ini in candidats:
+            try:
+                brut = ini.read_bytes().decode("utf-16-le")
+            except (OSError, UnicodeDecodeError):
+                continue
+            variables = {}
+            dans_variables = False
+            for ligne in brut.splitlines():
+                ligne = ligne.strip()
+                if ligne.startswith("["):
+                    dans_variables = (ligne.lower() == "[variables]")
+                    continue
+                if dans_variables and "=" in ligne:
+                    cle, valeur = ligne.split("=", 1)
+                    variables[cle.strip()] = valeur.strip()
+            if variables.get("Version"):
+                return variables.get("Version", ""), variables.get("DateMaj", "")
+        return "", ""
 
     def ouvrir_journal(self):
         if not CHEMIN_JOURNAL.is_file():
