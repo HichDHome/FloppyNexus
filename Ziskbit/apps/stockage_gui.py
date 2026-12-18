@@ -25,13 +25,9 @@ import importlib.util
 import erreurs
 import interface
 
-BG = "#eff1f7"
-PANEL = "#ffffff"
-TEXT = "#202943"
-MUTED = "#78829a"
-ACCENT = "#5868f5"
-DANGER = "#d65e7c"
-LINE = "#e1e5ef"
+import ui_commun
+from ui_commun import RoundedPanel, PillButton, _iconer
+from ui_commun import BG, PANEL, TEXT, MUTED, DANGER, LINE  # alias historiques du kit
 COULEURS_BARRE = ["#3b82f6", "#14b8a6", "#9b59b6", "#f39c12"]
 DISQUES_DEFAUT = [
     {"nom": "Cloud (J)", "chemin": "\\\\SERVEUR\\j"},
@@ -41,111 +37,6 @@ import migration_appdata
 
 FICHIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit" / "stockage.json"
 PORT_DEFAUT = 8415
-
-
-def _round_points(x1, y1, x2, y2, radius):
-    r = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
-    return [x1+r,y1, x2-r,y1, x2-r/2,y1, x2,y1+r/2,
-            x2,y1+r, x2,y2-r, x2,y2-r/2, x2-r/2,y2,
-            x2-r,y2, x1+r,y2, x1+r/2,y2, x1,y2-r/2,
-            x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
-
-
-def _iconer(fenetre, fichier, identifiant):
-    try:
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
-    except Exception:
-        pass
-    ico = Path(__file__).with_name(fichier)
-    if ico.is_file():
-        try:
-            fenetre.iconbitmap(default=str(ico))
-        except tk.TclError:
-            pass
-
-
-class RoundedPanel(tk.Frame):
-    def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
-        self.fill, self.pad, self.radius, self.shadow = fill, pad, radius, shadow
-        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
-        self.canvas.pack(fill="both", expand=True)
-        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
-        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
-        self.canvas.bind("<Configure>", self._resize)
-        self.content.bind("<Configure>", self._content_resize)
-        self._background = []
-
-    def _content_resize(self, event=None):
-        height = self.content.winfo_reqheight() + self.pad * 2 + 5
-        if abs(self.canvas.winfo_height() - height) > 2:
-            self.canvas.configure(height=height)
-        self._draw()
-
-    def _resize(self, event):
-        self.canvas.coords(self.window, self.pad, self.pad)
-        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
-        self._draw(event.width, event.height)
-
-    def _draw(self, width=None, height=None):
-        width = width or self.canvas.winfo_width()
-        height = height or self.canvas.winfo_height()
-        if width < 3 or height < 3:
-            return
-        for item in self._background:
-            self.canvas.delete(item)
-        self._background.clear()
-        if self.shadow:
-            shadow_id = self.canvas.create_polygon(
-                *_round_points(3, 5, width-3, height-2, self.radius),
-                smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
-            self._background.append(shadow_id)
-        panel_id = self.canvas.create_polygon(
-            *_round_points(2, 1, width-4, height-6, self.radius),
-            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
-        self._background.append(panel_id)
-        if self.shadow:
-            self.canvas.tag_lower(shadow_id)
-            self.canvas.tag_raise(panel_id, shadow_id)
-        self.canvas.tag_raise(self.window, panel_id)
-
-
-class PillButton(tk.Canvas):
-    PALETTES = {
-        "accent": ("#5868f5", "#ffffff"),
-        "primary": ("#202943", "#ffffff"),
-        "quiet": ("#eff1f7", "#303b58"),
-        "danger": ("#fdeef1", "#b3392f"),
-        "retro": ("#edf4d8", "#52652a"),
-    }
-
-    def __init__(self, parent, text, command, variant="quiet", width=None, height=36):
-        self.label, self.command, self.variant = text, command, variant
-        self.button_width = width or max(72, len(text) * 7 + 28)
-        self.button_height = height
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
-                         highlightthickness=0, bd=0, cursor="hand2")
-        self._paint(False)
-        self.bind("<Enter>", lambda _e: self._paint(True))
-        self.bind("<Leave>", lambda _e: self._paint(False))
-        self.bind("<ButtonRelease-1>", self._click)
-
-    def _paint(self, hover):
-        bg, fg = self.PALETTES[self.variant]
-        if hover:
-            bg = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0", "danger": "#f9dde2", "retro": "#e3edc5"}[self.variant]
-        self.delete("all")
-        self.create_polygon(*_round_points(1, 1, self.button_width-1, self.button_height-1, self.button_height/2),
-                            smooth=True, splinesteps=16, fill=bg, outline="")
-        self.create_text(self.button_width/2, self.button_height/2, text=self.label,
-                         fill=fg, font=("Segoe UI Semibold", 9))
-
-    def _click(self, _event):
-        if self.command:
-            self.command()
 
 
 def service_voisin():

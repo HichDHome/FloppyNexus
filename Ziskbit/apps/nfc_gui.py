@@ -35,13 +35,9 @@ try:
 except Exception:
     qrcode = None
 
-BG = "#eff1f7"
-PANEL = "#ffffff"
-TEXT = "#202943"
-MUTED = "#78829a"
-ACCENT = "#5868f5"
-DANGER = "#d65e7c"
-LINE = "#e1e5ef"
+import ui_commun
+from ui_commun import RoundedPanel, PillButton, _iconer
+from ui_commun import BG, PANEL, TEXT, MUTED, DANGER, LINE  # alias historiques du kit
 
 # Bulles du volet : une bulle par action, jaquette grande et lisible
 # (environ 4 fois l'ancienne vignette de 44x66).
@@ -49,28 +45,6 @@ LARGEUR_BULLE = 212
 IMAGE_LARGEUR = 184
 IMAGE_HAUTEUR = 276
 IMAGE_VIDE = 140            # hauteur du cadre quand il n'y a pas d'image
-
-
-def _round_points(x1, y1, x2, y2, radius):
-    r = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
-    return [x1+r,y1, x2-r,y1, x2-r/2,y1, x2,y1+r/2,
-            x2,y1+r, x2,y2-r, x2,y2-r/2, x2-r/2,y2,
-            x2-r,y2, x1+r,y2, x1+r/2,y1, x1,y2-r/2,
-            x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
-
-
-def _iconer(fenetre, fichier, identifiant):
-    try:
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
-    except Exception:
-        pass
-    ico = Path(__file__).with_name(fichier)
-    if ico.is_file():
-        try:
-            fenetre.iconbitmap(default=str(ico))
-        except tk.TclError:
-            pass
 
 
 def charger_serveur():
@@ -109,90 +83,6 @@ def journaliser_volet(message: str) -> None:
                 fh.write(f"{horodatage} [volet] {ligne}\n")
     except OSError:
         pass
-
-
-class RoundedPanel(tk.Frame):
-    def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
-        self.fill, self.pad, self.radius, self.shadow = fill, pad, radius, shadow
-        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
-        self.canvas.pack(fill="both", expand=True)
-        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
-        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
-        self.canvas.bind("<Configure>", self._resize)
-        self.content.bind("<Configure>", self._content_resize)
-        self._background = []
-
-    def _content_resize(self, event=None):
-        height = self.content.winfo_reqheight() + self.pad * 2 + 5
-        if abs(self.canvas.winfo_height() - height) > 2:
-            self.canvas.configure(height=height)
-        self._draw()
-
-    def _resize(self, event):
-        self.canvas.coords(self.window, self.pad, self.pad)
-        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
-        self._draw(event.width, event.height)
-
-    def _draw(self, width=None, height=None):
-        width = width or self.canvas.winfo_width()
-        height = height or self.canvas.winfo_height()
-        if width < 3 or height < 3:
-            return
-        for item in self._background:
-            self.canvas.delete(item)
-        self._background.clear()
-        if self.shadow:
-            shadow_id = self.canvas.create_polygon(
-                *_round_points(3, 5, width-3, height-2, self.radius),
-                smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
-            self._background.append(shadow_id)
-        panel_id = self.canvas.create_polygon(
-            *_round_points(2, 1, width-4, height-6, self.radius),
-            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
-        self._background.append(panel_id)
-        if self.shadow:
-            self.canvas.tag_lower(shadow_id)
-            self.canvas.tag_raise(panel_id, shadow_id)
-        self.canvas.tag_raise(self.window, panel_id)
-
-
-class PillButton(tk.Canvas):
-    PALETTES = {
-        "accent": ("#5868f5", "#ffffff"),
-        "primary": ("#202943", "#ffffff"),
-        "quiet": ("#eff1f7", "#303b58"),
-        "danger": ("#fdeef1", "#b3392f"),
-        "retro": ("#edf4d8", "#52652a"),
-    }
-
-    def __init__(self, parent, text, command, variant="quiet", width=None, height=36,
-                 police=10):
-        self.label, self.command, self.variant = text, command, variant
-        self.police = police
-        self.button_width = width or max(72, len(text) * 7 + 28)
-        self.button_height = height
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
-                         highlightthickness=0, bd=0, cursor="hand2")
-        self._paint(False)
-        self.bind("<Enter>", lambda _e: self._paint(True))
-        self.bind("<Leave>", lambda _e: self._paint(False))
-        self.bind("<Button-1>", lambda _e: self.command())
-
-    def _paint(self, survol):
-        fond, texte = self.PALETTES[self.variant]
-        if survol:
-            fond = "#4350d8" if self.variant == "accent" else "#e3e8f5"
-        self.delete("all")
-        w, h = self.button_width, self.button_height
-        r = h / 2
-        self.create_polygon(r,0, w-r,0, w-r/2,0, w,r/2, w,h-r/2, w-r/2,h,
-                            r,h, r/2,h, 0,h-r/2, 0,r/2, 0,r/2, r/2,0,
-                            smooth=True, fill=fond, outline="")
-        self.create_text(w/2, h/2, text=self.label, fill=texte,
-                         font=("Segoe UI", self.police, "bold"))
 
 
 def copier_presse_papiers(texte: str, racine=None) -> tuple[bool, str]:
@@ -439,23 +329,23 @@ class TagsNfc:
         for colonne in range(3):
             boutons.columnconfigure(colonne, weight=1)
         PillButton(boutons, "Tester", lambda n=nom: self.tester(n),
-                   width=86, height=26, police=8).grid(row=0, column=0, columnspan=3,
+                   width=86, height=26).grid(row=0, column=0, columnspan=3,
                                                        sticky="ew", pady=(0, 3))
         PillButton(boutons, "Copier l'URL", lambda u=url: self.copier(u),
-                   width=86, height=26, police=8).grid(row=1, column=0, columnspan=3,
+                   width=86, height=26).grid(row=1, column=0, columnspan=3,
                                                        sticky="ew", pady=(0, 3))
         PillButton(boutons, "Imprimer le QR", lambda n=nom, u=url: self.imprimer_qr(n, u),
-                   width=86, height=26, police=8).grid(row=2, column=0, columnspan=3,
+                   width=86, height=26).grid(row=2, column=0, columnspan=3,
                                                        sticky="ew", pady=(0, 3))
         PillButton(boutons, "Renommer", lambda n=nom: self.renommer(n),
-                   width=58, height=26, police=8).grid(row=3, column=0, sticky="ew")
+                   width=58, height=26).grid(row=3, column=0, sticky="ew")
         bouton_jaquette = PillButton(boutons, "Jaquette", lambda: None,
-                                     width=58, height=26, police=8)
+                                     width=58, height=26)
         bouton_jaquette.command = (lambda n=nom, a=action, b=bouton_jaquette:
                                    self.jaquette_menu(n, a, b))
         bouton_jaquette.grid(row=3, column=1, sticky="ew", padx=(2, 2))
         PillButton(boutons, "Supprimer", lambda n=nom: self.supprimer(n),
-                   variant="danger", width=58, height=26, police=8
+                   variant="danger", width=58, height=26
                    ).grid(row=3, column=2, sticky="ew")
         return bulle
 
