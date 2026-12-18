@@ -1516,14 +1516,14 @@ class VoletMidi:
         if (actuel and entry.get() == actuel) or not entry.get().strip():
             entry.delete(0, "end")
             entry.insert(0, texte)
-            entry.config(fg=MUTED)
+            entry.config(foreground=MUTED)
         entry._placeholder = texte
 
     def _retire_placeholder(self, entry):
         actuel = getattr(entry, "_placeholder", "")
         if actuel and entry.get() == actuel:
             entry.delete(0, "end")
-        entry.config(fg=TEXT)
+        entry.config(foreground=TEXT)
 
     def _valeur_champ(self, entry) -> str:
         actuel = getattr(entry, "_placeholder", "")
@@ -1531,7 +1531,7 @@ class VoletMidi:
 
     def _remplit(self, entry, valeur):
         entry.delete(0, "end")
-        entry.config(fg=TEXT)
+        entry.config(foreground=TEXT)
         if valeur:
             entry.insert(0, str(valeur))
 
