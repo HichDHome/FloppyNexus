@@ -491,6 +491,15 @@ def piloter_voicemeeter(entry, valeur=None):
                 f"Paramètre Voicemeter refusé : {parametre} — rouvre le sélecteur "
                 "« Liste Voicemeter… » du volet pour choisir un paramètre valide."
             )
+        if valeur is not None and parametre.lower().endswith(".gain") \
+                and "eq" not in parametre.lower():
+            # Butée basse = vrai silence : -60 dB laisse passer un soupçon
+            # de signal, on coupe donc aussi le Mute du strip/bus. Remonter
+            # le fader au-dessus de 0 le remet. Échec ignoré : la cible n'a
+            # pas forcément de Mute.
+            muet = parametre[:-len(".gain")] + ".Mute"
+            dll.Voicemeeter_SetParameterFloat(
+                muet.encode("utf-8"), ctypes.c_float(1.0 if int(valeur) <= 0 else 0.0))
 
 
 COMMANDES_OBS = ("scene", "record", "stream", "mute", "volume", "replay")
