@@ -1497,7 +1497,11 @@ class MoteurMidi:
                 for (identifiant, control_id), (entry, valeur) in en_attente.items():
                     executer_action(entry, identifiant, control_id, self.dernier_badge,
                                     valeur=valeur, continu=True)
-            time.sleep(0.02)
+            # Pause courte (5 ms) : la réactivité geste → action dépend de
+            # cette boucle. 20 ms se sentait sur un balayage de fader rapide ;
+            # 5 ms garde un CPU négligeable (iter_pending sans message coûte
+            # presque rien) et divise la latence de lecture par 4.
+            time.sleep(0.005)
 
 
 # ---------------------------------------------------------------------------

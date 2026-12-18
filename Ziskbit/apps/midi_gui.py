@@ -2236,7 +2236,11 @@ class VoletMidi:
                 pass
         finally:
             try:
-                self.root.after(120, self._poll)
+                # 40 ms : le retour visuel (lueur/bulle sur le contrôleur)
+                # suit le geste. Les redessins restent gardés par empreinte
+                # dans _rafraichir_apres_poll, donc un poll rapide ne coûte
+                # presque rien quand rien ne bouge.
+                self.root.after(40, self._poll)
             except Exception:
                 pass
 
@@ -2249,8 +2253,8 @@ class VoletMidi:
         self._rafraichir_journal()
         activite = (self.dernier_etat.get("activite") or {}).get(self.identifiant) or {}
         # Empreinte sur les VALEURS seulement : le champ « age » du service
-        # change en permanence et déclenchait un redessin complet toutes les
-        # 120 ms pendant 60 s après chaque toucher, même sans mouvement.
+        # change en permanence et déclencherait un redessin complet à chaque
+        # tour du poll, même sans mouvement.
         empreinte = json.dumps(
             {k: v.get("valeur") for k, v in activite.items()}, sort_keys=True)
         # + l'écran LCD : banque, profil, dernier badge, dernier message récent.
