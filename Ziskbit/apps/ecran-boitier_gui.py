@@ -173,6 +173,7 @@ class OutilEcran:
 
 def main() -> None:
     root = tk.Tk()
+    root.title("Ziskbit · Écran du boîtier")
     OutilEcran(root)
     root.mainloop()
 

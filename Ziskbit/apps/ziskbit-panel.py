@@ -125,6 +125,61 @@ def journaliser(message):
         pass
 
 
+# --- Bascule vers une fenêtre déjà ouverte -----------------------------
+# Chaque volet lancé depuis le panel a un titre de fenêtre
+# caractéristique. Si une fenêtre visible correspond déjà, on la
+# restaure au premier plan au lieu de relancer une seconde instance
+# (configuration et vidéosurveillance partagent le même volet).
+CIBLES_FENETRE = {
+    "lighting": ("Ziskbit · Éclairage",),
+    "climate": ("Ziskbit · Climat",),
+    "generateur": ("Générateur de lancements - Ziskbit",),
+    "nfc": ("Ziskbit · Tags NFC",),
+    "c411-gui": ("Ziskbit · Surveillance C411",),
+    "stockage": ("Ziskbit · Gestion réseau",),
+    "configuration": ("Ziskbit · Paramètres",),
+    "videosurveillance": ("Ziskbit · Paramètres",),
+    "telephone-assistant": ("Ziskbit · Assistant téléphone",),
+    "midi": ("Ziskbit · MIDI",),
+    "ecran-boitier": ("Ziskbit · Écran du boîtier",),
+    "captures": ("CAMIP",),          # Explorateur du dossier captures
+}
+
+_ENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p,
+                               ctypes.c_void_p)
+
+
+def _fenetre_ouverte(signatures):
+    """HWND d'une fenêtre visible dont le titre contient une signature,
+    ou None si aucune ne correspond."""
+    user32 = ctypes.windll.user32
+    trouvees = []
+    signatures_base = tuple(s.lower() for s in signatures)
+
+    @_ENUMPROC
+    def _enum(hwnd, _lparam):
+        if user32.IsWindowVisible(hwnd):
+            longueur = user32.GetWindowTextLengthW(hwnd)
+            if longueur > 0:
+                tampon = ctypes.create_unicode_buffer(longueur + 1)
+                user32.GetWindowTextW(hwnd, tampon, longueur + 1)
+                if any(s in tampon.value.lower()
+                       for s in signatures_base):
+                    trouvees.append(hwnd)
+        return True
+
+    user32.EnumWindows(_enum, 0)
+    return trouvees[0] if trouvees else None
+
+
+def _basculer_fenetre(hwnd):
+    """Ramène une fenêtre au premier plan (restaurée si réduite)."""
+    user32 = ctypes.windll.user32
+    user32.ShowWindow(hwnd, 9)               # SW_RESTORE
+    if not user32.SetForegroundWindow(hwnd):
+        user32.FlashWindow(hwnd, True)
+
+
 def _get_json(url, timeout=2):
     with urllib.request.urlopen(url, timeout=timeout) as reponse:
         return json.loads(reponse.read().decode("utf-8"))
@@ -2388,6 +2443,14 @@ class Panneau:
 
     def _lancer_module(self, module):
         journaliser("Carte : module %s" % module)
+        signatures = CIBLES_FENETRE.get(module)
+        if signatures:
+            hwnd = _fenetre_ouverte(signatures)
+            if hwnd:
+                journaliser("Carte : module %s déjà ouvert — bascule"
+                            % module)
+                _basculer_fenetre(hwnd)
+                return
         try:
             subprocess.Popen([LANCEUR, str(CHEMIN_LAUNCH), module],
                              close_fds=True, creationflags=DETACHE)
