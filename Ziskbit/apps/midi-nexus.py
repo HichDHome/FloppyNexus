@@ -695,8 +695,12 @@ def piloter_lampe(entry, valeur=None):
     global _LAMPE_CIBLE, _LAMPE_THREAD
     args = str(entry.get("args") or "").strip().lower().replace(",", ".")
     parametre = parametre_lampe(entry)
-    if parametre == "onoff" and est_toggle(args):
+    if parametre == "onoff" and (est_toggle(args)
+                                 or (valeur is None and not args)):
         # Bouton on/off : chaque appui inverse l'etat general des lampes.
+        # Un bouton (pad, note MIDI) arrive SANS valeur : Détail vide ou
+        # « toggle » veulent dire la même chose — on/off à chaque appui.
+        # Un knob/fader, lui, arrive avec une valeur (0-127 → 0-100 %).
         with _LAMPE_VERROU:
             _LAMPE_CIBLE = (parametre, "toggle")
         if _LAMPE_THREAD is None:
@@ -710,8 +714,9 @@ def piloter_lampe(entry, valeur=None):
             niveau = max(0, min(int(plafond), int(float(args) * plafond)))
         except ValueError:
             raise RuntimeError(
-                f"Pour les lampes : laisse Arguments vide pour piloter « {parametre} » "
-                "avec un knob/fader, ou mets une valeur fixe (0-100, teinte 0-360)."
+                f"Pour les lampes avec un knob/fader : Détail vide = réglage direct "
+                f"(0-127 → 0-100 %), ou une valeur fixe (0-100, teinte 0-360). "
+                f"Pour un bouton « {parametre} », Détail vide ou « toggle » = on/off à chaque appui."
             )
     else:
         niveau = int(round(max(0, min(127, int(valeur))) * plafond / 127.0))
