@@ -27,6 +27,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 import urllib.parse
@@ -512,23 +513,13 @@ def _appid_steam_par_nom(nom: str, timeout: int = 8) -> str:
         return ""
 
 
-def telecharger_jaquette(nom_action: str, nom_jeu: str = "",
-                         appid: str = "", timeout: int = 8) -> Path | None:
-    """Enregistre la jaquette du jeu dans disquettes/<nom_action>/.
+def enregistrer_jaquette(nom_action: str, donnees: bytes) -> Path | None:
+    """Ecrit des donnees image comme jaquette de l'action (PNG si Pillow).
 
-    Sources, dans l'ordre : jaquette Steam de l'appid, sinon premier
-    resultat d'une recherche du nom sur la boutique Steam (couvre aussi
-    les jeux GOG, Epic, Amazon... passes par Playnite). Convertit en PNG
-    avec Pillow ; sans Pillow, garde le JPEG d'origine, que le telephone
-    affiche pareil. Renvoie le chemin ecrit, ou None (jamais d'erreur
-    bloquante : la jaquette est un plus, pas une condition).
+    Renvoie le chemin ecrit, ou None. Sans Pillow, les donnees brutes
+    sont gardees telles quelles (JPEG Steam, PNG ou ICO) : le
+    navigateur du telephone les affiche quand meme.
     """
-    donnees = _donnees_jaquette_steam(appid, timeout=timeout)
-    if donnees is None and nom_jeu:
-        donnees = _donnees_jaquette_steam(_appid_steam_par_nom(nom_jeu, timeout=timeout),
-                                          timeout=timeout)
-    if donnees is None:
-        return None
     dossier = DOSSIER / "disquettes" / nom_action
     try:
         dossier.mkdir(parents=True, exist_ok=True)
@@ -549,6 +540,244 @@ def telecharger_jaquette(nom_action: str, nom_jeu: str = "",
             return None
     log(f"Jaquette enregistree pour '{nom_action}' : {chemin.name}")
     return chemin
+
+
+def telecharger_jaquette(nom_action: str, nom_jeu: str = "",
+                         appid: str = "", timeout: int = 8) -> Path | None:
+    """Enregistre la jaquette du jeu dans disquettes/<nom_action>/.
+
+    Sources, dans l'ordre : jaquette Steam de l'appid, sinon premier
+    resultat d'une recherche du nom sur la boutique Steam (couvre aussi
+    les jeux GOG, Epic, Amazon... passes par Playnite). Convertit en PNG
+    avec Pillow ; sans Pillow, garde le JPEG d'origine, que le telephone
+    affiche pareil. Renvoie le chemin ecrit, ou None (jamais d'erreur
+    bloquante : la jaquette est un plus, pas une condition).
+    """
+    donnees = _donnees_jaquette_steam(appid, timeout=timeout)
+    if donnees is None and nom_jeu:
+        donnees = _donnees_jaquette_steam(_appid_steam_par_nom(nom_jeu, timeout=timeout),
+                                          timeout=timeout)
+    if donnees is None:
+        return None
+    return enregistrer_jaquette(nom_action, donnees)
+
+
+# ---------------------------------------------------------------------
+#  Pictogrammes des programmes et des liens web
+# ---------------------------------------------------------------------
+def _icone_exe(chemin_exe: str, taille: int = 256) -> bytes | None:
+    """Icone integree d'un programme Windows, en PNG (via l'API Windows).
+
+    PrivateExtractIconsW recupere la grande icone (256 px si le programme
+    en embarque une), GetDIBits lit les pixels ; Pillow recompose l'image.
+    Renvoie None si le fichier n'a pas d'icone ou si Pillow manque.
+    """
+    if os.name != "nt" or not chemin_exe:
+        return None
+    try:
+        from PIL import Image
+    except Exception:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class ICONINFO(ctypes.Structure):
+            _fields_ = [("fIcon", wintypes.BOOL), ("xHotspot", wintypes.DWORD),
+                        ("yHotspot", wintypes.DWORD), ("hbmMask", wintypes.HBITMAP),
+                        ("hbmColor", wintypes.HBITMAP)]
+
+        class BITMAP(ctypes.Structure):
+            _fields_ = [("bmType", wintypes.LONG), ("bmWidth", wintypes.LONG),
+                        ("bmHeight", wintypes.LONG), ("bmWidthBytes", wintypes.LONG),
+                        ("bmPlanes", wintypes.WORD), ("bmBitsPixel", wintypes.WORD),
+                        ("bmBits", ctypes.c_void_p)]
+
+        class BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
+                        ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
+                        ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                        ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                        ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
+                        ("biClrImportant", wintypes.DWORD)]
+
+        class BITMAPINFO(ctypes.Structure):
+            _fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
+
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+        # Prototypes obligatoires : sans argtypes, ctypes convertit les
+        # handles 64 bits (HDC, HBITMAP...) en int 32 bits -> OverflowError.
+        user32.GetDC.restype = wintypes.HDC
+        user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+        gdi32.GetDIBits.argtypes = [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT,
+                                    wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p,
+                                    wintypes.UINT]
+        gdi32.GetObjectW.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p]
+        gdi32.DeleteObject.argtypes = [wintypes.HANDLE]
+        user32.GetIconInfo.argtypes = [wintypes.HICON, ctypes.POINTER(ICONINFO)]
+        user32.DestroyIcon.argtypes = [wintypes.HICON]
+        user32.PrivateExtractIconsW.argtypes = [wintypes.LPCWSTR, ctypes.c_int,
+                                                ctypes.c_int, ctypes.c_int,
+                                                ctypes.POINTER(wintypes.HICON),
+                                                ctypes.POINTER(wintypes.UINT),
+                                                wintypes.UINT, wintypes.UINT]
+
+        hicons = (wintypes.HICON * 1)()
+        identifiants = (wintypes.UINT * 1)()
+        nombre = user32.PrivateExtractIconsW(str(chemin_exe), 0, taille, taille,
+                                             hicons, identifiants, 1, 0)
+        if nombre == 0:
+            return None
+        info = ICONINFO()
+        if not user32.GetIconInfo(hicons[0], ctypes.byref(info)):
+            user32.DestroyIcon(hicons[0])
+            return None
+        try:
+            if not info.hbmColor:
+                return None  # icone monochrome : on laisse tomber
+            bmp = BITMAP()
+            if not gdi32.GetObjectW(info.hbmColor, ctypes.sizeof(bmp), ctypes.byref(bmp)):
+                return None
+            largeur, hauteur = bmp.bmWidth, bmp.bmHeight
+            entete = BITMAPINFO()
+            entete.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+            entete.bmiHeader.biWidth = largeur
+            entete.bmiHeader.biHeight = -hauteur    # ligne du haut d'abord
+            entete.bmiHeader.biPlanes = 1
+            entete.bmiHeader.biBitCount = 32
+            entete.bmiHeader.biCompression = 0      # BI_RGB
+            tampon = ctypes.create_string_buffer(largeur * hauteur * 4)
+            hdc = user32.GetDC(None)
+            try:
+                lues = gdi32.GetDIBits(hdc, info.hbmColor, 0, hauteur,
+                                       tampon, ctypes.byref(entete), 0)
+            finally:
+                user32.ReleaseDC(None, hdc)
+            if lues == 0:
+                return None
+            image = Image.frombytes("RGBA", (largeur, hauteur),
+                                    tampon.raw, "raw", "BGRA")
+            sortie = io.BytesIO()
+            image.save(sortie, "PNG")
+            return sortie.getvalue()
+        finally:
+            gdi32.DeleteObject(info.hbmMask)
+            gdi32.DeleteObject(info.hbmColor)
+            user32.DestroyIcon(hicons[0])
+    except Exception as exc:
+        log(f"Icône de '{chemin_exe}' impossible : {exc}")
+        return None
+
+
+def _premier_exe(run) -> str:
+    """Chemin du premier programme executable d'une action, sinon ''."""
+    if not isinstance(run, list):
+        return ""
+    for element in run:
+        candidat = str(element).strip().strip('"')
+        if not candidat:
+            continue
+        chemin = Path(candidat)
+        if not chemin.is_absolute():
+            chemin = Path(shutil.which(candidat) or "")
+        if chemin.suffix.lower() == ".exe" and chemin.is_file():
+            return str(chemin)
+    return ""
+
+
+def picto_depuis_favicon(url: str, timeout: int = 8) -> bytes | None:
+    """Icone d'un site web (favicon), en bytes, ou None."""
+    domaine = urllib.parse.urlparse(url).netloc.split("@")[-1]
+    if not domaine:
+        return None
+    modeles = ("https://www.google.com/s2/favicons?domain={d}&sz=128",
+               "https://icons.duckduckgo.com/ip3/{d}.ico")
+    for modele in modeles:
+        try:
+            donnees = _requete(modele.format(d=urllib.parse.quote(domaine)),
+                               timeout=timeout)
+        except Exception:
+            continue
+        if not donnees or len(donnees) < 100:
+            continue
+        try:
+            from PIL import Image
+            with Image.open(io.BytesIO(donnees)) as image:
+                if max(image.size) < 32:
+                    continue    # icone par defaut 16 px : pas utile
+        except Exception:
+            continue
+        return donnees
+    return None
+
+
+def _composer_picto(donnees: bytes) -> bytes | None:
+    """Icone carree centree sur un fond portrait 600x900 (couleur dominante)."""
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(donnees)) as source:
+            source.load()
+            icone = source.convert("RGBA")   # palette -> RGBA, sans perte
+            echantillon = icone.resize((1, 1))
+            r, v, b, _a = echantillon.getpixel((0, 0))
+            fond = (r // 4, v // 4, b // 4)
+            toile = Image.new("RGB", (600, 900), fond)
+            grand = icone.copy()
+            grand.thumbnail((360, 360))
+            toile.paste(grand, ((600 - grand.width) // 2,
+                                (900 - grand.height) // 2 - 30), grand)
+            sortie = io.BytesIO()
+            toile.save(sortie, "PNG")
+            return sortie.getvalue()
+    except Exception as exc:
+        log(f"Pictogramme impossible : {exc}")
+        return None
+
+
+def jaquette_action(nom_action: str, action: dict, timeout: int = 8) -> Path | None:
+    """Jaquette ou pictogramme d'une action, selon son type.
+
+    Jeux (steam, xbox, lien Playnite) : jaquette de la boutique Steam
+    (appid direct, sinon recherche du nom). Programmes : icone extraite
+    du fichier .exe. Autres liens web : favicon du site. Renvoie le
+    chemin ecrit, ou None.
+    """
+    type_action = str((action or {}).get("type", "script")).lower()
+    if type_action == "steam":
+        chemin = telecharger_jaquette(
+            nom_action, nom_jeu=nom_action.replace("-", " "),
+            appid=str(action.get("appid", "")).strip(), timeout=timeout)
+        if chemin:
+            return chemin
+    elif type_action == "xbox":
+        chemin = telecharger_jaquette(
+            nom_action,
+            nom_jeu=str(action.get("name", "")).strip() or nom_action.replace("-", " "),
+            timeout=timeout)
+        if chemin:
+            return chemin
+    elif type_action == "url":
+        url = str(action.get("url", ""))
+        if url.startswith("playnite://"):
+            chemin = telecharger_jaquette(nom_action,
+                                          nom_jeu=nom_action.replace("-", " "),
+                                          timeout=timeout)
+            if chemin:
+                return chemin
+        else:
+            donnees = picto_depuis_favicon(url, timeout=timeout)
+            if donnees:
+                return enregistrer_jaquette(nom_action, donnees)
+    else:
+        chemin_exe = _premier_exe(action.get("run") if isinstance(action, dict) else None)
+        if chemin_exe:
+            icone = _icone_exe(chemin_exe, taille=256)
+            if icone:
+                picto = _composer_picto(icone)
+                if picto:
+                    return enregistrer_jaquette(nom_action, picto)
+    return None
 
 
 if __name__ == "__main__":

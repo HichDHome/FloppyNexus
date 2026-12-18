@@ -389,36 +389,23 @@ def chemin_jaquette(nom: str) -> Path | None:
 
 
 def assurer_jaquette(nom: str, action: dict) -> Path | None:
-    """Jaquette de l'action, telechargee a la demande si absente.
+    """Jaquette ou pictogramme de l'action, telecharges a la demande.
 
-    Sources : appid Steam direct, sinon recherche du nom sur la boutique
-    Steam (couvre les jeux GOG/Epic/Amazon passes par Playnite).
+    Jeux : jaquette de la boutique Steam ; programmes : icone du .exe ;
+    liens web : favicon du site (voir nfc-biblio.jaquette_action).
     Best effort : renvoie None sans jamais bloquer la page si le
-    telechargement echoue ; les programmes et liens hors jeux n'ont
-    pas de jaquette.
+    telechargement echoue ; un echec n'est pas retente dans la session.
     """
     chemin = chemin_jaquette(nom)
     if chemin is not None:
         return chemin
     if nom in _JAQUETTES_RATEES or not isinstance(action, dict):
         return None
-    type_action = str(action.get("type", "script")).lower()
-    appid = ""
-    nom_jeu = ""
-    if type_action == "steam":
-        appid = str(action.get("appid", "")).strip()
-        nom_jeu = nom.replace("-", " ")
-    elif type_action == "xbox":
-        nom_jeu = str(action.get("name", "")).strip() or nom.replace("-", " ")
-    elif type_action == "url" and str(action.get("url", "")).startswith("playnite://"):
-        nom_jeu = nom.replace("-", " ")
-    else:
-        return None  # programmes, scripts et liens hors jeux
     try:
         if str(DOSSIER) not in sys.path:
             sys.path.insert(0, str(DOSSIER))
         import nfc_biblio
-        chemin = nfc_biblio.telecharger_jaquette(nom, nom_jeu=nom_jeu, appid=appid)
+        chemin = nfc_biblio.jaquette_action(nom, action)
     except Exception as exc:
         log(f"Jaquette '{nom}' impossible : {exc}")
         chemin = None
