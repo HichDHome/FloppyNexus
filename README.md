@@ -49,6 +49,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 - À l'insertion d'une clé, il cherche un **`launch.cfg`** à sa racine (ou dans `CAM IP\`). Selon le `type=` déclaré, il lance le programme, l'URL, le jeu Steam/Xbox ou le flux caméra.
 - Au **retrait** de la clé, les effets liés (musique, journal de détection) s'arrêtent proprement.
 - Le **menu clic droit** de l'icône donne accès aux applications permanentes (lampe, climat, caméra, mode cours, écrans, gestion réseau, NFC) et au journal.
+- **L'icône de la zone de notification est animée par état** : une disquette dessinée en GDI (corps en dégradé, volet métallique avec reflet, étiquette lisible même en 16 px) dont le **bandeau et la fente changent de couleur** selon ce qui se passe — **vert fixe** en veille, **ambre pulsant** quand une disquette est insérée (en attente de choix), **comète cyan** pendant le traitement d'un lancement, **rouge clignotant** en cas d'erreur. Les ~17 icônes des animations sont rendues une seule fois puis mises en cache, et le minuteur (350 ms) ne travaille qu'en état animé : l'animation ne coûte rien en veille.
 
 Chaque fonctionnalité est isolée dans son propre script : insérer une disquette ne lance jamais rien d'autre que ce que le `.cfg` décrit. À l'insertion, un **ballon Windows** annonce la disquette détectée et son mode (« lancement du mode exe », « steam »…).
 
@@ -296,6 +297,7 @@ Il réplique tout le panneau :
 
 - **En-tête** : horloge + date en français, **météo animée** (pictogrammes dessinés sur mesure en PIL, 30 i/s par condition : soleil, nuages, pluie, neige, orage, brume — plus fluides que les PNG du skin), **jauges CPU / RAM / GPU** antialiasées avec températures, **pastilles vert/rouge des 5 services** (`/sante` du superviseur) ;
 - **Cartes** (grille 2 colonnes, comme le skin) : Éclairage, Climatisation, Caméra IP (captures + configuration), Lanceur (générateur, NFC, tray, journal), Surveillance C411 (vitesse qBittorrent en direct), **Gestion réseau** (les 4 disques avec barre de remplissage, cliquables → Explorateur, **débit réseau ↓/↑** en direct), **MIDI** (banque · profil, badges M-Audio/Arturia cliquables, 4 faders et 4 knobs **temps réel** — `midi-nexus` interrogé à 4 Hz comme le skin, affichage à 10 Hz, barres déplacées en place sans recréation) et Fiches-révision ;
+- **Pictos de cartes photoréalistes et animés** (`PictosVifs` dans `ui_commun.py`) : chaque carte porte une **tuile en dégradé avec bevel et gloss** ornée d'un **objet dessiné en PIL** — ampoule Edison dont le souffle lumineux respire (Éclairage), flamme qui vacille (Climatisation), reflex avec objectif (Caméra), foyer incandescent — **48 frames par picto (2,4 s à 20 i/s)**, générées une fois en tâche de fond puis lues par une boucle partagée. Les badges **TFP et Arturia** de la carte MIDI utilisent les **vraies photos du matériel** (`materiel/`, recadrées en carré, masque arrondi, voile violet si actif) avec repli sur les glyphes dessinés si la photo manque. Tout est calibré pour rester lisible à 40 px ;
 - **Actions** : chaque bouton appelle le lanceur existant exactement comme Rainmeter (`lance-silencieux.exe` + `Launch.py` du skin) — aucun doublon de logique.
 
 Lancement : `pythonw apps\ziskbit-panel.py` (raccourci démarrage, comme le skin). Journal : `%TEMP%\ziskbit-panel.log`. Le skin Rainmeter reste installé en secours : **bascule et retour arrière en une minute** (fermer le panneau, recharger le skin). Pistes pour réduire encore la mémoire de ce panneau dans [Pistes et idées d'améliorations à venir](#pistes-et-idées-daméliorations-à-venir), bloc « Encore moins glouton ».
@@ -400,7 +402,10 @@ skin, bulles de notification), **Appareils** (écran du boîtier),
 DPAPI, dossier des clips), **Réseau** (Wake-on-LAN), **Média** (vidéos
 Discord), **Sécurité** et **Système & aide** (journal, tutoriels,
 redémarrage du lanceur). Les outils rapides de l'ancien panneau y ont
-tous migré.
+tous migré, et des **cartes dédiées** couvrent désormais le compresseur
+vidéos Discord, l'import photos (Syncthing) et l'ambilight. La page
+**Système & aide** affiche un **À propos** avec un lien cliquable vers
+le dépôt GitHub.
 
 ### Sécurité — `securite.py`
 
@@ -415,6 +420,14 @@ Moteur d'audit et d'actions affiché dans Paramètres → Sécurité :
    il le faut, liens vers les réglages (`ms-settings:`).
 3. Les identifiants de la caméra s'enregistrent depuis la fenêtre au
    même format `Export-Clixml` que le script PowerShell d'origine.
+4. **Liste blanche des ports LAN** : carte « Ports autorisés sur le
+   réseau » (Paramètres → Sécurité) où l'on déclare les ports voulus
+   (numéro + nom, un par ligne, stockés dans `securite.json`) — l'audit
+   les compte alors comme services voulus au lieu de lever une
+   « attention ».
+5. **Discrétion** : les audits et la création de raccourcis lancent
+   PowerShell avec `CREATE_NO_WINDOW` — plus aucune console ne
+   clignote à l'écran.
 
 ### Assistant téléphone — `telephone_gui.py`
 

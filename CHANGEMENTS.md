@@ -1,5 +1,29 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Fin de journée : icône tray animée, pictos photoréalistes, sécurité durcie
+
+- **Icône tray animée par état** : la disquette est désormais dessinée
+  (corps dégradé, volet métallique, étiquette lisible en 16 px) et son
+  bandeau change de couleur selon l'état — vert (veille), ambre pulsant
+  (en attente), comète cyan (traitement), rouge (erreur). Icônes mises
+  en cache, minuteur 350 ms inactif en veille.
+- **Pictos de cartes photoréalistes et animés** (`PictosVifs`) : tuiles
+  dégradé + bevel + gloss, objets ombrés animés (ampoule qui respire,
+  flamme qui vacille, reflex…) — 48 frames à 20 i/s, générées en tâche
+  de fond. Version 2/3 : éclairage, climat, caméra refondus, foyer,
+  badges TFP/Arturia en **vraies photos du matériel** (`materiel/`),
+  tout calibré pour rester lisible à 40 px (fix `_grad_radial`).
+- **Sécurité** : nouvelle carte « Ports autorisés sur le réseau » —
+  liste blanche `securite.json` des ports LAN voulus, comptés comme
+  voulus par l'audit ; les vérifications PowerShell ne font plus
+  clignoter de console (`CREATE_NO_WINDOW`).
+- **Paramètres** : cartes dédiées pour le compresseur vidéos Discord,
+  l'import photos et l'ambilight ; **À propos** avec lien cliquable vers
+  le dépôt GitHub.
+- **C411** : filtre de recherche en cascade (domaine puis
+  sous-catégorie), affiche de secours pour toute la fiche.
+- README rattrapé sur toute cette vague.
+
 ## 18 décembre 2026 — README rattrapé : lanceur Python, 5 services, RAM poste par poste
 
 Le README intègre les 42 derniers commits, avec un accent sur la
