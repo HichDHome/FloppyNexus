@@ -47,6 +47,16 @@ CHEMIN = os.path.abspath(__file__)
 DOSSIER = os.path.dirname(os.path.dirname(CHEMIN))
 APPS = os.path.join(DOSSIER, 'apps')
 
+# Géométrie des volets (position + taille), helper partagé avec apps/.
+try:
+    import importlib.util as _ilu_geo
+    _spec_geo = _ilu_geo.spec_from_file_location(
+        'geometrie_volets', os.path.join(APPS, 'geometrie_volets.py'))
+    geometrie_volets = _ilu_geo.module_from_spec(_spec_geo)
+    _spec_geo.loader.exec_module(geometrie_volets)
+except Exception:
+    geometrie_volets = None
+
 FICHIER_JOURNAL = os.path.join(os.environ.get('TEMP', os.environ.get('TMP', '')),
                                'ziskbit-launcher.log')
 
@@ -685,6 +695,19 @@ def demarrer_camera_vlc(chemin_vlc, url_flux):
     # UseShellExecute = false : CreateProcess simple, répertoire = dossier VLC.
     subprocess.Popen('"{0}" {1}'.format(chemin_vlc, ligne), cwd=os.path.dirname(chemin_vlc))
 
+    # Surveillance de la géométrie de la fenêtre VLC (position + taille
+    # mémorisées comme les autres volets).
+    try:
+        script_geo = os.path.join(APPS, 'geometrie_volets.py')
+        if os.path.exists(script_geo):
+            pythonw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
+            if not os.path.exists(pythonw):
+                pythonw = sys.executable
+            subprocess.Popen([pythonw, script_geo, '--surveiller-vlc'],
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except Exception:
+        pass
+
 # ============================================================
 #  FENÊTRE DE CONTRÔLE CAMÉRA IP (portage de Start-IPCameraWindow)
 # ============================================================
@@ -739,6 +762,11 @@ def demarrer_fenetre_camera(titre, largeur, hauteur, has_app):
             x = max(0, (ecran_l - largeur) // 2)
             y = max(0, (ecran_h - hauteur) // 2)
             fen.geometry('{0}x{1}+{2}+{3}'.format(largeur, hauteur, x, y))
+            if geometrie_volets is not None:
+                # Retrouve la position/taille mémorisées à la dernière
+                # fermeture (le centrage ne s'applique qu'en première
+                # ouverture).
+                geometrie_volets.restaurer(fen, 'camera-controle')
             # Icône dédiée Ziskbit/apps/ziskbit-camera.ico, si présente.
             try:
                 chemin_ico = os.path.join(APPS, 'ziskbit-camera.ico')
@@ -765,6 +793,8 @@ def demarrer_fenetre_camera(titre, largeur, hauteur, has_app):
             message.pack(fill='both', expand=True)
 
             def fermer(event=None):
+                if geometrie_volets is not None:
+                    geometrie_volets.sauvegarder(fen, 'camera-controle')
                 fen.destroy()
 
             for widget in (fen, cadre, vue, message):

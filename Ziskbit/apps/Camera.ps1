@@ -112,6 +112,23 @@ try {
     $start.UseShellExecute = $false
     $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Normal
     [System.Diagnostics.Process]::Start($start) | Out-Null
+
+    # Surveillance de la géométrie de la fenêtre VLC (position + taille
+    # mémorisées comme les autres volets, dans apps/volets-geometrie.json).
+    $geoScript = Join-Path $InstallRoot 'apps\geometrie_volets.py'
+    if (Test-Path -LiteralPath $geoScript) {
+        $pythonwCandidates = @(
+            (Join-Path $InstallRoot 'runtime\Python\pythonw.exe'),
+            'C:\Ziskbit\runtime\Python\pythonw.exe',
+            (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe')
+        )
+        $pythonwCmd = Get-Command 'pythonw.exe' -ErrorAction SilentlyContinue
+        if ($pythonwCmd) { $pythonwCandidates += $pythonwCmd.Source }
+        $pythonw = $pythonwCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+        if ($pythonw) {
+            Start-Process -FilePath $pythonw -ArgumentList ('"{0}" --surveiller-vlc' -f $geoScript) -WindowStyle Hidden
+        }
+    }
     Write-CameraLog "VLC lancé avec le flux : $url"
 } catch {
     # Détail technique complet dans le journal, message lisible à l'écran.
