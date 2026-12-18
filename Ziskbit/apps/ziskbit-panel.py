@@ -1034,7 +1034,7 @@ class PictosVifs:
             dessin.rectangle((xc - 4, y0f, xc + 4, y1f), fill=(26, 26, 28))
         # coupe net : éléments tronqués au bord droit et sous les boutons
         xmax = ox + (.418 * w - .035 * w) * echelle
-        ymax = oy + (.575 * h - .175 * h) * echelle
+        ymax = oy + (.590 * h - .175 * h) * echelle
         dessin.rectangle((xmax, 0, BW, BH), fill=(212, 212, 210))
         dessin.rectangle((0, ymax, BW, BH), fill=(212, 212, 210))
         violet = (155, 89, 182)
@@ -2004,10 +2004,10 @@ class Panneau:
             self.canvas.itemconfigure(id_fill, state="hidden")
             id_nom = self.canvas.create_text(
                 tx, y + 265, text="",
-                font=("Segoe UI", 7), fill=MUTED)
+                font=("Segoe UI", 7), fill="#33363e")
             id_pct = self.canvas.create_text(
                 tx, y + 136, text="",
-                font=("Segoe UI", 7), fill=MUTED)
+                font=("Segoe UI", 7), fill="#33363e")
             self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
                                 "x": tx - 3, "y": top,
@@ -2017,7 +2017,7 @@ class Panneau:
             kx = x + (84, 143, 203, 262)[i]
             id_img = self.canvas.create_image(kx, y + 95, image="")
             id_nom = self.canvas.create_text(
-                kx, y + 126, text="", font=("Segoe UI", 7), fill=MUTED)
+                kx, y + 126, text="", font=("Segoe UI", 7), fill="#33363e")
             self.knobs.append({"img": id_img, "nom": id_nom,
                                "val": None, "image": None})
         self.id_midi_vide = self.canvas.create_text(
@@ -2458,6 +2458,11 @@ class Panneau:
         # Sous-titre fixe (banque/profil jugés inutiles ici).
         # État appareils : le filigrane suit (boutons allumés/éteints)
         actif_m, actif_a = m.get("maudio") == "1", m.get("arturia") == "1"
+        # boutons allumés seulement sur activité MIDI récente (< 30 s) :
+        # le drapeau maudio du deck reste à 1 même appareil au repos
+        recent = (time.monotonic()
+                  - getattr(self, "_midi_act_quand", -1e9)) < 30
+        actif_m, actif_a = actif_m and recent, actif_a and recent
         if (actif_m, actif_a) != getattr(self, "_etat_badges", None):
             self._etat_badges = (actif_m, actif_a)
             if getattr(self, "ids_maudio", None) is not None:
@@ -2492,6 +2497,7 @@ class Panneau:
                 if (fader["val"] is None
                         or abs(valeur - fader["val"]) >= 0.004):
                     fader["val"] = valeur
+                    self._midi_act_quand = time.monotonic()
                     hauteur = max(6, int(117 * valeur))
                     self.canvas.coords(
                         fader["fill"], *_points_arrondi(
@@ -2532,6 +2538,7 @@ class Panneau:
                         or abs(kvaleur - knob["val"]) >= 0.02):
                     knob["image"] = self._rendre_anneau(46, kvaleur, VIOLET)
                     knob["val"] = kvaleur
+                    self._midi_act_quand = time.monotonic()
                     self.canvas.itemconfigure(knob["img"], image=knob["image"])
             else:
                 if knob.get("nom_txt"):
