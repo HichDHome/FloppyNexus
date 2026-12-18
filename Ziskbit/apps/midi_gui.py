@@ -1535,7 +1535,7 @@ class VoletMidi:
         elif type_action == "commande":
             self.aide_type.config(text="Commande complète exécutée par Windows, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 avec ses arguments.")
         elif type_action == "voicemeeter":
-            self.aide_type.config(text="Clique « Liste Voicemeter… » : coche un ou PLUSIEURS faders (ex : Entrée 1 + A1, ils bougent ensemble), Valider — la cible s'écrit toute seule. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou VIDE pour piloter un Volume avec un fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
+            self.aide_type.config(text="Clique « Liste Voicemeter… » : coche un ou PLUSIEURS faders (ex : Entrée 1 + A1, ils bougent ensemble), Valider — la cible s'écrit en clair toute seule. Arguments : « toggle » (ou on/off) pour un bouton, une valeur fixe (ex : 1), ou VIDE pour piloter un Volume avec un fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
         elif type_action == "lampe":
             self.aide_type.config(text=(
                 "Clique sur « Réglage lumière… » et choisis : on/off (bouton tout allume/éteint, "
@@ -1677,14 +1677,22 @@ class VoletMidi:
         except Exception as exc:
             erreurs.afficher(self.root, "MIDI", exc, "la lecture des paramètres Voicemeter")
             return
+        # La cible mémorise les LIBELLÉS lisibles (« Fader 1 — Entrée
+        # matérielle 1 — Volume (fader/knob) ») ; le service les traduit en
+        # paramètres techniques. Les anciennes cibles Strip[]/Bus[] restent
+        # acceptées et reconnues à la réouverture.
         deja = [p.strip() for p in (self.champ_cible.get().split("|") if self.champ_cible.get() else [])]
+        # une ancienne cible technique (Strip[0].Gain) est traduite en son
+        # libellé pour pré-cocher la bonne ligne
+        deja_libelles = [next((p["label"] for p in parametres if p["param"] == d), d)
+                         for d in deja if d]
         self._fenetre_liste(
             "Paramètres Voicemeter (choix multiple possible)",
-            [p["param"] for p in parametres],
-            [f"{p['label']}   →   {p['param']}" for p in parametres],
+            [p["label"] for p in parametres],
+            [f"{p['label']}" for p in parametres],
             self._fixer_cible,
             multiple=True,
-            selection_init=deja,
+            selection_init=deja_libelles,
         )
 
     def _choisir_lampe_param(self):
