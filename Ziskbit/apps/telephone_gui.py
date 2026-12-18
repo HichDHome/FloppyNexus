@@ -18,16 +18,12 @@ import threading
 import erreurs
 import interface
 import tkinter as tk
+import ui_commun
+from ui_commun import (BG, PANEL, TEXT, MUTED, ACCENT, DANGER, LINE,
+                       RoundedPanel, PillButton, _iconer)
 from pathlib import Path
 from tkinter import filedialog, messagebox
 
-BG = "#eff1f7"
-PANEL = "#ffffff"
-TEXT = "#202943"
-MUTED = "#78829a"
-ACCENT = "#5868f5"
-DANGER = "#d65e7c"
-LINE = "#e1e5ef"
 
 FICHIER_CONFIG = Path(__file__).resolve().parent / "telephone.json"
 FICHIER_PHOTOS = Path(__file__).resolve().parent / "photos.json"
@@ -38,108 +34,6 @@ QR_PAR_DEFAUT = {
     "syncthing.png": ("Syncthing", "Envoie les photos au PC (import automatique)."),
     "nfc-tools.png": ("NFC Tools", "Écrit les tags NFC (lanceur sans fil, optionnel)."),
 }
-
-
-def _round_points(x1, y1, x2, y2, radius):
-    r = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
-    return [x1+r,y1, x2-r,y1, x2-r/2,y1, x2,y1+r/2,
-            x2,y1+r, x2,y2-r, x2,y2-r/2, x2-r/2,y2,
-            x2-r,y2, x1+r,y2, x1+r/2,y2, x1,y2-r/2,
-            x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
-
-
-def _iconer(fenetre, fichier, identifiant):
-    try:
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
-    except Exception:
-        pass
-    ico = Path(__file__).with_name(fichier)
-    if ico.is_file():
-        try:
-            fenetre.iconbitmap(default=str(ico))
-        except tk.TclError:
-            pass
-
-
-class RoundedPanel(tk.Frame):
-    def __init__(self, parent, fill=PANEL, pad=16, radius=20):
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
-        self.fill, self.pad, self.radius = fill, pad, radius
-        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
-        self.canvas.pack(fill="both", expand=True)
-        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
-        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
-        self.canvas.bind("<Configure>", self._resize)
-        self.content.bind("<Configure>", self._content_resize)
-        self._background = []
-
-    def _content_resize(self, event=None):
-        height = self.content.winfo_reqheight() + self.pad * 2 + 5
-        if abs(self.canvas.winfo_height() - height) > 2:
-            self.canvas.configure(height=height)
-        self._dessiner()
-
-    def _resize(self, event):
-        self.canvas.coords(self.window, self.pad, self.pad)
-        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
-        self._dessiner(event.width, event.height)
-
-    def _dessiner(self, width=None, height=None):
-        width = width or self.canvas.winfo_width()
-        height = height or self.canvas.winfo_height()
-        if width < 3 or height < 3:
-            return
-        for item in self._background:
-            self.canvas.delete(item)
-        self._background.clear()
-        ombre = self.canvas.create_polygon(
-            *_round_points(3, 5, width-3, height-2, self.radius),
-            smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
-        self._background.append(ombre)
-        panneau = self.canvas.create_polygon(
-            *_round_points(2, 1, width-4, height-6, self.radius),
-            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
-        self._background.append(panneau)
-        self.canvas.tag_lower(ombre)
-        self.canvas.tag_raise(panneau, ombre)
-        self.canvas.tag_raise(self.window, panneau)
-
-
-class PillButton(tk.Canvas):
-    PALETTES = {
-        "accent": ("#5868f5", "#ffffff"),
-        "primary": ("#202943", "#ffffff"),
-        "quiet": ("#eff1f7", "#303b58"),
-        "danger": ("#fdeef1", "#b3392f"),
-    }
-
-    def __init__(self, parent, text, command, variant="quiet", width=None, height=34):
-        self.label, self.command, self.variant = text, command, variant
-        self.button_width = width or max(72, len(text) * 7 + 26)
-        self.button_height = height
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
-                         highlightthickness=0, bd=0, cursor="hand2")
-        self._peindre(False)
-        self.bind("<Enter>", lambda _e: self._peindre(True))
-        self.bind("<Leave>", lambda _e: self._peindre(False))
-        self.bind("<ButtonRelease-1>", self._clic)
-
-    def _peindre(self, survol):
-        fond, avant = self.PALETTES[self.variant]
-        if survol:
-            fond = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0", "danger": "#f9dde2"}[self.variant]
-        self.delete("all")
-        self.create_polygon(*_round_points(1, 1, self.button_width-1, self.button_height-1, self.button_height/2),
-                            smooth=True, splinesteps=16, fill=fond, outline="")
-        self.create_text(self.button_width/2, self.button_height/2, text=self.label,
-                         fill=avant, font=("Segoe UI Semibold", 9))
-
-    def _clic(self, _event):
-        if self.command:
-            self.command()
 
 
 class AssistantTelephone:

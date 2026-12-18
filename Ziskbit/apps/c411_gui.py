@@ -14,20 +14,15 @@ import webbrowser
 import erreurs
 import interface
 import migration_appdata
+import ui_commun
+from ui_commun import (BG, PANEL, TEXT, MUTED, ACCENT, TEAL, DANGER, LINE,
+                       RoundedPanel, PillButton, _iconer)
 from pathlib import Path
 from tkinter import ttk
 
 APPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
 CONFIG_PATH = APPDATA / "Ziskbit" / "c411-service.json"
 
-BG = "#eff1f7"
-PANEL = "#ffffff"
-TEXT = "#202943"
-MUTED = "#78829a"
-ACCENT = "#5868f5"
-TEAL = "#219991"
-DANGER = "#d65e7c"
-LINE = "#e1e5ef"
 ETIQUETTES_ETAT = {
     "actif": "Actif",
     "demarrage": "Démarrage",
@@ -68,120 +63,6 @@ def format_vitesse(n) -> str:
 
 def format_etat_qbit(code: str) -> str:
     return ETATS_QBIT.get(code, code or "—")
-
-
-def _round_points(x1, y1, x2, y2, radius):
-    r = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
-    return [x1+r,y1, x2-r,y1, x2-r/2,y1, x2,y1+r/2,
-            x2,y1+r, x2,y2-r, x2,y2-r/2, x2-r/2,y2,
-            x2-r,y2, x1+r,y2, x1+r/2,y2, x1,y2-r/2,
-            x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
-
-
-def _iconer(fenetre, fichier, identifiant):
-    try:
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
-    except Exception:
-        pass
-    ico = Path(__file__).with_name(fichier)
-    if ico.is_file():
-        try:
-            fenetre.iconbitmap(default=str(ico))
-        except tk.TclError:
-            pass
-
-
-class RoundedPanel(tk.Frame):
-    """Panneau clair aux coins doux, dessiné sur Canvas (même style que lampe_gui)."""
-
-    def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
-        self.fill, self.pad, self.radius, self.shadow = fill, pad, radius, shadow
-        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
-        self.canvas.pack(fill="both", expand=True)
-        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
-        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
-        self.canvas.bind("<Configure>", self._resize)
-        self.content.bind("<Configure>", self._content_resize)
-        self._background = []
-
-    def _content_resize(self, event=None):
-        height = self.content.winfo_reqheight() + self.pad * 2 + 5
-        if abs(self.canvas.winfo_height() - height) > 2:
-            self.canvas.configure(height=height)
-        self._draw()
-
-    def _resize(self, event):
-        self.canvas.coords(self.window, self.pad, self.pad)
-        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
-        self._draw(event.width, event.height)
-
-    def _draw(self, width=None, height=None):
-        width = width or self.canvas.winfo_width()
-        height = height or self.canvas.winfo_height()
-        if width < 3 or height < 3:
-            return
-        for item in self._background:
-            self.canvas.delete(item)
-        self._background.clear()
-        if self.shadow:
-            ombre = self.canvas.create_polygon(
-                *_round_points(3, 5, width-3, height-2, self.radius),
-                smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
-            self._background.append(ombre)
-        panneau = self.canvas.create_polygon(
-            *_round_points(2, 1, width-4, height-6, self.radius),
-            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
-        self._background.append(panneau)
-        if self.shadow:
-            self.canvas.tag_lower(ombre)
-            self.canvas.tag_raise(panneau, ombre)
-        self.canvas.tag_raise(self.window, panneau)
-
-
-class PillButton(tk.Canvas):
-    """Bouton doux façon mobile (même style que lampe_gui)."""
-
-    PALETTES = {
-        "accent": ("#5868f5", "#ffffff"),
-        "primary": ("#202943", "#ffffff"),
-        "quiet": ("#eff1f7", "#303b58"),
-        "valider": ("#219991", "#ffffff"),
-        "danger": ("#d65e7c", "#ffffff"),
-    }
-
-    def __init__(self, parent, text, command, variant="quiet", width=None, height=36):
-        self.label, self.command, self.variant = text, command, variant
-        self.button_width = width or max(72, len(text) * 7 + 28)
-        self.button_height = height
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
-                         highlightthickness=0, bd=0, cursor="hand2")
-        self._paint(False)
-        self.bind("<Enter>", lambda _e: self._paint(True))
-        self.bind("<Leave>", lambda _e: self._paint(False))
-        self.bind("<ButtonRelease-1>", self._click)
-
-    def _paint(self, hover):
-        bg, fg = self.PALETTES[self.variant]
-        if hover:
-            bg = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0",
-                  "valider": "#2bb3a9", "danger": "#e1738f"}[self.variant]
-        self.delete("all")
-        self.create_polygon(*_round_points(1, 1, self.button_width-1, self.button_height-1, self.button_height/2),
-                            smooth=True, splinesteps=16, fill=bg, outline="")
-        self.create_text(self.button_width/2, self.button_height/2, text=self.label,
-                         fill=fg, font=("Segoe UI Semibold", 9))
-
-    def _click(self, _event):
-        if self.command:
-            self.command()
-
-    def set_text(self, text):
-        self.label = text
-        self._paint(False)
 
 
 def lire_config() -> dict:
@@ -356,7 +237,7 @@ class SurveillanceC411:
 
         boutons = tk.Frame(contenu, bg=PANEL)
         boutons.pack(anchor="w", pady=8)
-        self.bouton_principal = PillButton(boutons, "＋ Ajouter", self.enregistrer, variant="valider")
+        self.bouton_principal = PillButton(boutons, "＋ Ajouter", self.enregistrer, variant="teal")
         self.bouton_principal.pack(side="left")
         PillButton(boutons, "Annuler", self.annuler_edition).pack(side="left", padx=(8, 8))
         PillButton(boutons, "Actualiser", self.actualiser_surveillances).pack(side="left")

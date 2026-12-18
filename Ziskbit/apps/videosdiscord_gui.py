@@ -31,16 +31,8 @@ from tkinter import filedialog
 from pathlib import Path
 
 import erreurs
-
-BG = "#eff1f7"
-PANEL = "#ffffff"
-TEXT = "#202943"
-MUTED = "#78829a"
-ACCENT = "#5868f5"
-ACCENT_FONCE = "#4353d8"
-DANGER = "#d65e7c"
-VERT = "#3f9d6d"
-LINE = "#e1e5ef"
+import ui_commun
+from ui_commun import BG, PANEL, TEXT, MUTED, DANGER, bouton, panneau, _iconer
 
 EXTENSIONS = (".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v")
 
@@ -55,20 +47,6 @@ CONFIG_DEFAUT = {
 }
 
 FFMPEG_CANDIDATS = ("ffmpeg.exe", r"C:\Ziskbit\apps\ffmpeg.exe")
-
-
-def _iconer(fenetre, fichier, identifiant):
-    try:
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
-    except Exception:
-        pass
-    ico = Path(__file__).with_name(fichier)
-    if ico.is_file():
-        try:
-            fenetre.iconbitmap(default=str(ico))
-        except tk.TclError:
-            pass
 
 
 def lire_config() -> dict:
@@ -147,9 +125,7 @@ class VideosDiscord:
         _iconer(root, "ziskbit-video.ico", "Ziskbit.VideosDiscord")
         root.protocol("WM_DELETE_WINDOW", self.fermer)
 
-        cadre = tk.Frame(root, bg=PANEL, bd=0, highlightthickness=1,
-                         highlightbackground=LINE)
-        cadre.pack(fill="both", expand=True, padx=14, pady=14)
+        cadre = panneau(root)
 
         tk.Label(cadre, text="Compresseur vidéo pour Discord", bg=PANEL,
                  fg=TEXT, font=("Segoe UI", 14, "bold")).pack(anchor="w", padx=18, pady=(16, 2))
@@ -164,9 +140,7 @@ class VideosDiscord:
         self.label_video = tk.Label(bloc_video, text="Aucune vidéo choisie", bg=PANEL, fg=MUTED,
                                     font=("Segoe UI", 10), anchor="w")
         self.label_video.pack(side="left", fill="x", expand=True)
-        tk.Button(bloc_video, text="Choisir une vidéo…", command=self.choisir,
-                  bg=BG, fg=TEXT, relief="flat", cursor="hand2",
-                  font=("Segoe UI", 9, "bold"), padx=12).pack(side="left")
+        bouton(bloc_video, "Choisir une vidéo…", self.choisir)
 
         # --- Taille visée ------------------------------------------------
         ligne_taille = tk.Frame(cadre, bg=PANEL)
@@ -182,18 +156,12 @@ class VideosDiscord:
         # --- Actions ------------------------------------------------------
         actions = tk.Frame(cadre, bg=PANEL)
         actions.pack(fill="x", padx=18, pady=(14, 2))
-        self.bouton = tk.Button(actions, text="Compresser", command=self.compresser,
-                                bg=ACCENT, fg="white", activebackground=ACCENT_FONCE,
-                                activeforeground="white", relief="flat", cursor="hand2",
-                                font=("Segoe UI", 10, "bold"), padx=16, state="disabled")
-        self.bouton.pack(side="left")
-        self.bouton_ouvrir = tk.Button(actions, text="Ouvrir le dossier", command=self.ouvrir_resultat,
-                                       bg=BG, fg=TEXT, relief="flat", cursor="hand2",
-                                       font=("Segoe UI", 9), padx=10, state="disabled")
-        self.bouton_ouvrir.pack(side="left", padx=(8, 0))
-        tk.Button(actions, text="Comment ça marche ?", command=self.ouvrir_guide,
-                  bg=BG, fg=TEXT, relief="flat", cursor="hand2",
-                  font=("Segoe UI", 9), padx=10).pack(side="left", padx=(8, 0))
+        self.bouton = bouton(actions, "Compresser", self.compresser, genre="principal")
+        self.bouton.config(state="disabled")
+        self.bouton_ouvrir = bouton(actions, "Ouvrir le dossier", self.ouvrir_resultat)
+        self.bouton_ouvrir.config(state="disabled")
+        self.bouton_ouvrir.pack_configure(padx=(8, 0))
+        bouton(actions, "Comment ça marche ?", self.ouvrir_guide).pack_configure(padx=(8, 0))
 
         # --- Barre d'état -----------------------------------------------
         self.barre = tk.Label(cadre, text="", bg=PANEL, fg=MUTED, anchor="w",
@@ -328,9 +296,7 @@ class VideosDiscord:
         )
         tk.Label(cadre, text=astuces, bg=PANEL, fg=MUTED, justify="left",
                  font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 12))
-        tk.Button(cadre, text="Fermer", command=self._guide.destroy,
-                  bg=BG, fg=TEXT, relief="flat", cursor="hand2",
-                  font=("Segoe UI", 9), padx=14).pack(anchor="e")
+        bouton(cadre, "Fermer", self._guide.destroy, gauche=False).pack(anchor="e")
 
     # ------------------------------------------------------------------
     def fermer(self):
