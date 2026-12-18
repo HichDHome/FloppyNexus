@@ -1052,6 +1052,12 @@ class PictosVifs:
                 eteint, toile, bleus_t.point(lambda v: 255 if v > 60 else 0))
         # le cadre flotte centré sur la carte : tout ce qui est hors du
         # cadre argenté (fond de la photo) devient transparent
+        # boutons redessinés : pilules grises nettes (les boutons bleus
+        # de la photo sont crénelés) — l'allumage se fait par-dessus
+        dessin_b = ImageDraw.Draw(toile)
+        for bx in (116, 228, 342, 456):
+            dessin_b.rounded_rectangle(
+                (bx - 23, 452, bx + 23, 490), 9, fill=(114, 116, 124, 255))
         bx0 = ox + (52 - 46) * echelle - 4
         bx1 = ox + (316 - 46) * echelle + 4
         by0 = max(0, oy - 4)
@@ -2022,12 +2028,17 @@ class Panneau:
         # Boutons 1 à 4 de la photo : voile violet si le bouton mappé
         # correspondant (bouton_bleu_N) vient d'être pressé
         self.boutons_midi = []
+        self.boutons_midi_map = []
         for i in range(4):
             bx = x + (86, 142, 199, 256)[i]
             id_btn = arrondi(self.canvas, bx - 12, y + 278, bx + 12, y + 297,
                              4, fill=VIOLET, outline="")
             self.canvas.itemconfigure(id_btn, state="hidden")
             self.boutons_midi.append(id_btn)
+            id_map = self.canvas.create_text(
+                bx, y + 308, text="", width=62,
+                font=("Segoe UI", 7, "bold"), fill="#33363e")
+            self.boutons_midi_map.append(id_map)
         self.id_midi_vide = self.canvas.create_text(
             x + 170, y + 200, anchor="center",
             text="Aucun fader ni knob assigné — MIDI Learn dans le volet MIDI",
@@ -2552,10 +2563,15 @@ class Panneau:
                     self.canvas.itemconfigure(knob["nom"], text="")
                     self.canvas.itemconfigure(knob["img"], image="")
                     knob["val"] = None
-        # Boutons de la photo : allumés si mappés et pressés (b1v..b4v)
+        # Boutons de la photo : allumés si mappés et pressés (b1v..b4v),
+        # libellé du mapping affiché sous le cadre (b1t..b4t)
         for i in range(4):
             etat = "normal" if m.get("b%dv" % (i + 1)) == "1" else "hidden"
             self.canvas.itemconfigure(self.boutons_midi[i], state=etat)
+            titre = m.get("b%dt" % (i + 1), "")
+            self.canvas.itemconfigure(
+                self.boutons_midi_map[i], text=titre,
+                state=("normal" if titre else "hidden"))
         vide_affiche = vide or not faders_knobs
         if vide_affiche != getattr(self, "_midi_vide_affiche", None):
             self._midi_vide_affiche = vide_affiche
