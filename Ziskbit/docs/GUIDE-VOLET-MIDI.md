@@ -248,6 +248,8 @@ Quand un contrôle mappé agit, une **pastille** apparaît brièvement en bas de
 
 Le bouton **Tester** affiche une pastille d'exemple immédiatement. **Enregistrer** applique en ~1 s, **sans redémarrage** : tu peux ajuster le thème et la taille en direct.
 
+**Choisir l'icône d'un mapping** : dans l'éditeur d'action, déplie **Plus d'options** → rangée **Pastille** : liste d'icônes (fader, knob, lumière, micro, programme, disquette, OBS, volume, muet, enregistrement, couleur, température…). **Auto** (par défaut) garde l'icône du type d'action ; l'icône choisie s'applique à la vignette de CE mapping, avec sa couleur de badge assortie.
+
 ---
 
 ## 10. Le journal en direct
