@@ -1360,8 +1360,19 @@ try {
         } catch {}
     }
     if ($surveillerTel) {
-        Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Action surveiller' -f $telScript)
-        Write-Log 'Surveillance du telephone lancee (auto-montage + import auto).'
+        # Surveillance en Python, dans le processus fusionne ziskbit-services
+        # (remplace le watcher PowerShell permanent, ~80-120 Mo de RAM).
+        $lanceurSilencieux = Join-Path $script:Dossier 'lanceur\lance-silencieux.exe'
+        $servicesPy = Join-Path $script:Apps 'ziskbit-services.py'
+        if (Test-Path -LiteralPath $lanceurSilencieux) {
+            Start-Process -FilePath $lanceurSilencieux -ArgumentList ('"{0}" telephone' -f $servicesPy)
+        } else {
+            $pythonwTel = Get-PythonW
+            if ($pythonwTel) {
+                Start-Process -FilePath $pythonwTel -ArgumentList ('"{0}" telephone' -f $servicesPy)
+            }
+        }
+        Write-Log 'Surveillance du telephone lancee (auto-montage + import auto, service Python).'
     }
 } catch { Write-Log "Surveillance telephone : $($_.Exception.Message)" }
 

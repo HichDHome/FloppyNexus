@@ -18,6 +18,37 @@ dans Discord s'y lit avec un lecteur intégré — sans la limite des 25 Mo.
 - Le dossier servi est un chemin générique (`\\SERVEUR\P\...`) :
   adapte-le dans `videosdiscord.json` après le premier lancement.
 
+## 18 décembre 2026 — Surveillance du téléphone en Python (RAM)
+
+La surveillance d'auto-montage et d'import automatique du téléphone
+(`telephone-disque.ps1 -Action surveiller`) tournait en PowerShell
+permanent, avec WinForms chargé : 80-120 Mo de RAM pour une boucle de
+60 secondes. Elle devient `Ziskbit/apps/telephone-surveillance.py`,
+cinquième service du processus fusionné `ziskbit-services.py`
+(bibliothèque standard uniquement, quelques Mo).
+
+- Comportements préservés à l'identique : mutex `Local\ZiskbitTelWatcher`
+  (une seule surveillance, l'ancien watcher et le nouveau ne cohabitent
+  pas), sortie propre si `surveillance` passe à false, IP détectée jamais
+  enregistrée à la place d'une IP existante et seulement après un
+  PROPFIND WebDAV concluant, montage orphelin libéré avant essai,
+  import auto à partir de 3 nouveaux fichiers, mêmes journaux
+  (`%TEMP%\ziskbit-telephone.log`) et même marqueur d'import.
+- Les ballons de notification passent par un PowerShell one-shot (rare,
+  pic transitoire) au lieu d'une icône de notification résidente : c'est
+  elle qui coûtait la RAM.
+- Les actions interactives du menu (connecter, déconnecter, statut,
+  partager) restent dans `telephone-disque.ps1` : ponctuelles, avec
+  popups, aucun coût permanent — le script n'est pas supprimé.
+- Le lanceur démarre la surveillance via `lance-silencieux.exe
+  ziskbit-services.py telephone` ; l'updater tue aussi l'ancien watcher
+  PowerShell lors de la mise à jour.
+
+Au total, sur la journée : services fusionnés + surveillance téléphone
+en Python, soit environ 190-215 Mo pour tout le superviseur (caméra
+comprise, qui pèse ~150 Mo à elle seule) contre ~380-450 Mo avant la
+refonte — l'équivalent du coût des cinq interpréteurs en moins.
+
 ## 18 décembre 2026 — Documentation : vidéosurveillance, écran du boîtier, services
 
 Le README décrivait mal trois pans entiers du projet ; ils ont désormais

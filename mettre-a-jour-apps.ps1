@@ -187,7 +187,7 @@ try {
     Info "Redemarrage des services (sinon l'ancien code tourne encore en memoire)..."
     try {
         Get-CimInstance Win32_Process -Filter "Name like 'python%'" -ErrorAction SilentlyContinue |
-            Where-Object { $_.CommandLine -match 'stockage-service\.py|nfc-serveur\.py|midi-nexus\.py|camera-surveillance\.py|ziskbit-services\.py' } |
+            Where-Object { $_.CommandLine -match 'stockage-service\.py|nfc-serveur\.py|midi-nexus\.py|camera-surveillance\.py|telephone-surveillance\.py|telephone-disque\.ps1.*surveiller|ziskbit-services\.py' } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
         $lanceSil = Join-Path (Join-Path $inst 'lanceur') 'lance-silencieux.exe'
         $svcFusion = Join-Path $dossierApps 'ziskbit-services.py'

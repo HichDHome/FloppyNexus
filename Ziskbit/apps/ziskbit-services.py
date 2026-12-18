@@ -8,6 +8,10 @@ interpréteur Python (soit ~4 × 30 Mo de RAM pour le même travail) :
     nfc       -> nfc-serveur.py           (port 48721, tags NFC et QR)
     midi      -> midi-nexus.py            (port 8416, contrôleurs MIDI)
     camera    -> camera-surveillance.py   (clips, sans port HTTP)
+    telephone -> telephone-surveillance.py (auto-montage + import auto,
+                                             sans port, boucle de 60 s —
+                                             remplace le watcher PowerShell
+                                             de telephone-disque.ps1)
 
 Chaque service tourne dans son thread, avec son propre HTTP et son propre
 journal ; aucun port ni comportement ne change pour les applications et
@@ -47,6 +51,7 @@ SERVICES = {
     "nfc": "nfc-serveur.py",
     "midi": "midi-nexus.py",
     "camera": "camera-surveillance.py",
+    "telephone": "telephone-surveillance.py",
 }
 ESSAIS_MAX = 5
 DELAI_RELANCÉ = 5.0
@@ -162,9 +167,9 @@ def arreter_service(nom):
             return "arret-demande"
         except OSError:
             pass
-    elif nom == "camera":
+    elif nom in ("camera", "telephone"):
         try:
-            module = sys.modules.get("ziskbit_service_camera")
+            module = sys.modules.get("ziskbit_service_" + nom)
             if module is not None and hasattr(module, "demander_arret"):
                 module.demander_arret()
                 return "arret-demande"
