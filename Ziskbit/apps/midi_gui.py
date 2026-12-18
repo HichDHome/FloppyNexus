@@ -2698,6 +2698,17 @@ def main():
             except Exception:
                 pass
         fen.fenetre.after_idle(_recaler)
+    # Au lancement : réaffirmer l'overrideredirect une fois les fenêtres
+    # mappées (sinon le bandeau Windows peut réapparaître) et forcer le
+    # premier dessin de chaque canvas (sinon les volets restent blancs
+    # jusqu'au premier redimensionnement).
+    maitre.update_idletasks()
+    for fen in partage.fenetres:
+        try:
+            fen.fenetre.overrideredirect(True)
+        except Exception:
+            pass
+    partage.redessiner()
     # La première fenêtre pilote le service et la boucle de rafraîchissement
     # (replanifiée sur la maître, voir _poll).
     premier = partage.fenetres[0]
