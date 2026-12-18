@@ -251,6 +251,27 @@ def _audit_secrets(constats):
                                "aucun secret déclaré")))
 
 
+def _ports_autorises():
+    """Liste blanche utilisateur (Paramètres → Sécurité) : ports LAN voulus.
+
+    Fichier %LOCALAPPDATA%\\Ziskbit\\securite.json :
+    {"ports_lan": [{"port": 8080, "nom": "Mon serveur"}]}
+    Un port présent ici et à l'écoute sur le LAN est compté comme voulu
+    au lieu de lever un constat « attention ».
+    """
+    donnees = _lire_json(DOSSIER_CONFIG / "securite.json")
+    ports = {}
+    if not isinstance(donnees, dict):
+        return ports
+    for entree in donnees.get("ports_lan") or []:
+        try:
+            numero = int(entree["port"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        ports[numero] = str(entree.get("nom") or "port %d" % numero)
+    return ports
+
+
 def _audit_ecoutes(constats):
     """Qui écoute, sur quelle interface : 127.0.0.1 = local, 0.0.0.0 = LAN."""
     ecoutes = []          # (port, adresses, pid)
@@ -273,6 +294,7 @@ def _audit_ecoutes(constats):
             "Impossible de lire les connexions réseau (psutil)."))
         return
     ouverts_lan, locaux, voulus_lan = [], [], []
+    ports_autorises = _ports_autorises()
     for port, adresses, pid in ecoutes:
         noms = ", ".join(sorted(adresses))
         sur_lan = any(a in ("0.0.0.0", "::") for a in adresses)
@@ -284,8 +306,9 @@ def _audit_ecoutes(constats):
         nom = PORTS_CONNU.get(port, (None, None))[0]
         if sur_lan:
             attendu = PORTS_CONNU.get(port, ("", None))[1]
-            if attendu == "0.0.0.0":
-                voulus_lan.append((port, nom or "port %d" % port))
+            if attendu == "0.0.0.0" or port in ports_autorises:
+                voulus_lan.append((port, nom or ports_autorises.get(port)
+                                   or "port %d" % port))
             else:
                 ouverts_lan.append((port, nom or "port inconnu à identifier"))
         else:
@@ -409,7 +432,8 @@ def _power_shell(commande, timeout=_DELAI_PS):
         try:
             fini = subprocess.run(
                 ["powershell.exe", "-NoProfile", "-Command", commande],
-                capture_output=True, timeout=timeout)
+                capture_output=True, timeout=timeout,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             resultat["texte"] = fini.stdout.decode(
                 "utf-8", errors="replace").strip()
         except (OSError, subprocess.TimeoutExpired):

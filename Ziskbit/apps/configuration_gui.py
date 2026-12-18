@@ -414,7 +414,8 @@ class Parametres:
         try:
             subprocess.run(
                 ["powershell.exe", "-NoProfile", "-Command", script],
-                capture_output=True, timeout=15, check=True)
+                capture_output=True, timeout=15, check=True,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             return True
         except (OSError, subprocess.SubprocessError):
             return False
@@ -1284,6 +1285,7 @@ class Parametres:
         self.statut_securite = tk.Label(ligne_audit, text=" ", bg=PANEL, fg=MUTED,
                                         font=("Segoe UI", 9))
         self.statut_securite.pack(side="left", padx=(12, 0))
+        self._carte_ports_autorises(page)
         if securite is None:
             self.resume_securite.configure(
                 text="Moteur d'audit indisponible (securite.py introuvable).",
@@ -1402,6 +1404,68 @@ class Parametres:
     # ------------------------------------------------------------------
     #  Page Système & aide
     # ------------------------------------------------------------------
+
+    def _carte_ports_autorises(self, parent):
+        """Liste blanche des ports LAN voulus (securite.json → audit).
+
+        Sans elle, tout nouveau service à l'écoute sur le réseau lève un
+        constat « attention » à chaque audit.
+        """
+        carte = _carte(parent, "PORTS AUTORISÉS SUR LE RÉSEAU")
+        tk.Label(carte.content, text="Les ports que tu déclares ici sont reconnus comme voulus par "
+                                     "l'audit, au lieu d'être signalés en vigilance. Une ligne par "
+                                     "port : le numéro, puis le nom du service.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 6))
+        donnees = lire_json(Path(os.environ.get("LOCALAPPDATA", str(Path.home())))
+                            / "Ziskbit" / "securite.json")
+        lignes_initiales = []
+        for entree in donnees.get("ports_lan") or []:
+            try:
+                lignes_initiales.append("%d  %s" % (int(entree["port"]),
+                                                    str(entree.get("nom") or "")))
+            except (KeyError, TypeError, ValueError):
+                continue
+        self.texte_ports = tk.Text(carte.content, height=4, width=52, bg="#f7f8fc",
+                                   fg=TEXT, relief="flat", font=("Consolas", 9))
+        self.texte_ports.pack(anchor="w")
+        self.texte_ports.insert("1.0", "\n".join(lignes_initiales))
+        tk.Label(carte.content, text="Exemple :  8080  Serveur de développement",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(2, 0))
+
+        rangee_boutons = tk.Frame(carte.content, bg=PANEL)
+        rangee_boutons.pack(anchor="w", pady=(8, 2))
+        resultat = tk.Label(rangee_boutons, text="", bg=PANEL, fg=ui_commun.VERT,
+                            font=("Segoe UI", 9))
+
+        def appliquer():
+            entrees = []
+            for ligne in self.texte_ports.get("1.0", "end").splitlines():
+                morceaux = ligne.strip().split(None, 1)
+                if not morceaux:
+                    continue
+                try:
+                    port = int(morceaux[0])
+                except ValueError:
+                    resultat.config(text="Ligne ignorée (port invalide) : %s"
+                                    % morceaux[0][:20], fg=DANGER)
+                    continue
+                if not 1 <= port <= 65535:
+                    resultat.config(text="Port hors limites : %d" % port, fg=DANGER)
+                    continue
+                entrees.append({"port": port,
+                                "nom": morceaux[1].strip() if len(morceaux) > 1 else ""})
+            chemin = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) \
+                / "Ziskbit" / "securite.json"
+            ok = ecrire_json(chemin, {"ports_lan": entrees})
+            if ok:
+                resultat.config(text="Enregistré — pris en compte au prochain audit",
+                                fg=ui_commun.VERT)
+            else:
+                resultat.config(text="Échec de l'enregistrement", fg=DANGER)
+
+        PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
+        resultat.pack(side="left", padx=(12, 0))
 
     def _page_systeme(self):
         hote, page = self._nouvelle_page()
