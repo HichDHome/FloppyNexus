@@ -42,7 +42,7 @@ from pathlib import Path
 
 import psutil
 import tkinter as tk
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps, ImageTk
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -908,10 +908,8 @@ class PictosVifs:
         return masque
 
     PHOTOS_APPAREIL = {
-        "tfp": ("materiel/trigger-finger-pro.png",
-                (0.47, 0.25, 0.94, 0.84)),
-        "arturia": ("materiel/keylab-essential-49.png",
-                    (0.07, 0.0, 0.52, 1.0)),
+        "tfp": ("materiel/trigger-finger-pro.png", None),
+        "arturia": ("materiel/keylab-essential-49.png", None),
     }
 
     def photo_appareil(self, nom, actif):
@@ -927,14 +925,25 @@ class PictosVifs:
         chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                               chemin)
         img = Image.open(chemin).convert("RGBA")
-        W, H = img.size
-        x0, y0, x1, y1 = cadrage
-        img = img.crop((int(x0 * W), int(y0 * H), int(x1 * W), int(y1 * H)))
-        w, h = img.size
-        cote = min(w, h)
-        img = img.crop(((w - cote) // 2, (h - cote) // 2,
-                        (w + cote) // 2, (h + cote) // 2))
-        img = img.resize((s, s), Image.LANCZOS)
+        if cadrage is None:
+            # appareil en entier : la photo est adaptée au carré (letterbox)
+            w, h = img.size
+            marge = int(s * .06)
+            echelle = min((s - 2 * marge) / w, (s - 2 * marge) / h)
+            nw, nh = max(1, int(w * echelle)), max(1, int(h * echelle))
+            img = img.resize((nw, nh), Image.LANCZOS)
+            canvas = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+            canvas.alpha_composite(img, ((s - nw) // 2, (s - nh) // 2))
+            img = canvas
+        else:
+            W, H = img.size
+            x0, y0, x1, y1 = cadrage
+            img = img.crop((int(x0 * W), int(y0 * H), int(x1 * W), int(y1 * H)))
+            w, h = img.size
+            cote = min(w, h)
+            img = img.crop(((w - cote) // 2, (h - cote) // 2,
+                            (w + cote) // 2, (h + cote) // 2))
+            img = img.resize((s, s), Image.LANCZOS)
         masque = Image.new("L", (s, s), 0)
         ImageDraw.Draw(masque).rounded_rectangle(
             (0, 0, s - 1, s - 1), int(s * .32), fill=255)
@@ -942,11 +951,15 @@ class PictosVifs:
             img = ImageEnhance.Brightness(img).enhance(1.08)
             voile = Image.new("RGBA", (s, s), (155, 89, 182, 62))
             voile.putalpha(ImageChops.multiply(
-                voile.getchannel("A"), masque))
+                voile.getchannel("A"),
+                ImageChops.multiply(masque, img.getchannel("A"))))
             img.alpha_composite(voile)
         else:
-            img = ImageEnhance.Brightness(img).enhance(.86)
-            img = ImageEnhance.Color(img).enhance(.75)
+            # appareil désactivé : photo passée en niveaux de gris, atténuée
+            alpha = img.getchannel("A")
+            img = ImageOps.grayscale(img).convert("RGBA")
+            img.putalpha(alpha)
+            img = ImageEnhance.Brightness(img).enhance(.82)
         img.putalpha(masque)
         ref = self._vide(s)
         ImageDraw.Draw(ref).ellipse(
@@ -960,6 +973,77 @@ class PictosVifs:
             outline=(255, 255, 255, 110), width=1)
         img = img.resize((self.TAILLE, self.TAILLE), Image.LANCZOS)
         self._cache_photos_appareil[cle] = img
+        return img
+
+    def fond_appareil(self, actif=False):
+        """Filigrane M-Audio (4 knobs, 4 faders, 4 boutons) pour le fond
+        de la carte MIDI : gris fantôme, fond transparent. Les 4 boutons
+        s'allument en violet quand l'appareil est actif, s'éteignent sinon."""
+        cache = getattr(self, "_cache_fond_appareil", None)
+        if cache is None:
+            cache = self._cache_fond_appareil = {}
+        cle = ("tfp", actif)
+        if cle in cache:
+            return cache[cle]
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              "materiel/trigger-finger-pro.png")
+        try:
+            src = Image.open(chemin).convert("RGB")
+        except Exception:
+            return None
+        w, h = src.size
+        # colonne gauche de la photo : knobs, faders, boutons illuminés
+        src = src.crop((int(.035 * w), int(.175 * h),
+                        int(.445 * w), int(.590 * h)))
+        BW, BH = 600, 420            # 2x de la zone affichée (300x210)
+        echelle = min(BW / src.width, BH / src.height)
+        nw, nh = int(src.width * echelle), int(src.height * echelle)
+        src = src.resize((nw, nh), Image.LANCZOS)
+        # masques couleur : boutons bleus, cadre de sélection vert (à gommer)
+        r, g, b = src.split()
+        bleus = ImageChops.subtract(
+            b, ImageChops.lighter(r, g)).point(
+                lambda v: 255 if v > 22 else 0)
+        verts = ImageChops.subtract(
+            g, ImageChops.lighter(r, b)).point(
+                lambda v: 255 if v > 18 else 0)
+        gris = ImageOps.grayscale(src)
+        gris.paste(255, (0, 0), verts)
+        gris = ImageOps.autocontrast(gris, cutoff=1)
+        ox, oy = (BW - nw) // 2, (BH - nh) // 2
+        toile = Image.new("L", (BW, BH), 255)
+        toile.paste(gris, (ox, oy))
+        m_bleu = Image.new("L", (BW, BH), 0)
+        m_bleu.paste(bleus, (ox, oy))
+        # gomme fentes et curseurs noirs : les vrais faders violets
+        # dessinés par-dessus les remplacent
+        dessin = ImageDraw.Draw(toile)
+        for fx in (0.1966, 0.4012, 0.6105, 0.8183):
+            xc = ox + fx * nw
+            dessin.rectangle((xc - 46, oy + .3455 * nh - 6,
+                              xc + 46, oy + .7884 * nh + 6), fill=255)
+        violet = (155, 89, 182)
+        if actif:
+            # boutons allumés en violet + léger halo
+            alpha = toile.point(lambda v: int((255 - v) * .12))
+            img = Image.merge("RGBA", (toile, toile, toile, alpha))
+            boutons = m_bleu.point(lambda v: int(v * .55))
+            voile_b = Image.new("RGBA", (BW, BH), violet + (0,))
+            voile_b.putalpha(boutons)
+            img.alpha_composite(voile_b)
+            halo = m_bleu.filter(
+                ImageFilter.GaussianBlur(5)).point(lambda v: int(v * .16))
+            voile_h = Image.new("RGBA", (BW, BH), violet + (0,))
+            voile_h.putalpha(halo)
+            img.alpha_composite(voile_h)
+        else:
+            # boutons éteints : assombris, à peine visibles
+            eteints = Image.composite(
+                toile.point(lambda v: int(v * .55)), toile, m_bleu)
+            alpha = eteints.point(lambda v: int((255 - v) * .12))
+            img = Image.merge("RGBA", (eteints, eteints, eteints, alpha))
+        img = img.resize((BW // 2, BH // 2), Image.LANCZOS)
+        cache[cle] = img
         return img
 
     def _masque_rect(self, s, x0, y0, x1, y1, coin):
@@ -1832,9 +1916,6 @@ class Panneau:
         self._tuile(self.XL + 235, y + 18, "", ACCENT, "#e8effb",
                     taille=40, picto="photo",
                     action=lambda: self._lancer_module("captures"))
-        self._tuile(self.XL + 283, y + 18, "", "#6b7a99", "#eef1f6",
-                    taille=40, picto="engrenage",
-                    action=lambda: self._lancer_module("videosurveillance"))
         self._pilule(self.XL + 71, y + 75, 118, "Voir la caméra  ›",
                      ACCENT, lambda: self._lancer_module("camera"))
 
@@ -1880,33 +1961,37 @@ class Panneau:
         x = self.XL
         arrondi(self.canvas, x, y, x + 340, y + 320, 24,
                 fill=PANEL, outline=LINE)
+        self.id_fond_midi = None
+        try:
+            _fond = self.pictos_animee.fond_appareil(False)
+        except Exception:
+            _fond = None
+        if _fond is not None:
+            self.id_fond_midi = self.canvas.create_image(
+                x + 170, y + 175,
+                image=self._image_fond_midi(False))
         self._icone_animee(x + 17, y + 18, "midi")
-        self.id_midi_sub = self._titre_carte(
-            x, y, "MIDI", "Volet MIDI : banques et profils", id_sous=True)
+        self._titre_carte(x, y, "MIDI")
         self._pilule(x + 71, y + 75, 110, "Ouvrir le volet  ›",
                      VIOLET, lambda: self._lancer_module("midi"))
-        # Badges appareils (comme le skin : cliquer active/désactive)
-        self.ids_maudio = self._badge_appareil(
-            x + 235, y + 18, "m-audio-trigger-finger-pro")
-        self.ids_arturia = self._badge_arturia(
-            x + 283, y + 18, "arturia-keylab-essential-49-mk4")
-        # Faders 1 à 4 (remplissage créé une fois, déplacé en place)
+        # Faders 1 à 4, verticaux, calés sur les fentes du M-Audio fantôme
         for i in range(4):
-            fy = y + 116 + 34 * i
-            id_fond = arrondi(self.canvas, x + 71, fy, x + 71 + 242,
-                              fy + 12, 6, fill=BARRE_FOND, outline="")
-            id_fill = arrondi(self.canvas, x + 71, fy, x + 71 + 6,
-                              fy + 12, 3, fill=ACCENT, outline="")
+            tx = x + (101, 148, 195, 242)[i]
+            top = y + 143
+            id_fond = arrondi(self.canvas, tx - 4, top, tx + 4, top + 93,
+                              4, fill=BARRE_FOND, outline="")
+            id_fill = arrondi(self.canvas, tx - 3, top + 87, tx + 3,
+                              top + 93, 3, fill=VIOLET, outline="")
             self.canvas.itemconfigure(id_fill, state="hidden")
             id_nom = self.canvas.create_text(
-                x + 71, fy + 17, anchor="w", text="",
-                font=("Segoe UI", 8), fill=MUTED)
+                tx, y + 244, text="",
+                font=("Segoe UI", 7), fill=MUTED)
             id_pct = self.canvas.create_text(
-                x + 313, fy + 17, anchor="e", text="",
+                tx, y + 134, text="",
                 font=("Segoe UI", 8), fill=MUTED)
             self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
-                                "x": x + 71, "y": fy,
+                                "x": tx - 3, "y": top,
                                 "val": None, "nom_txt": "", "pct_txt": ""})
         # Knobs 1 à 4 (petits anneaux PIL antialiasés)
         for i in range(4):
@@ -1920,6 +2005,18 @@ class Panneau:
             x + 71, y + 116, anchor="w",
             text="Aucun fader ni knob assigné — MIDI Learn dans le volet MIDI",
             font=("Segoe UI", 9), fill=MUTED, state="hidden")
+
+    def _image_fond_midi(self, actif):
+        """PhotoImage (mise en cache) du filigrane M-Audio, boutons
+        allumés en violet si l'appareil est actif."""
+        if not hasattr(self, "_tk_fonds_midi"):
+            self._tk_fonds_midi = {}
+        if actif not in self._tk_fonds_midi:
+            img = self.pictos_animee.fond_appareil(actif)
+            if img is None:
+                return None
+            self._tk_fonds_midi[actif] = ImageTk.PhotoImage(img)
+        return self._tk_fonds_midi[actif]
 
     def _badge_appareil(self, x, y, appareil, picto="tfp"):
         """Badge appareil MIDI : icône glossy PIL, violette si actif."""
@@ -2339,22 +2436,27 @@ class Panneau:
         if not m:
             return
         # Sous-titre fixe (banque/profil jugés inutiles ici).
-        # Badges appareils (changés seulement si l'état change)
+        # État appareils : le filigrane suit (boutons allumés/éteints)
         actif_m, actif_a = m.get("maudio") == "1", m.get("arturia") == "1"
         if (actif_m, actif_a) != getattr(self, "_etat_badges", None):
             self._etat_badges = (actif_m, actif_a)
-            self.canvas.itemconfigure(
-                self.ids_maudio[0],
-                fill="#f0eefa" if actif_m else "#edeff4")
-            self.canvas.itemconfigure(
-                self.ids_maudio[1],
-                image=self._image_badge("tfp", actif_m))
-            self.canvas.itemconfigure(
-                self.ids_arturia[0],
-                fill="#f0eefa" if actif_a else "#edeff4")
-            self.canvas.itemconfigure(
-                self.ids_arturia[1],
-                image=self._image_badge("arturia", actif_a))
+            if getattr(self, "ids_maudio", None) is not None:
+                self.canvas.itemconfigure(
+                    self.ids_maudio[0],
+                    fill="#f0eefa" if actif_m else "#edeff4")
+                self.canvas.itemconfigure(
+                    self.ids_maudio[1],
+                    image=self._image_badge("tfp", actif_m))
+                self.canvas.itemconfigure(
+                    self.ids_arturia[0],
+                    fill="#f0eefa" if actif_a else "#edeff4")
+                self.canvas.itemconfigure(
+                    self.ids_arturia[1],
+                    image=self._image_badge("arturia", actif_a))
+            if getattr(self, "id_fond_midi", None) is not None:
+                self.canvas.itemconfigure(
+                    self.id_fond_midi,
+                    image=self._image_fond_midi(actif_m))
         # Faders et knobs, mis à jour EN PLACE (coords, pas de recréation)
         vide = m.get("pn") == "1"
         faders_knobs = False
@@ -2370,12 +2472,12 @@ class Panneau:
                 if (fader["val"] is None
                         or abs(valeur - fader["val"]) >= 0.004):
                     fader["val"] = valeur
-                    largeur = max(6, int(242 * valeur))
+                    hauteur = max(6, int(93 * valeur))
                     self.canvas.coords(
                         fader["fill"], *_points_arrondi(
-                            fader["x"], fader["y"],
-                            fader["x"] + largeur, fader["y"] + 12,
-                            min(6, largeur / 2)))
+                            fader["x"], fader["y"] + 93 - hauteur,
+                            fader["x"] + 6, fader["y"] + 93,
+                            min(3, hauteur / 2)))
                     self.canvas.itemconfigure(
                         fader["fill"], state="normal")
                 if titre != fader["nom_txt"]:
