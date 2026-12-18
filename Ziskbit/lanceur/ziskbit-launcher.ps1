@@ -1,4 +1,4 @@
-# ============================================================
+﻿# ============================================================
 #  Lanceur de Disquettes (Ziskbit Launcher)
 # ============================================================
 #        Ouvrir le journal  /  Redemarrer  /  Quitter
@@ -460,7 +460,14 @@ function Start-ScanDrives {
 }
 
 function Get-CfgSignature($cfg) {
-    ($cfg.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join "`n"
+    ($cfg.GetEnumerator() | Sort-Object Name | ForEach-Object {
+        $valeur = $_.Value
+        # Le chemin de pythonw.exe depend de la machine (runtime embarque de
+        # l'installeur ou Python installe) : une mise a jour qui le remplace ne
+        # doit pas rendre une disquette connue meconnaissable.
+        if ($_.Name -eq 'path' -and $valeur -match '(?i)pythonw(\.exe)?"?\s*$') { $valeur = 'PYTHONW' }
+        "$($_.Name)=$valeur"
+    }) -join "`n"
 }
 
 function Get-NomPropre($brut, $serial) {
@@ -870,6 +877,13 @@ function Check-Floppies {
             if (-not $cfg.path) { Write-Log "  -> ligne 'path=' absente de launch.cfg"; continue }
 
             $exe = Resolve-ZiskbitPath $cfg.path $root; Write-Log "  -> programme vise : $exe"
+
+            # pythonw.exe du runtime embarque absent (Python installe a la
+            # place) : on retombe sur le pythonw disponible plutot que d echouer.
+            if (-not (Test-Path $exe) -and $cfg.path -match '(?i)pythonw(\.exe)?"?\s*$') {
+                $pythonwRepli = Get-PythonW
+                if ($pythonwRepli) { $exe = $pythonwRepli; Write-Log "  -> pythonw du runtime absent, repli : $exe" }
+            }
 
             if (Test-Path $exe) {
                 $script:status = "Traitement"
