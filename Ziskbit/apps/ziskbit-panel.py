@@ -63,7 +63,7 @@ TRANSPARENCE = "#010203"
 ALPHA_PANNEAU = 238
 
 LARGEUR = 760
-HAUTEUR = 1040
+HAUTEUR = 1112
 
 DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
 FICHIER_CONFIG = DOSSIER_CONFIG / "ziskbit-panel.json"
@@ -377,7 +377,7 @@ class MeteoAnimee:
     TAILLE = 72
     SS = 6
     IMAGES = 60
-    OPACITE = 0.55
+    OPACITE = 0.82
 
     OR = (240, 178, 58)
     OR_CLAIR = (250, 214, 130)
@@ -430,7 +430,7 @@ class MeteoAnimee:
         for j in range(n):
             for i in range(n):
                 dist = math.hypot((i + .5 - c) / c, (j + .5 - c) / c)
-                f = max(0.0, min(1.0, (1.05 - dist) / 0.55))
+                f = max(0.0, min(1.0, (1.28 - dist) / 0.42))
                 px[i, j] = int(255 * f * f * (3 - 2 * f))
         return petit.resize((s, s), Image.BICUBIC)
 
@@ -756,10 +756,11 @@ class Panneau:
 
         # Accès unique aux Paramètres (remplace la rangée d'outils
         # rapides : tout le reste vit dans la fenêtre Paramètres).
-        id_pill = arrondi(self.canvas, LARGEUR - 190, 104, LARGEUR - 34,
-                          138, 17, fill=BG, outline=LINE)
+        # Aligné sur la ligne d'en-tête, à gauche du picto météo.
+        id_pill = arrondi(self.canvas, LARGEUR - 286, 40, LARGEUR - 168,
+                          68, 14, fill=BG, outline=LINE)
         id_pill_txt = self.canvas.create_text(
-            LARGEUR - 112, 121, text="⚙  Paramètres",
+            LARGEUR - 227, 54, text="⚙  Paramètres",
             font=("Segoe UI Semibold", 10), fill=TEXT)
         self._cible((id_pill, id_pill_txt), self._ouvrir_parametres)
 
@@ -1127,14 +1128,31 @@ class Panneau:
             dx, dy = r * math.cos(a), r * math.sin(a)
             d.line((cx - dx, cy - dy, cx + dx, cy + dy), fill=blanc,
                    width=epais)
-        # Cheminée + fumée (zone chaude)
-        bx, by = s * .64, s * .62
-        d.rounded_rectangle((bx - s * .05, by - s * .08, bx + s * .05,
-                             by + s * .18), s * .03, fill=blanc)
-        d.ellipse((bx - s * .02, by - s * .18, bx + s * .07, by - s * .09),
-                  fill=blanc)
-        d.ellipse((bx + s * .03, by - s * .27, bx + s * .12, by - s * .18),
-                  outline=blanc, width=epais)
+        # Flamme « feu de bois » (zone chaude) : gouttelette à pointe
+        # courbée, cœur clair — bien plus lisible qu'une cheminée.
+        fx, fy, r0 = s * .65, s * .64, s * .17
+
+        def bez(p0, c, p1, n=14):
+            return [((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * c[0]
+                     + t * t * p1[0],
+                     (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * c[1]
+                     + t * t * p1[1]) for t in (i / n for i in range(n + 1))]
+
+        def flamme(centre, echelle, couleur):
+            cx, cy = centre
+            rb = r0 * echelle
+            pointe = (cx, cy - 1.7 * rb)
+            gauche = (cx - .95 * rb, cy + .15 * rb)
+            droite = (cx + .95 * rb, cy + .15 * rb)
+            bas = [(cx + rb * math.cos(math.pi + math.pi * i / 14),
+                    cy + .85 * rb * math.sin(math.pi + math.pi * i / 14))
+                   for i in range(1, 14)]
+            d.polygon(bez(pointe, (cx - .05 * rb, cy - .55 * rb), gauche)
+                      + bas + bez(droite, (cx + .45 * rb, cy - .45 * rb),
+                                  pointe), fill=couleur)
+
+        flamme((fx, fy), 1.0, blanc)
+        flamme((fx, fy + .38 * r0), .42, (255, 236, 200, 255))
 
     def _dess_objectif(self, img, d, s, encre, fond):
         """Objectif de caméra (caméra IP)."""
