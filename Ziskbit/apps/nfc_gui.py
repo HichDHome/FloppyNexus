@@ -516,8 +516,15 @@ appuyez sur Ctrl+P.</p>
         if qrcode is None or ImageTk is None:
             return None
         try:
-            image = qrcode.make(url, error_correction=qrcode.constants.ERROR_CORRECT_M,
-                                box_size=3, border=2)
+            # Taille dynamique : le QR remplit la largeur de la bulle,
+            # avec des modules entiers (net, sans redimensionnement).
+            qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,
+                               border=2)
+            qr.add_data(url)
+            qr.make(fit=True)
+            modules = qr.modules_count + 4        # bordure de 2 de chaque cote
+            qr.box_size = max(2, IMAGE_LARGEUR // modules)
+            image = qr.make_image(fill_color="black", back_color="white")
             if image.width > IMAGE_LARGEUR:
                 # URL tres longue : on reste dans la largeur de la bulle
                 image = image.resize((IMAGE_LARGEUR, image.height), Image.LANCZOS)
