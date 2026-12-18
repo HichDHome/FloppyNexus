@@ -478,8 +478,11 @@ def piloter_voicemeeter(entry, valeur=None):
             # Gain d'une cellule d'EQ : plage ±12 dB centrée sur 0.
             fixe = -12.0 + max_0 * 24.0
         else:
-            # Plage -60 → 0 dB : impossible de saturer le gain par accident.
-            fixe = -60.0 + max_0 * 60.0
+            # Plage complète du fader Voicemeter (-60 → +12 dB) : le haut et
+            # le bas de course matériels correspondent exactement aux 0 % et
+            # 100 % du fader affiché (0 dB n'est PAS le haut du fader
+            # Voicemeter, il en est à ~83 %).
+            fixe = -60.0 + max_0 * 72.0
     else:
         fixe = 1.0 if valeur > 0 else 0.0
     for parametre in parametres:
@@ -1130,6 +1133,10 @@ class MoteurMidi:
         self.ports = {}
         self.derniere_valeur_cc = {}
         self.derniere_valeur_cc_quand = {}
+        # Étendue réellement émise par le matériel, par contrôle :
+        # (identifiant, control_id) -> {"min": v, "max": v}. Sert à vérifier
+        # qu'un fader atteint vraiment 0 et 127 en butée.
+        self.etendues = {}
         self.dernier_declenchement = {}
         self.dernier_badge = {"badge": "", "titre": "", "quand": ""}
         self.dernier_message = {"signature": "", "port": "", "quand": 0.0}
@@ -1311,6 +1318,14 @@ class MoteurMidi:
                 return
             self.derniere_valeur_cc[cle] = msg.value
             self.derniere_valeur_cc_quand[cle] = maintenant
+            et = self.etendues.get((identifiant, control_id))
+            if et is None:
+                self.etendues[(identifiant, control_id)] = {"min": msg.value, "max": msg.value}
+            else:
+                if msg.value < et["min"]:
+                    et["min"] = msg.value
+                if msg.value > et["max"]:
+                    et["max"] = msg.value
             self.activite[(identifiant, control_id)] = {"valeur": msg.value / 127.0, "quand": time.time()}
             entry = resoudre(self.deck, identifiant, control_id, self.profil)
             if action_continue(entry):
@@ -1595,6 +1610,11 @@ def corps_etat() -> bytes:
             }
     sorties = []
     entrees = []
+    etendues = {}
+    if m:
+        for (identifiant, control_id), et in getattr(m, "etendues", {}).items():
+            etendues.setdefault(identifiant, {})[control_id] = {
+                "min": et["min"], "max": et["max"]}
     if mido is not None:
         entrees, sorties = _noms_ports_midi()
     dm = (m.dernier_message if m else {}) or {}
@@ -1623,6 +1643,7 @@ def corps_etat() -> bytes:
         "journal": etat_journal(),
         "apprentissage": apprendre_actif(),
         "activite": activite,
+        "etendues": etendues,
         "appareils": _etats_appareils(m.deck if m else None),
         "sorties": sorties,
         "sortie": (m.deck.get("port_sortie", "") if m else ""),
