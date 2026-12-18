@@ -733,8 +733,16 @@ function Check-Floppies {
 
                 $installed = $false
                 if ($aumid -match '^[\w.\-]+![\w.\-]+$') {
-                    $family    = $aumid.Split('!')[0]
-                    $installed = [bool](Get-AppxPackage -PackageFamilyName $family -ErrorAction SilentlyContinue)
+                    $family = $aumid.Split('!')[0]
+                    try {
+                        # -PackageFamilyName n'existe pas dans toutes les
+                        # versions du module Appx : filtre sur la propriété,
+                        # qui, elle, est toujours présente.
+                        $installed = [bool](Get-AppxPackage -ErrorAction Stop | Where-Object { $_.PackageFamilyName -eq $family })
+                    } catch {
+                        # Module Appx absent : présence via le menu Démarrer.
+                        $installed = [bool](Get-StartApps | Where-Object { $_.AppID -eq $aumid })
+                    }
                 }
 
                 if ($installed) {
