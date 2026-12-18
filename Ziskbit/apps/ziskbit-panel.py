@@ -976,8 +976,8 @@ class PictosVifs:
         return img
 
     def fond_appareil(self, actif=False):
-        """Filigrane M-Audio (4 knobs, 4 faders, 4 boutons) pour le fond
-        de la carte MIDI : gris fantôme, fond transparent. Les 4 boutons
+        """Panneau M-Audio (4 knobs, 4 faders, 4 boutons) en filigrane
+        visible au fond de la carte MIDI : fond transparent. Les 4 boutons
         s'allument en violet quand l'appareil est actif, s'éteignent sinon."""
         cache = getattr(self, "_cache_fond_appareil", None)
         if cache is None:
@@ -1031,8 +1031,8 @@ class PictosVifs:
         ImageDraw.Draw(m_bleu).rectangle((0, ymax, BW, BH), fill=0)
         violet = (155, 89, 182)
         if actif:
-            # boutons allumés en violet + léger halo
-            alpha = toile.point(lambda v: int((255 - v) * .12))
+            # boutons allumés en violet + léger halo ; panneau bien visible
+            alpha = toile.point(lambda v: int((255 - v) * .85))
             img = Image.merge("RGBA", (toile, toile, toile, alpha))
             boutons = m_bleu.point(lambda v: int(v * .55))
             voile_b = Image.new("RGBA", (BW, BH), violet + (0,))
@@ -1044,10 +1044,10 @@ class PictosVifs:
             voile_h.putalpha(halo)
             img.alpha_composite(voile_h)
         else:
-            # boutons éteints : assombris, à peine visibles
+            # boutons éteints : assombris, panneau bien visible quand même
             eteints = Image.composite(
                 toile.point(lambda v: int(v * .55)), toile, m_bleu)
-            alpha = eteints.point(lambda v: int((255 - v) * .12))
+            alpha = eteints.point(lambda v: int((255 - v) * .8))
             img = Image.merge("RGBA", (eteints, eteints, eteints, alpha))
         img = img.resize((BW // 2, BH // 2), Image.LANCZOS)
         cache[cle] = img
@@ -1991,10 +1991,10 @@ class Panneau:
             self.canvas.itemconfigure(id_fill, state="hidden")
             id_nom = self.canvas.create_text(
                 tx, y + 265, text="",
-                font=("Segoe UI", 7), fill=MUTED)
+                font=("Segoe UI", 7), fill="#dfe3f2")
             id_pct = self.canvas.create_text(
                 tx, y + 133, text="",
-                font=("Segoe UI", 7), fill=MUTED)
+                font=("Segoe UI", 7), fill="#dfe3f2")
             self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
                                 "x": tx - 3, "y": top,
@@ -2004,13 +2004,13 @@ class Panneau:
             kx = x + (84, 142, 201, 261)[i]
             id_img = self.canvas.create_image(kx, y + 83, image="")
             id_nom = self.canvas.create_text(
-                kx, y + 110, text="", font=("Segoe UI", 7), fill=MUTED)
+                kx, y + 110, text="", font=("Segoe UI", 7), fill="#dfe3f2")
             self.knobs.append({"img": id_img, "nom": id_nom,
                                "val": None, "image": None})
         self.id_midi_vide = self.canvas.create_text(
             x + 170, y + 200, anchor="center",
             text="Aucun fader ni knob assigné — MIDI Learn dans le volet MIDI",
-            font=("Segoe UI", 9), fill=MUTED, state="hidden",
+            font=("Segoe UI", 9), fill="#c3cade", state="hidden",
             width=300, justify="center")
 
     def _image_fond_midi(self, actif):
