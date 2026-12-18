@@ -17,136 +17,25 @@ import erreurs
 import interface
 import lampe as core
 import tinytuya
+import ui_commun
+from ui_commun import RoundedPanel, PillButton
+from ui_commun import BG, PANEL, TEXT, MUTED, ACCENT, DANGER, LINE
 
-BG = "#eff1f7"
-PANEL = "#ffffff"
+# Couleurs propres à ce volet, absentes du kit graphique.
 PANEL_2 = "#eceef6"
-TEXT = "#202943"
-MUTED = "#78829a"
-ACCENT = "#5868f5"
 ACCENT_DARK = "#e5e8ff"
-DANGER = "#d65e7c"
-INK = "#202943"
-LINE = "#e1e5ef"
-LILAC = "#ece9ff"
 PIXEL = "#b5d757"
 FADE_DURATION = 2.5
 FADE_STEPS = 10
 FADE_FLOOR = 10
 
 
-def _round_points(x1, y1, x2, y2, radius):
-    r = min(radius, (x2 - x1) / 2, (y2 - y1) / 2)
-    return [x1+r,y1, x2-r,y1, x2-r/2,y1, x2,y1+r/2,
-            x2,y1+r, x2,y2-r, x2,y2-r/2, x2-r/2,y2,
-            x2-r,y2, x1+r,y2, x1+r/2,y2, x1,y2-r/2,
-            x1,y2-r, x1,y1+r, x1,y1+r/2, x1+r/2,y1]
-
-
-class RoundedPanel(tk.Frame):
-    """Panneau clair aux coins doux, dessiné sur Canvas pour Tk classique."""
-    def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
-        self.fill, self.pad, self.radius, self.shadow = fill, pad, radius, shadow
-        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
-        self.canvas.pack(fill="both", expand=True)
-        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
-        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
-        self.canvas.bind("<Configure>", self._resize)
-        self.content.bind("<Configure>", self._content_resize)
-        self._background = []
-
-    def _content_resize(self, event=None):
-        height = self.content.winfo_reqheight() + self.pad * 2 + 5
-        if abs(self.canvas.winfo_height() - height) > 2:
-            self.canvas.configure(height=height)
-        self._draw()
-
-    def _resize(self, event):
-        self.canvas.coords(self.window, self.pad, self.pad)
-        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
-        self._draw(event.width, event.height)
-
-    def _draw(self, width=None, height=None):
-        width = width or self.canvas.winfo_width()
-        height = height or self.canvas.winfo_height()
-        if width < 3 or height < 3:
-            return
-        for item in self._background:
-            self.canvas.delete(item)
-        self._background.clear()
-        if self.shadow:
-            shadow_id = self.canvas.create_polygon(
-                *_round_points(3, 5, width-3, height-2, self.radius),
-                smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
-            self._background.append(shadow_id)
-        panel_id = self.canvas.create_polygon(
-            *_round_points(2, 1, width-4, height-6, self.radius),
-            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
-        self._background.append(panel_id)
-        if self.shadow:
-            self.canvas.tag_lower(shadow_id)
-            self.canvas.tag_raise(panel_id, shadow_id)
-        self.canvas.tag_raise(self.window, panel_id)
-
-
-class PillButton(tk.Canvas):
-    """Bouton doux façon mobile, avec silhouette dessinée plutôt que bouton Windows carré."""
-    PALETTES = {
-        "accent": ("#5868f5", "#ffffff"),
-        "primary": ("#202943", "#ffffff"),
-        "quiet": ("#eff1f7", "#303b58"),
-        "retro": ("#edf4d8", "#52652a"),
-    }
-
-    def __init__(self, parent, text, command, variant="quiet", width=None, height=36):
-        self.label, self.command, self.variant = text, command, variant
-        self.button_width = width or max(72, len(text) * 7 + 28)
-        self.button_height = height
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
-                         highlightthickness=0, bd=0, cursor="hand2")
-        self._paint(False)
-        self.bind("<Enter>", lambda _e: self._paint(True))
-        self.bind("<Leave>", lambda _e: self._paint(False))
-        self.bind("<ButtonRelease-1>", self._click)
-
-    def _paint(self, hover):
-        bg, fg = self.PALETTES[self.variant]
-        if hover:
-            bg = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0", "retro": "#e3edc5"}[self.variant]
-        self.delete("all")
-        self.create_polygon(*_round_points(1, 1, self.button_width-1, self.button_height-1, self.button_height/2),
-                            smooth=True, splinesteps=16, fill=bg, outline="")
-        self.text_id = self.create_text(self.button_width/2, self.button_height/2, text=self.label,
-                                        fill=fg, font=("Segoe UI Semibold", 9))
-
-    def _click(self, _event):
-        if self.command:
-            self.command()
-
-    def set_text(self, text):
-        self.label = text
-        self._paint(False)
-
-
 class LightController:
     def __init__(self):
-        # Donne à Windows une identité et une icône propres dans la barre des tâches.
-        if hasattr(ctypes, "windll"):
-            try:
-                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Ziskbit.Lighting")
-            except Exception:
-                pass
         self.root = tk.Tk()
+        # Donne à Windows une identité et une icône propres dans la barre des tâches.
+        ui_commun._iconer(self.root, "ziskbit-lightbulb.ico", "Ziskbit.Lighting")
         self.root.title("Ziskbit · Éclairage")
-        icon_path = Path(__file__).with_name("ziskbit-lightbulb.ico")
-        if icon_path.is_file():
-            try:
-                self.root.iconbitmap(default=str(icon_path))
-            except tk.TclError:
-                pass
         self.root.geometry("1120x880")
         self.root.minsize(560, 420)
         self.root.configure(bg=BG)
@@ -1219,7 +1108,7 @@ class LightController:
         self.wheel_image = self._make_wheel_image(192, 90)
         wheel.create_image(*self.wheel_center, image=self.wheel_image)
         self.wheel_marker = wheel.create_oval(0, 0, 0, 0, outline="white", width=2)
-        self.wheel_dot = wheel.create_oval(0, 0, 0, 0, outline=INK, width=1)
+        self.wheel_dot = wheel.create_oval(0, 0, 0, 0, outline=TEXT, width=1)
         self._move_wheel_marker()
         wheel.bind("<ButtonPress-1>", self._wheel_pick)
         wheel.bind("<B1-Motion>", self._wheel_pick)
