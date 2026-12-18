@@ -1,5 +1,16 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Vidéos Discord : simple compresseur
+
+L'app « Vidéos Discord » devient un **compresseur vidéo**, tout
+simplement : Discord limite un envoi en compte gratuit (25 Mo ici)
+et aucun bot ne peut dépasser cette limite. On choisit une vidéo,
+elle est réencodée en 720p H.264 jusqu'à passer sous la taille
+visée (25 Mo par défaut, réglable), et le résultat `nom_discord.mp4`
+est posé à côté de l'original : il ne reste qu'à le glisser dans
+le salon. Plus de webhook, plus d'envoi automatique, plus de
+réglage à faire côté Discord. Panneau Rainmeter v1.16.37.
+
 ## 18 décembre 2026 — Pastilles services : déplacées en bas, Lanceur compilé détecté
 
 Suite au retour : les 5 pastilles d'état quittaient l'en-tête (trop

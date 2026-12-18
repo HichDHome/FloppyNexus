@@ -69,14 +69,14 @@ EXPORT DES VIDEOS VERS DISCORD :
    dans le dossier indique par "videos_export" de photos.json :
       "videos_export": "\\SERVEUR\P\Captures\vidéo smartphone"
 
-   Utilite : ce dossier est surveille par l'app « Videos Discord »
-   (videosdiscord_gui.py), qui envoie toute seule chaque nouvelle
-   video dans ton salon Discord via un webhook. La video s'y lit
-   avec un lecteur integre et reste hebergee par Discord.
+   Utilite : ce dossier s'ouvre par defaut dans l'app « Videos
+   Discord » (videosdiscord_gui.py), le compresseur video : elle prend
+   une video, la reencode sous la taille d'envoi de Discord (25 Mo)
+   et pose le resultat a cote : il ne reste qu'a le glisser dans le salon.
 
    - Mettre "" dans "videos_export" pour desactiver la copie.
    - Le dossier du serveur doit rester accessible pendant la copie ;
-     ensuite la video vit dans Discord, le PC peut s'eteindre.
+     ensuite tu envoies le fichier compresse dans Discord.
    - La deduplication s'applique aussi a l'export : une video deja
      connue n'est jamais copiee une deuxieme fois.
 
