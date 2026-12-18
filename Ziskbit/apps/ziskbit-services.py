@@ -309,19 +309,51 @@ class ControleHandler(BaseHTTPRequestHandler):
         self._json(404, {"erreur": "Introuvable."})
 
 
+class ServeurControle(ThreadingHTTPServer):
+    # HTTPServer active SO_REUSEADDR, qui sur Windows autorise DEUX
+    # processus à lier le même port : le perdant de la course « réussit »
+    # son bind, logge « Prêt » à tort, ne reçoit jamais aucune connexion
+    # et reste en vie sans rien faire. Désactivé : le perdant doit perdre
+    # réellement (WinError 10048) pour transmettre sa commande et s'effacer.
+    allow_reuse_address = False
+
+
+def transmettre_commande(args, essais=5, delai=0.5):
+    """Transmet la demande au superviseur existant (port de contrôle déjà
+    pris). Quelques essais courts : le gagnant vient à peine de démarrer
+    et peut ne pas répondre tout de suite. Renvoie True si au moins un
+    démarrage a été accepté."""
+    cibles = [a for a in args if a in SERVICES] or list(SERVICES)
+    for _ in range(essais):
+        if port_repond(PORT_CONTROLE, 0.3):
+            accepte = False
+            for nom in cibles:
+                try:
+                    urllib.request.urlopen(
+                        "http://127.0.0.1:%d/demarrer/%s" % (PORT_CONTROLE, nom),
+                        timeout=3).read()
+                    journaliser(nom, "Démarrage transmis au superviseur existant.")
+                    accepte = True
+                except OSError as exc:
+                    journaliser(nom, "Transmission impossible : %s" % exc)
+            if accepte:
+                return True
+        time.sleep(delai)
+    return False
+
+
 def controler_port_compete(args):
     """Si un superviseur tourne déjà : transmettre la demande et sortir."""
     if not port_repond(PORT_CONTROLE, 0.3):
         return False
-    cibles = [a for a in args if a in SERVICES] or list(SERVICES)
-    for nom in cibles:
-        try:
-            urllib.request.urlopen(
-                "http://127.0.0.1:%d/demarrer/%s" % (PORT_CONTROLE, nom),
-                timeout=3).read()
-            journaliser(nom, "Démarrage transmis au superviseur existant.")
-        except OSError as exc:
-            journaliser(nom, "Transmission impossible : %s" % exc)
+    if transmettre_commande(args):
+        journaliser("superviseur",
+                    "Port %d occupé, commande transmise au superviseur "
+                    "existant." % PORT_CONTROLE)
+    else:
+        journaliser("superviseur",
+                    "Port %d occupé, transmission impossible : cet instance "
+                    "s'efface quand même." % PORT_CONTROLE)
     return True
 
 
@@ -337,16 +369,44 @@ def main():
 
     journaliser("superviseur", "=== Ziskbit services (%s) ==="
                 % (", ".join(args) or "tous"))
-    serveur = ThreadingHTTPServer(("127.0.0.1", PORT_CONTROLE), ControleHandler)
-    threading.Thread(target=serveur.serve_forever, daemon=True,
-                     name="controle").start()
+    try:
+        serveur = ServeurControle(("127.0.0.1", PORT_CONTROLE), ControleHandler)
+    except OSError as exc:
+        # Course de démarrage : un autre superviseur a pris le port entre
+        # notre vérification et le bind. Transmettre puis s'effacer, quoi
+        # qu'il arrive — jamais rester en vie sans port de contrôle.
+        journaliser("superviseur",
+                    "Bind du port %d impossible (%s) : un autre superviseur "
+                    "l'a pris." % (PORT_CONTROLE, exc))
+        if transmettre_commande(args):
+            journaliser("superviseur",
+                        "Commande transmise au superviseur existant, cet "
+                        "instance s'efface.")
+        else:
+            journaliser("superviseur",
+                        "Transmission impossible au superviseur existant : "
+                        "cet instance s'efface quand même.")
+        return 0
+    fil_controle = threading.Thread(target=serveur.serve_forever, daemon=True,
+                                    name="controle")
+    fil_controle.start()
 
     for nom in (args or list(SERVICES)):
         demarrer_service(nom)
     journaliser("superviseur", "Prêt. Port de contrôle : %d" % PORT_CONTROLE)
     try:
         while True:
-            time.sleep(3600)
+            time.sleep(60)
+            # Chien de garde : un superviseur sans port de contrôle (thread
+            # de contrôle mort) ni service supervisé n'a plus de raison de
+            # vivre — s'effacer au lieu de rester en zombie.
+            if not fil_controle.is_alive() and not any(
+                    fil is not None and fil.is_alive()
+                    for fil in list(_threads.values())):
+                journaliser("superviseur",
+                            "Plus de port de contrôle ni de service actif : "
+                            "arrêt du superviseur.")
+                return 0
     except KeyboardInterrupt:
         journaliser("superviseur", "Arrêt du superviseur.")
     return 0
