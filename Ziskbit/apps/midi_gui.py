@@ -46,15 +46,15 @@ LINE = "#e1e5ef"
 INACTIF = "#cdd3e3"
 
 TYPES_ACTIONS = [
-    ("none", "Aucune (contrôle libre)"),
-    ("launch_exe", "Lancer un programme (.exe)"),
-    ("disquette", "Lancer une disquette (.cfg)"),
+    ("none", "Ne rien faire (contrôle libre)"),
+    ("launch_exe", "Ouvrir un programme"),
+    ("disquette", "Ouvrir une disquette Ziskbit (.cfg)"),
     ("url", "Ouvrir un site web"),
-    ("hotkey", "Raccourci clavier (ex : OBS, DAW)"),
-    ("commande", "Commande Windows / script"),
-    ("voicemeeter", "Voicemeter (paramètre)"),
-    ("obs", "OBS Studio (obs-websocket)"),
-    ("lampe", "Lampes (luminosité / couleur)"),
+    ("hotkey", "Envoyer un raccourci clavier"),
+    ("commande", "Exécuter une commande Windows"),
+    ("voicemeeter", "Régler le son (Voicemeter)"),
+    ("obs", "Piloter OBS"),
+    ("lampe", "Régler les lumières"),
 ]
 
 MOTS_CLES_PORTS = {
@@ -1048,94 +1048,97 @@ class VoletMidi:
         c = panneau.content
         ligne_titre = tk.Frame(c, bg=PANEL)
         ligne_titre.pack(anchor="w", fill="x")
-        tk.Label(ligne_titre, text="Éditeur d'action", bg=PANEL, fg=TEXT,
+        tk.Label(ligne_titre, text="Action du contrôle", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 11)).pack(side="left")
         self.label_vue = tk.Label(ligne_titre, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
         self.label_vue.pack(side="right")
 
         ligne_vue = tk.Frame(c, bg=PANEL)
         ligne_vue.pack(anchor="w", pady=(4, 2))
-        tk.Label(ligne_vue, text="Modifier :", bg=PANEL, fg=TEXT,
+        tk.Label(ligne_vue, text="Mappings affichés :", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 9)).pack(side="left", padx=(0, 6))
         self.vue_var = tk.StringVar()
         self.combo_vue = ttk.Combobox(ligne_vue, textvariable=self.vue_var, state="readonly", width=32)
         self.combo_vue.pack(side="left")
         self.combo_vue.bind("<<ComboboxSelected>>", lambda _e: self._maj_tout())
-        tk.Label(c, text="Les mappings mis dans un profil ne s'activent que lorsque cette application est au premier plan.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
-        tk.Label(c, text="Cibles : Windows = programme (.exe) ou commande · Ziskbit = disquette (.cfg) · "
-                         "FL Studio / OBS = raccourci clavier, et retransmission MIDI (sortie plus haut) pour jouer en même temps.",
+        tk.Label(c, text="Un profil ne s'active que lorsque cette application est au premier plan ; "
+                         "une banque (A/B) est active en permanence.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
 
         grille = tk.Frame(c, bg=PANEL)
         grille.pack(fill="x", pady=(8, 0))
         grille.columnconfigure(1, weight=1)
 
-        tk.Label(grille, text="Nom affiché", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=2)
-        self.champ_titre = ttk.Entry(grille)
-        self.champ_titre.grid(row=0, column=1, sticky="we", padx=8, pady=2)
-
-        tk.Label(grille, text="Type d'action", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=2)
+        tk.Label(grille, text="Action", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=2)
         self.type_var = tk.StringVar()
         self.combo_type = ttk.Combobox(grille, textvariable=self.type_var, state="readonly",
                                        values=[libelle for _t, libelle in TYPES_ACTIONS])
         self.combo_type.current(0)
-        self.combo_type.grid(row=1, column=1, sticky="we", padx=8, pady=2)
+        self.combo_type.grid(row=0, column=1, sticky="we", padx=8, pady=2)
         self.combo_type.bind("<<ComboboxSelected>>", lambda _e: self._maj_champs_type())
 
-        tk.Label(grille, text="Cible", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=2, column=0, sticky="w", pady=2)
+        # Quoi ? — la cible, avec un libellé et un bouton adaptés au type.
+        self.label_cible = tk.Label(grille, text="Quoi ?", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
+        self.label_cible.grid(row=1, column=0, sticky="w", pady=2)
         ligne_cible = tk.Frame(grille, bg=PANEL)
-        ligne_cible.grid(row=2, column=1, sticky="we", padx=8, pady=2)
+        ligne_cible.grid(row=1, column=1, sticky="we", padx=8, pady=2)
         ligne_cible.columnconfigure(0, weight=1)
         self.champ_cible = ttk.Entry(ligne_cible)
         self.champ_cible.grid(row=0, column=0, sticky="we")
-        self.bouton_parcourir = PillButton(ligne_cible, "Parcourir...", self._parcourir, "quiet", height=30)
-        self.bouton_parcourir.grid(row=0, column=1, padx=(6, 0))
-        self.bouton_liste_vm = PillButton(ligne_cible, "Liste Voicemeter…", self._choisir_vm, "quiet", height=30)
-        self.bouton_liste_vm.grid(row=0, column=2, padx=(6, 0))
-        self.bouton_obs_commande = PillButton(ligne_cible, "Commande OBS…", self._choisir_obs_commande, "quiet", height=30)
-        self.bouton_obs_commande.grid(row=0, column=3, padx=(6, 0))
-        self.bouton_obs_scene = PillButton(ligne_cible, "Scènes OBS…", self._choisir_obs_scene, "quiet", height=30)
-        self.bouton_obs_scene.grid(row=0, column=4, padx=(6, 0))
-        self.bouton_obs_source = PillButton(ligne_cible, "Sources audio…", self._choisir_obs_source, "quiet", height=30)
-        self.bouton_obs_source.grid(row=0, column=5, padx=(6, 0))
-        self.bouton_lampe_param = PillButton(ligne_cible, "Réglage lumière…", self._choisir_lampe_param, "quiet", height=30)
-        self.bouton_lampe_param.grid(row=0, column=6, padx=(6, 0))
-        self.boutons_cible_vm = [self.bouton_liste_vm]
-        self.boutons_cible_obs = [self.bouton_obs_commande, self.bouton_obs_scene, self.bouton_obs_source]
-        self.boutons_cible_lampe = [self.bouton_lampe_param]
-        for bouton in (self.boutons_cible_vm + self.boutons_cible_obs + self.boutons_cible_lampe):
-            bouton.grid_remove()
+        self.bouton_choisir_cible = PillButton(ligne_cible, "Choisir…", self._choisir_cible, "quiet", height=30)
+        self.bouton_choisir_cible.grid(row=0, column=1, padx=(6, 0))
 
-        tk.Label(grille, text="Arguments / touches", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=2)
-        ligne_args = tk.Frame(grille, bg=PANEL)
-        ligne_args.grid(row=3, column=1, sticky="we", padx=8, pady=2)
-        ligne_args.columnconfigure(0, weight=1)
-        self.champ_args = ttk.Entry(ligne_args)
+        # Détail — options/comportement, libellé adapté au type.
+        self.label_detail = tk.Label(grille, text="Détail", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
+        self.label_detail.grid(row=2, column=0, sticky="w", pady=2)
+        ligne_detail = tk.Frame(grille, bg=PANEL)
+        ligne_detail.grid(row=2, column=1, sticky="we", padx=8, pady=2)
+        ligne_detail.columnconfigure(0, weight=1)
+        self.champ_args = ttk.Entry(ligne_detail)
         self.champ_args.grid(row=0, column=0, sticky="we")
-        self.bouton_arguments = PillButton(ligne_args, "Arguments courants…", self._choisir_arguments, "quiet", height=30)
-        self.bouton_arguments.grid(row=0, column=1, padx=(6, 0))
-        self.bouton_arguments.grid_remove()
-        self.boutons_arguments = [self.bouton_arguments]
+        self.bouton_suggestions = PillButton(ligne_detail, "Suggestions…", self._choisir_suggestions, "quiet", height=30)
+        self.bouton_suggestions.grid(row=0, column=1, padx=(6, 0))
 
-        tk.Label(grille, text="Badge Rainmeter", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=4, column=0, sticky="w", pady=2)
-        self.champ_badge = ttk.Entry(grille)
-        self.champ_badge.grid(row=4, column=1, sticky="we", padx=8, pady=2)
+        self.aide_type = tk.Label(c, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=860, justify="left")
+        self.aide_type.pack(anchor="w", pady=(6, 2))
 
-        tk.Label(grille, text="Couleur du contrôle", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=5, column=0, sticky="w", pady=2)
-        ligne_couleur = tk.Frame(grille, bg=PANEL)
-        ligne_couleur.grid(row=5, column=1, sticky="w", padx=8, pady=2)
+        # --- options avancées, repliées par défaut ------------------------
+        self.bascule_options = tk.Label(c, text="▸  Plus d'options", bg=PANEL, fg=TEXT,
+                                        font=("Segoe UI Semibold", 9), cursor="hand2")
+        self.bascule_options.pack(anchor="w", pady=(2, 0))
+        self.bascule_options.bind("<Button-1>", lambda _e: self._bascule_options())
+        options = tk.Frame(c, bg=PANEL)
+        options.columnconfigure(1, weight=1)
+        self.cadre_options = options
+
+        tk.Label(options, text="Nom affiché", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=2)
+        self.champ_titre = ttk.Entry(options)
+        self.champ_titre.grid(row=0, column=1, sticky="we", padx=8, pady=2)
+
+        tk.Label(options, text="Badge Rainmeter", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=2)
+        self.champ_badge = ttk.Entry(options)
+        self.champ_badge.grid(row=1, column=1, sticky="we", padx=8, pady=2)
+
+        tk.Label(options, text="Couleur du contrôle", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=2, column=0, sticky="w", pady=2)
+        ligne_couleur = tk.Frame(options, bg=PANEL)
+        ligne_couleur.grid(row=2, column=1, sticky="w", padx=8, pady=2)
         self.apercu_couleur = tk.Label(ligne_couleur, text="       ", bg="#cdd3e3", relief="groove", bd=1)
         self.apercu_couleur.pack(side="left")
         PillButton(ligne_couleur, "Choisir...", self._choisir_couleur, "quiet", height=30).pack(side="left", padx=(8, 0))
         PillButton(ligne_couleur, "Retirer", self._retirer_couleur, "quiet", height=30).pack(side="left", padx=(8, 0))
 
         self.var_mappe = tk.BooleanVar(value=True)
-        ttk.Checkbutton(grille, text="Action active (mappée)", variable=self.var_mappe).grid(row=6, column=1, sticky="w", pady=(2, 0))
+        ttk.Checkbutton(options, text="Action active (mappée)",
+                        variable=self.var_mappe).grid(row=3, column=1, sticky="w", pady=(2, 0))
 
-        tk.Label(grille, text="Connexion OBS", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=7, column=0, sticky="w", pady=2)
-        ligne_obs = tk.Frame(grille, bg=PANEL)
-        ligne_obs.grid(row=7, column=1, sticky="we", padx=8, pady=2)
+        tk.Label(options, text="Connexion OBS", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=4, column=0, sticky="w", pady=2)
+        ligne_obs = tk.Frame(options, bg=PANEL)
+        ligne_obs.grid(row=4, column=1, sticky="we", padx=8, pady=2)
         tk.Label(ligne_obs, text="Serveur", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(side="left")
         self.champ_obs_serveur = ttk.Entry(ligne_obs, width=18)
         self.champ_obs_serveur.insert(0, "127.0.0.1:4455")
@@ -1144,7 +1147,7 @@ class VoletMidi:
         self.champ_obs_mdp = ttk.Entry(ligne_obs, width=16, show="•")
         self.champ_obs_mdp.pack(side="left", padx=(4, 10))
         PillButton(ligne_obs, "Tester OBS", self._tester_obs, "quiet", height=28).pack(side="left")
-        self.widgets_obs = [grille.grid_slaves(row=7, column=0)[0], ligne_obs]
+        self.widgets_obs = [options.grid_slaves(row=4, column=0)[0], ligne_obs]
         cfg_obs = midi_nexus.obs_config()
         self.champ_obs_serveur.delete(0, "end")
         self.champ_obs_serveur.insert(0, f"{cfg_obs['hote']}:{cfg_obs['port']}")
@@ -1153,14 +1156,23 @@ class VoletMidi:
         for widget in self.widgets_obs:
             widget.grid_remove()
 
-        self.aide_type = tk.Label(c, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=860, justify="left")
-        self.aide_type.pack(anchor="w", pady=(6, 2))
-
         boutons = tk.Frame(c, bg=PANEL)
-        boutons.pack(anchor="w", pady=(2, 0))
+        boutons.pack(anchor="w", pady=(4, 0))
+        self.cadre_boutons = boutons
         PillButton(boutons, "Tester", self._tester, "accent").pack(side="left", padx=(0, 8))
         PillButton(boutons, "Enregistrer", self._enregistrer, "valider").pack(side="left", padx=(0, 8))
         PillButton(boutons, "Effacer le mapping", self._effacer, "danger").pack(side="left")
+        self.options_visibles = False
+        self._maj_champs_type()
+
+    def _bascule_options(self):
+        self.options_visibles = not self.options_visibles
+        if self.options_visibles:
+            self.cadre_options.pack(fill="x", padx=(14, 0), before=self.cadre_boutons)
+            self.bascule_options.config(text="▾  Moins d'options")
+        else:
+            self.cadre_options.pack_forget()
+            self.bascule_options.config(text="▸  Plus d'options")
 
     def _journal_panel(self, parent):
         panneau = RoundedPanel(parent)
@@ -1521,39 +1533,73 @@ class VoletMidi:
         nom_appareil = self.layouts.get(self.identifiant, {}).get("name", self.identifiant)
         self.label_vue.config(text=f"{nom_appareil} · {nom_controle}")
 
+    def _type_courant(self) -> str:
+        return dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
+
     def _maj_champs_type(self):
-        type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
-        if type_action == "launch_exe":
-            self.aide_type.config(text="Chemin du programme (.exe) : clique Parcourir…, le nom s'écrit tout seul. "
-                                       "Laisse Arguments VIDE dans la plupart des cas — bouton « Arguments courants… » pour les rares options (ex : --minimized).")
-        elif type_action == "disquette":
-            self.aide_type.config(text="Fichier .cfg au format disquette Ziskbit (type= exe, url ou steam ; app=, url=, appid=...).")
-        elif type_action == "url":
-            self.aide_type.config(text="Adresse complète, ex : https://youtube.com/tv")
-        elif type_action == "hotkey":
-            self.aide_type.config(text="Touches séparées par des espaces, ex : ctrl shift f1 — envoyées à la fenêtre active (OBS, FL Studio...).")
-        elif type_action == "commande":
-            self.aide_type.config(text="Commande complète exécutée par Windows, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 avec ses arguments.")
-        elif type_action == "voicemeeter":
-            self.aide_type.config(text="Clique « Liste Voicemeter… » : coche un ou PLUSIEURS faders (ex : Entrée 1 + A1, ils bougent ensemble), Valider — la cible s'écrit en clair toute seule. Arguments : « toggle » (ou on/off) pour un bouton, une valeur fixe (ex : 1), ou VIDE pour piloter un Volume avec un fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
-        elif type_action == "lampe":
-            self.aide_type.config(text=(
-                "Clique sur « Réglage lumière… » et choisis : on/off (bouton tout allume/éteint, "
-                "mets « toggle » en Arguments), luminosité, température du blanc, "
-                "couleur (teinte) ou saturation — appliqué à TOUTES les lampes du volet Éclairage "
-                "(Tuya + PC RVB). Knob/fader : 0-127 → 0-100 % (teinte 0-360). "
-                "Arguments : valeur fixe (bouton « scène tamisée »...). "
-                "Exemple : 4 knobs = luminosite / temperature / couleur / saturation."
-            ))
-        elif type_action == "obs":
-            self.aide_type.config(text=(
-                "« Commande OBS… » propose les 6 commandes (scène, record, stream, mute, volume, replay) ; "
-                "« Scènes OBS… » liste les scènes en direct dans OBS et remplit tout ; "
-                "« Sources audio… » liste les sources pour mute/volume. "
-                "Active le serveur dans OBS : Outils → WebSocket Server Settings, puis note le port et le mot de passe."
-            ))
-        else:
-            self.aide_type.config(text="Contrôle libre : il ne déclenche rien mais reste visible et assignable plus tard.")
+        type_action = self._type_courant()
+        # Libellés des deux lignes selon le type : (Quoi ?, Détail).
+        # None = la ligne est masquée pour ce type.
+        libelles = {
+            "launch_exe": ("Programme à ouvrir", "Options (souvent vide)"),
+            "disquette": ("Disquette à ouvrir (.cfg)", None),
+            "url": ("Adresse du site", None),
+            "hotkey": ("Touches à envoyer", None),
+            "commande": ("Commande à exécuter", "Arguments du script"),
+            "voicemeeter": ("Réglages Voicemeter", "Comportement"),
+            "obs": ("Action OBS", "Scène ou source"),
+            "lampe": ("Réglage lumière", "Comportement"),
+            "none": (None, None),
+        }
+        quoi, detail = libelles.get(type_action, (None, None))
+
+        def montrer(widget, visible):
+            if visible and not widget.grid_info():
+                widget.grid()  # grid_remove a mémorisé les options d'origine
+            elif not visible and widget.grid_info():
+                widget.grid_remove()
+
+        for widget in (self.label_cible, self.champ_cible.master, self.bouton_choisir_cible):
+            montrer(widget, bool(quoi))
+        for widget in (self.label_detail, self.champ_args.master, self.bouton_suggestions):
+            montrer(widget, bool(detail))
+        if quoi:
+            self.label_cible.config(text=quoi)
+        if detail:
+            self.label_detail.config(text=detail)
+
+        # Libellé du bouton « Choisir… » : un seul bouton contextuel.
+        libelles_bouton = {
+            "launch_exe": "Parcourir…",
+            "disquette": "Parcourir…",
+            "voicemeeter": "Choisir des faders…",
+            "obs": "Choisir dans OBS…",
+            "lampe": "Choisir un réglage…",
+        }
+        montrer(self.bouton_choisir_cible, type_action in libelles_bouton)
+        if type_action in libelles_bouton:
+            self.bouton_choisir_cible.config(text=libelles_bouton[type_action])
+
+        # Bouton « Suggestions… » : types qui ont des choix prêts à l'emploi.
+        montrer(self.bouton_suggestions,
+                type_action in ("launch_exe", "commande", "voicemeeter", "lampe"))
+
+        aides = {
+            "launch_exe": "Clique « Parcourir… » : le chemin et le nom s'écrivent tout seuls. "
+                          "Laisse les options VIDE la plupart du temps (« Suggestions… » pour les rares cas, ex : démarrer réduit).",
+            "disquette": "Choisis un fichier .cfg créé par le volet Ziskbit (jeu, site, application…).",
+            "url": "Adresse complète, ex : https://youtube.com/tv",
+            "hotkey": "Touches séparées par des espaces, ex : ctrl shift f1 — envoyées à la fenêtre active (OBS, FL Studio…).",
+            "commande": "Commande Windows complète, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 suivi de ses arguments.",
+            "voicemeeter": "« Choisir des faders… » : coche un ou PLUSIEURS réglages (ils bougent ensemble), la cible s'écrit en clair toute seule. "
+                           "Comportement : VIDE = volume au fader/knob (0-127 → -60/0 dB) · « toggle » = on/off à chaque appui · ou une valeur fixe (ex : 1). Nécessite Voicemeter lancé.",
+            "lampe": "« Choisir un réglage… » : on/off, luminosité, température du blanc, couleur ou saturation — appliqué à toutes les lampes "
+                     "du volet Éclairage (Tuya + PC RVB). Comportement : VIDE = réglage au knob/fader · « toggle » = on/off · ou une valeur fixe (scène tamisée…).",
+            "obs": "« Choisir dans OBS… » : commande (scène, enregistrer, streamer, mute, volume, replay), scène ou source audio en direct. "
+                   "Renseigne la connexion dans « Plus d'options » (dans OBS : Outils → WebSocket Server Settings).",
+            "none": "Contrôle libre : il ne déclenche rien mais reste visible et assignable plus tard.",
+        }
+        self.aide_type.config(text=aides.get(type_action, ""))
         if type_action == "obs":
             cfg_obs = midi_nexus.obs_config()
             if self.champ_obs_serveur.get().strip() in ("", "127.0.0.1:4455"):
@@ -1566,21 +1612,42 @@ class VoletMidi:
         else:
             for widget in self.widgets_obs:
                 widget.grid_remove()
-        visibles = []
-        if type_action == "voicemeeter":
-            visibles = self.boutons_cible_vm
+
+    def _choisir_cible(self):
+        """Bouton « Choisir… » unique : délègue selon le type d'action."""
+        type_action = self._type_courant()
+        if type_action in ("launch_exe", "disquette"):
+            self._parcourir()
+        elif type_action == "voicemeeter":
+            self._choisir_vm()
         elif type_action == "obs":
-            visibles = self.boutons_cible_obs
+            menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
+            menu.add_command(label="Commande OBS… (scène, record, stream, mute, volume, replay)",
+                             command=self._choisir_obs_commande)
+            menu.add_command(label="Choisir une scène…", command=self._choisir_obs_scene)
+            menu.add_command(label="Choisir une source audio…", command=self._choisir_obs_source)
+            bouton = self.bouton_choisir_cible
+            menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
         elif type_action == "lampe":
-            visibles = self.boutons_cible_lampe
+            self._choisir_lampe_param()
+
+    def _choisir_suggestions(self):
+        """Bouton « Suggestions… » : choix prêts à l'emploi selon le type."""
+        type_action = self._type_courant()
         if type_action in ("launch_exe", "commande"):
-            visibles = visibles + self.boutons_arguments
-        for bouton in (self.boutons_cible_vm + self.boutons_cible_obs + self.boutons_cible_lampe
-                       + self.boutons_arguments):
-            if bouton in visibles:
-                bouton.grid()
-            else:
-                bouton.grid_remove()
+            self._choisir_arguments()
+            return
+        if type_action not in ("voicemeeter", "lampe"):
+            return
+        menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
+        menu.add_command(label="Réglage au fader/knob — laisser VIDE (recommandé)",
+                         command=lambda: self._fixer_args(""))
+        menu.add_command(label="On/Off à chaque appui (bouton) — écrit « toggle »",
+                         command=lambda: self._fixer_args("toggle"))
+        menu.add_command(label="Valeur fixe — ex : 1",
+                         command=lambda: self._fixer_args("1"))
+        bouton = self.bouton_suggestions
+        menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
 
     def _parcourir(self):
         type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
@@ -1613,7 +1680,7 @@ class VoletMidi:
                          command=lambda: self._fixer_args("--fullscreen"))
         menu.add_command(label="Exemple personnalisé : \"C:\\chemin avec espaces\\fichier\" --option",
                          command=lambda: self._fixer_args('"C:\\chemin avec espaces\\fichier" --option'))
-        bouton = self.bouton_arguments
+        bouton = self.bouton_suggestions
         menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
 
     def _fixer_args(self, valeur):
@@ -1706,7 +1773,7 @@ class VoletMidi:
         menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
         for cle, libelle in reglages:
             menu.add_command(label=libelle, command=lambda c=cle: self._fixer_cible(c))
-        bouton = self.bouton_lampe_param
+        bouton = self.bouton_choisir_cible
         menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
 
     def _fixer_cible(self, valeur):
@@ -1726,7 +1793,7 @@ class VoletMidi:
         menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
         for cle, libelle in commandes:
             menu.add_command(label=libelle, command=lambda c=cle: self._fixer_cible(c))
-        bouton = self.bouton_obs_commande
+        bouton = self.bouton_choisir_cible
         menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
 
     def _choisir_obs_scene(self):
@@ -1765,15 +1832,49 @@ class VoletMidi:
         self.champ_args.delete(0, "end")
         self.champ_args.insert(0, source)
 
+    def _titre_automatique(self, type_action, cible, args) -> str:
+        """Nom affiché par défaut, lisible, quand le champ est laissé vide."""
+        try:
+            if type_action in ("launch_exe", "disquette"):
+                return os.path.splitext(os.path.basename(cible))[0].strip() or "Programme"
+            if type_action == "url":
+                return cible.split("//")[-1].split("/")[0].strip() or "Site web"
+            if type_action == "hotkey":
+                return "Raccourci clavier"
+            if type_action == "commande":
+                morceaux = cible.split()
+                return os.path.basename(morceaux[0]) if morceaux else "Commande"
+            if type_action == "voicemeeter":
+                premier = (cible.split("|")[0] or "").split(" — ")[0].strip()
+                return premier or "Son Voicemeter"
+            if type_action == "obs":
+                noms = {"scene": "Scène OBS", "record": "Enregistrer", "stream": "Streamer",
+                        "mute": "Mute", "volume": "Volume", "replay": "Replay"}
+                base = noms.get(cible.strip().lower(), "OBS")
+                return f"{base} {args}".strip() if args else base
+            if type_action == "lampe":
+                noms = {"onoff": "Lumière on/off", "luminosite": "Luminosité",
+                        "temperature": "Température", "couleur": "Couleur",
+                        "saturation": "Saturation"}
+                return noms.get(cible.strip().lower(), "Lumière")
+        except Exception:
+            pass
+        return ""
+
     def _entry_depuis_formulaire(self) -> dict:
-        type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
+        type_action = self._type_courant()
+        titre = self.champ_titre.get().strip()
+        cible = self.champ_cible.get().strip()
+        args = self.champ_args.get().strip()
+        if not titre:
+            titre = self._titre_automatique(type_action, cible, args)
         return {
             "mapped": bool(self.var_mappe.get()) and type_action != "none",
-            "titre": self.champ_titre.get().strip(),
+            "titre": titre,
             "badge": self.champ_badge.get().strip(),
             "type": type_action,
-            "cible": self.champ_cible.get().strip(),
-            "args": self.champ_args.get().strip(),
+            "cible": cible,
+            "args": args,
         }
 
     def _obs_cfg_formulaire(self) -> dict:
