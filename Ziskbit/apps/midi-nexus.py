@@ -1587,6 +1587,38 @@ def suffixe_panneau(faders, knobs) -> str:
     return ";" + ";".join(parties)
 
 
+def boutons_panneau(deck: dict, profil: str, moteur=None) -> str:
+    """État des 4 boutons bleus du Trigger Finger Pro (bouton_bleu_1..4)
+    pour la carte MIDI du panneau : b1v..b4v = 1 si le bouton est mappé
+    ET vient d'être pressé (< 1,2 s), 0 sinon — boutons non mappés et au
+    repos restent gris éteints sur la photo."""
+    layouts = moteur.layouts if moteur is not None else None
+    if layouts is None:
+        try:
+            layouts = charger_layouts()
+        except Exception:
+            layouts = {}
+    parties = []
+    for indice in range(1, 5):
+        cid = "bouton_bleu_%d" % indice
+        allume = 0
+        for identifiant in _APPAREILS:
+            layout = layouts.get(identifiant) or {}
+            if not any(c.get("id") == cid
+                       for c in layout.get("controls", [])):
+                continue
+            entry = resoudre(deck or {}, identifiant, cid, profil)
+            if not entry_valide(entry):
+                break
+            if moteur is not None:
+                info = moteur.activite.get((identifiant, cid)) or {}
+                if time.time() - info.get("quand", 0.0) < 1.2:
+                    allume = 1
+            break
+        parties.append("b%dv=%d" % (indice, allume))
+    return ";" + ";".join(parties)
+
+
 def corps_rainmeter() -> bytes:
     m = moteur_global
     if m is None:
@@ -1601,7 +1633,8 @@ def corps_rainmeter() -> bytes:
         except Exception:
             suffixe = suffixe_panneau([], [])
         return (f"midi=OFF;banque=;profil=;badge=;maudio={etats['m-audio-trigger-finger-pro']};"
-                f"arturia={etats['arturia-keylab-essential-49-mk4']}" + suffixe).encode("utf-8")
+                f"arturia={etats['arturia-keylab-essential-49-mk4']}" + suffixe
+                + boutons_panneau(deck, "", None)).encode("utf-8")
     badge = m.dernier_badge.get("badge", "") or "prêt"
     etats = _etats_appareils(m.deck)
     try:
@@ -1610,7 +1643,8 @@ def corps_rainmeter() -> bytes:
         suffixe = suffixe_panneau([], [])
     return (f"midi=ON;banque={m.deck.get('banque', 'A')};profil={m.profil};badge={badge};"
             f"maudio={etats['m-audio-trigger-finger-pro']};"
-            f"arturia={etats['arturia-keylab-essential-49-mk4']}" + suffixe).encode("utf-8")
+            f"arturia={etats['arturia-keylab-essential-49-mk4']}" + suffixe
+                + boutons_panneau(m.deck, m.profil, moteur=m)).encode("utf-8")
 
 
 # Cache des noms de ports MIDI pour /etat : l'énumération rtmidi peut se
