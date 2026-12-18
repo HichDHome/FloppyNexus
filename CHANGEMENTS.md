@@ -1,5 +1,19 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Température CPU enfin lisible : Core Temp en source
+
+- **Nouvelle librairie `apps/coretemp_lib.py`** : lit la mémoire partagée
+  `CoreTempMappingObjectEx` de Core Temp (ctypes, sans élévation) —
+  température max des cœurs en °C, fréquence CPU, nom du processeur.
+- **CPU** : Core Temp fait foi pour la température et la fréquence quand
+  l'application tourne (`stockage-service.py` pour le panneau,
+  `lcd-soeyi.py` pour l'écran du boîtier), avec repli WMI LibreHardwareMonitor.
+  LHM 0.9.4 ne lisait pas le Ryzen 7 9700X (Tctl à 0) et le provider WMI a
+  été retiré en amont à partir de 0.9.5.
+- **Correctif** : `lcd-soeyi.py` plantait sur les valeurs NaN des capteurs
+  AMD en WMI (`int(round(NaN))`) — les lignes non finies sont ignorées.
+
+
 ## 18 décembre 2026 — Fin de journée : icône tray animée, pictos photoréalistes, sécurité durcie
 
 - **Icône tray animée par état** : la disquette est désormais dessinée

@@ -33,6 +33,11 @@ import subprocess
 import threading
 import time
 
+try:
+    from coretemp_lib import lire_infos_coretemp
+except ImportError:
+    lire_infos_coretemp = None
+
 VID = 0x5131
 PID = 0x2007
 INTERVALLE_ECRITURE = 1.0
@@ -291,6 +296,9 @@ def _lire_lhm() -> dict:
             valeur = float(brut.replace(",", "."))
         except ValueError:
             continue
+        # NaN et infinis (capteurs AMD non lus en WMI) : int() planterait.
+        if not -1e30 < valeur < 1e30:
+            continue
         valeur = int(round(valeur))
         n = nom.lower()
         if type_capteur == "Temperature":
@@ -426,6 +434,18 @@ def lire_mesures() -> dict:
                     except Exception:
                         pass
     _lire_nvidia(mesures)
+    # Core Temp est la référence CPU quand elle tourne (LHM ne lit pas les
+    # Ryzen récents en WMI) : température max des cœurs et fréquence.
+    if lire_infos_coretemp:
+        try:
+            infos = lire_infos_coretemp()
+        except Exception:
+            infos = None
+        if infos:
+            if infos.get("temperature", -1) > 0:
+                mesures["cpu_temp"] = infos["temperature"]
+            if infos.get("mhz", 0) > 0:
+                mesures["cpu_mhz"] = infos["mhz"]
     return mesures
 
 

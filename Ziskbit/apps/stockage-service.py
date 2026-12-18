@@ -31,6 +31,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 import urllib.request
 
+try:
+    from coretemp_lib import lire_temperature_coretemp
+except ImportError:
+    lire_temperature_coretemp = None
+
 PORT = 8415
 DISQUES = [
     {"nom": "Cloud (J)", "chemin": "\\\\SERVEUR\\j"},
@@ -427,6 +432,15 @@ def temperatures() -> tuple[int, int]:
                         cpu, prio_cpu = valeur, 2
                 elif ("tdie" in n or "ccd" in n) and prio_cpu < 1:
                     cpu, prio_cpu = valeur, 1
+        # Core Temp (application de bureau) fait foi pour le CPU quand elle
+        # tourne : LHM ne lit pas les Ryzen récents en WMI.
+        if lire_temperature_coretemp:
+            try:
+                temp_ct = lire_temperature_coretemp()
+            except Exception:
+                temp_ct = None
+            if temp_ct is not None and temp_ct > 0:
+                cpu = temp_ct
         return cpu, gpu, capteurs_lus
 
     with _verrou_temperatures:
