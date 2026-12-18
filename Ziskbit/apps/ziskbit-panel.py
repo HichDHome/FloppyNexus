@@ -732,7 +732,7 @@ class PictosVifs:
             return tuple(int(fond[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
         return fond
 
-    def _tuile(self, s, fond):
+    def _tuile(self, s, fond, coin=.32):
         """Tuile arrondie : dégradé vertical (haut plus clair) + bevel."""
         haut = tuple(min(255, c + 14) for c in fond[:3])
         bas = tuple(max(0, c - 16) for c in fond[:3])
@@ -744,11 +744,11 @@ class PictosVifs:
         img = self._vide(s)
         masque = Image.new("L", (s, s), 0)
         ImageDraw.Draw(masque).rounded_rectangle(
-            (0, 0, s - 1, s - 1), int(s * .32), fill=255)
+            (0, 0, s - 1, s - 1), int(s * coin), fill=255)
         img.paste(grad.resize((s, s)), (0, 0), masque)
         bev = self._vide(s)
         ImageDraw.Draw(bev).rounded_rectangle(
-            (0, 0, s - 1, s - 1), int(s * .32),
+            (0, 0, s - 1, s - 1), int(s * coin),
             outline=(255, 255, 255, 80), width=max(2, s // 90))
         img.alpha_composite(bev)
         return img, masque
@@ -811,6 +811,107 @@ class PictosVifs:
             balayage.getchannel("A"), masque))
         img.alpha_composite(balayage.filter(ImageFilter.GaussianBlur(s * .02)))
 
+
+    def _grad_radial(self, s, cx, cy, rx, ry, arrets):
+        """Disque à dégradé radial multi-arrêts [(pos, (r,g,b,a)), ...]."""
+        n = 64
+        petit = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+        px = petit.load()
+        for j in range(n):
+            for i in range(n):
+                x = (i + .5) / n
+                y = (j + .5) / n
+                dist = math.hypot((x - cx / s) * s / rx,
+                                  (y - cy / s) * s / ry)
+                dist = min(1.0, dist)
+                for k in range(len(arrets) - 1):
+                    p0, c0 = arrets[k]
+                    p1, c1 = arrets[k + 1]
+                    if dist <= p1 or k == len(arrets) - 2:
+                        f = 0 if p1 == p0 else (dist - p0) / (p1 - p0)
+                        f = max(0.0, min(1.0, f))
+                        px[i, j] = tuple(
+                            int(c0[m] + (c1[m] - c0[m]) * f) for m in range(4))
+                        break
+        return petit.resize((s, s), Image.BICUBIC)
+
+    def _grad_vertical_masque(self, s, masque, arrets):
+        """Dégradé vertical multi-arrêts [(pos, (r,g,b,a)),...] sous masque."""
+        h = s
+        col = Image.new("RGBA", (1, h))
+        px = col.load()
+        for y in range(h):
+            f = y / h
+            for k in range(len(arrets) - 1):
+                p0, c0 = arrets[k]
+                p1, c1 = arrets[k + 1]
+                if f <= p1 or k == len(arrets) - 2:
+                    g = 0 if p1 == p0 else (f - p0) / (p1 - p0)
+                    g = max(0.0, min(1.0, g))
+                    px[0, y] = tuple(int(c0[m] + (c1[m] - c0[m]) * g)
+                                     for m in range(4))
+                    break
+        couche = self._vide(s)
+        couche.paste(col.resize((s, s)), (0, 0), masque)
+        return couche
+
+    def _flamme(self, img, s, cx, cy, rb, t, phase=0.0):
+        """Flamme photoréaliste : 3 couches dégradé radial + vacillement."""
+        vac = math.sin(2 * math.pi * (1.7 * t + phase))
+        vac2 = math.sin(2 * math.pi * (2.9 * t + phase + .4))
+        penche = .07 * vac
+        haut = cy - rb * (1.85 + .10 * vac2)
+
+        def bez(p0, c, p1, n=16):
+            return [((1 - tt) ** 2 * p0[0] + 2 * (1 - tt) * tt * c[0]
+                     + tt ** 2 * p1[0],
+                     (1 - tt) ** 2 * p0[1] + 2 * (1 - tt) * tt * c[1]
+                     + tt ** 2 * p1[1]) for tt in (i / n for i in range(n + 1))]
+
+        gauche = (cx - .92 * rb, cy + .30 * rb)
+        droite = (cx + .92 * rb, cy + .30 * rb)
+        pointe = (cx + penche * rb, haut)
+        bas = [(cx + rb * .92 * math.cos(math.pi + math.pi * i / 16),
+                cy + .55 * rb * math.sin(math.pi + math.pi * i / 16)
+                + .30 * rb) for i in range(1, 16)]
+        poly = bez(pointe, (cx - .10 * rb, cy - .75 * rb), gauche) \
+            + bas + bez(droite, (cx + .30 * rb, cy - .68 * rb), pointe)
+        masque = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(masque).polygon(poly, fill=255)
+        bx0, by0, bx1, by1 = masque.getbbox()
+        # couche externe orange diffuse
+        ext = self._grad_radial(
+            s, cx, cy - rb * .45, rb * 1.35, rb * 1.75,
+            [(0.0, (255, 190, 90, 235)), (0.55, (255, 140, 50, 210)),
+             (1.0, (200, 70, 20, 0))])
+        ext.putalpha(ImageChops.multiply(ext.getchannel("A"), masque))
+        ext = ext.filter(ImageFilter.GaussianBlur(rb * .10))
+        img.alpha_composite(ext)
+        # couche médiane jaune
+        mid = self._grad_radial(
+            s, cx, cy - rb * .30, rb * .85, rb * 1.15,
+            [(0.0, (255, 244, 190, 255)), (0.6, (255, 210, 100, 230)),
+             (1.0, (255, 150, 60, 0))])
+        mid.putalpha(ImageChops.multiply(mid.getchannel("A"), masque))
+        mid = mid.filter(ImageFilter.GaussianBlur(rb * .06))
+        img.alpha_composite(mid)
+        # cœur blanc-bleuté
+        coeur = self._grad_radial(
+            s, cx - rb * .05, cy + rb * .18, rb * .34, rb * .42,
+            [(0.0, (255, 255, 250, 245)), (0.6, (255, 250, 225, 200)),
+             (1.0, (255, 235, 180, 0))])
+        coeur = coeur.filter(ImageFilter.GaussianBlur(rb * .05))
+        img.alpha_composite(coeur)
+        return masque
+
+    def _masque_rect(self, s, x0, y0, x1, y1, coin):
+        m = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(m).rounded_rectangle(
+            (int(x0 * s), int(y0 * s), int(x1 * s), int(y1 * s)),
+            max(1, int(coin * s)), fill=255)
+        return m
+
+    # ---------------- petites icônes ----------------
 
     def statique(self, nom, encre, fond):
         """Petite icône glossy (sans animation) : tuile + picto dessiné."""
@@ -950,198 +1051,352 @@ class PictosVifs:
 
     # --- pictos -----------------------------------------------------------
 
+    def sp_tfp(self, img, s, d, encre, fond):
+        """Trigger Finger Pro : corps charbon, 4x4 pads caoutchouc."""
+        # corps
+        corps = self._grad_vertical_masque(
+            s, self._masque_rect(s, .16, .24, .84, .80, .05),
+            [(0.0, (96, 100, 118, 255)), (0.5, (56, 60, 76, 255)),
+             (1.0, (30, 32, 44, 255))])
+        img.alpha_composite(corps)
+        # arête haute claire
+        ar = self._masque_rect(s, .16, .24, .84, .33, .05)
+        img.alpha_composite(self._grad_vertical_masque(
+            s, ar, [(0.0, (255, 255, 255, 80)), (1.0, (255, 255, 255, 0))]))
+        # 4x4 pads
+        px0, py0, px1, py1 = s * .24, s * .34, s * .76, s * .68
+        pas_x = (px1 - px0) / 3
+        pas_y = (py1 - py0) / 3
+        pc = pas_x * .32
+        for i in range(4):
+            for j in range(4):
+                x = px0 + i * pas_x
+                y = py0 + j * pas_y
+                pad = self._masque_rect(s, x / s + pc / s / 2,
+                                        y / s + pc / s / 2,
+                                        (x + pas_x - pc) / s,
+                                        (y + pas_y - pc) / s, pc * .8 / s)
+                img.alpha_composite(self._grad_vertical_masque(
+                    s, pad, [(0.0, tuple(min(255, c + 40) for c in encre)
+                              + (255,)), (1.0, encre + (255,))]))
+        # bandes latérales (bois/charbon du TFP)
+        d.rounded_rectangle((s * .17, s * .40, s * .225, s * .78), s * .012,
+                            fill=(88, 58, 34, 255))
+        d.rounded_rectangle((s * .775, s * .40, s * .83, s * .78), s * .012,
+                            fill=(88, 58, 34, 255))
+
+    def sp_arturia(self, img, s, d, encre, fond):
+        """Arturia KeyLab : panneau charbon + keybed 7 touches."""
+        # panneau supérieur
+        pan = self._masque_rect(s, .14, .22, .86, .50, .04)
+        img.alpha_composite(self._grad_vertical_masque(
+            s, pan, [(0.0, (86, 90, 108, 255)), (1.0, (44, 46, 60, 255))]))
+        # écran + molettes + boutons du panneau
+        d.rounded_rectangle((s * .18, s * .27, s * .40, s * .45), s * .015,
+                            fill=(24, 28, 40, 255))
+        d.rounded_rectangle((s * .20, s * .30, s * .35, s * .38), s * .008,
+                            fill=tuple(min(255, c + 60) for c in encre)
+                            + (255,))
+        for k in range(3):
+            mx = s * (.50 + .11 * k)
+            img.alpha_composite(self._grad_radial(
+                s, mx, s * .36, s * .052, s * .052,
+                [(0.0, (200, 204, 216, 255)), (0.7, (120, 124, 140, 255)),
+                 (1.0, (60, 62, 78, 255))]))
+            d.line((mx, s * .36, mx, s * .322),
+                   fill=tuple(min(255, c + 70) for c in encre) + (255,),
+                   width=max(1, s // 60))
+        # bandeau accent (la marquise Arturia)
+        d.rounded_rectangle((s * .14, s * .475, s * .86, s * .515), s * .010,
+                            fill=encre + (255,))
+        # keybed : touches blanches puis noires
+        kb = self._masque_rect(s, .14, .52, .86, .80, .03)
+        img.alpha_composite(self._grad_vertical_masque(
+            s, kb, [(0.0, (44, 46, 58, 255)), (1.0, (26, 28, 38, 255))]))
+        x0, x1, y0, y1 = s * .155, s * .845, s * .545, s * .785
+        n = 7
+        inter = (x1 - x0) / n
+        for i in range(n):
+            kx0 = x0 + inter * i + s * .006
+            kx1 = x0 + inter * (i + 1) - s * .006
+            touche = self._masque_rect(s, kx0 / s, y0 / s, kx1 / s,
+                                       y1 / s, s * .012 / s)
+            img.alpha_composite(self._grad_vertical_masque(
+                s, touche, [(0.0, (252, 252, 254, 255)),
+                            (0.85, (232, 232, 238, 255)),
+                            (1.0, (208, 208, 218, 255))]))
+        for i in range(n - 1):
+            if i in (2, 6):
+                continue
+            xx = x0 + inter * (i + 1)
+            d.rounded_rectangle((xx - s * .026, y0, xx + s * .026,
+                                 y0 + s * .135), s * .010,
+                                fill=(22, 24, 34, 255))
+
     def px_eclairage(self, t):
-        """Ampoule réaliste : verre, filament incandescent, culot à
-        filets laiton, souffle lumineux."""
         s = self.TAILLE * self.SS
-        img, masque = self._tuile(s, self._couleur_tuile("#eef0ff"))
-        souffle = .5 + .5 * math.sin(2 * math.pi * t)
-        cx, cy, r = s * .5, s * .40, s * .185
-        self._lueur(img, s, (cx, cy), r * 2.3, (255, 208, 120),
-                    int(30 + 42 * souffle))
-        img.alpha_composite(self._sphere(
-            s, cx, cy, r, (255, 255, 255), (176, 186, 230), 248, 240))
+        img, masque = self._tuile(s, self._couleur_tuile("#dfe4f4"))
+        # fond studio : halo chaud central (l'ampoule allumée éclaire)
+        pulse = .5 + .5 * math.sin(2 * math.pi * t)
+        self._lueur(img, s, (s * .5, s * .44), s * .36, (255, 202, 120),
+                    int(70 + 40 * pulse))
+        cx, cy, R = s * .5, s * .38, s * .205
+        # ombre portée de l'ampoule sur la tuile
+        omb = self._vide(s)
+        ImageDraw.Draw(omb).ellipse(
+            (cx - R * 1.15, cy + R * 1.55, cx + R * 1.15, cy + R * 2.0),
+            fill=(40, 48, 90, 90))
+        img.alpha_composite(omb.filter(ImageFilter.GaussianBlur(R * .35)))
+        # --- globe de verre : sphère à bord lumineux (rim light) ---
+        verre = self._grad_radial(
+            s, cx, cy, R, R,
+            [(0.0, (255, 240, 210, 80)), (0.48, (214, 222, 248, 110)),
+             (0.80, (168, 180, 226, 200)), (1.0, (132, 146, 202, 248))])
+        img.alpha_composite(verre)
+        # col du globe vers culot
+        col = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(col).polygon(
+            [(cx - R * .62, cy + R * .58), (cx + R * .62, cy + R * .58),
+             (cx + R * .42, cy + R * 1.12), (cx - R * .42, cy + R * 1.12)],
+            fill=255)
+        colg = self._grad_vertical_masque(
+            s, col, [(0.0, (216, 222, 244, 160)), (1.0, (168, 178, 216, 215))])
+        img.alpha_composite(colg)
+        # --- filament : bobine de tungstène incandescent ---
+        fy = cy + R * .20
+        n_sp = 5
+        amp = R * .40
+        pts = []
+        for i in range(n_sp * 8 + 1):
+            u = i / (n_sp * 8)
+            pts.append((cx - amp + 2 * amp * u,
+                        fy - amp * .30 * math.sin(u * n_sp * 2 * math.pi)
+                        * (1 - .25 * u)))
+        fil = self._vide(s)
+        ImageDraw.Draw(fil).line(pts, fill=(255, 88, 12, 255),
+                                 width=max(2, s // 40), joint="curve")
+        img.alpha_composite(fil.filter(ImageFilter.GaussianBlur(R * .14)))
+        fil2 = self._vide(s)
+        ImageDraw.Draw(fil2).line(pts, fill=(255, 168, 56, 255),
+                                  width=max(2, s // 50), joint="curve")
+        img.alpha_composite(fil2.filter(ImageFilter.GaussianBlur(R * .06)))
+        ImageDraw.Draw(img).line(pts, fill=(255, 248, 224, 255),
+                                 width=max(1, s // 80), joint="curve")
+        # halo interne du filament
         coeur = self._vide(s)
         ImageDraw.Draw(coeur).ellipse(
-            (cx - r * .55, cy - r * .35, cx + r * .55, cy + r * .85),
-            fill=(255, 212, 120, int(70 + 85 * souffle)))
-        img.alpha_composite(coeur.filter(ImageFilter.GaussianBlur(s * .05)))
-        fy = cy + r * .15
-        pts = [(cx - r * .5 + r * .25 * i,
-                fy + (r * .22 if i % 2 else -r * .18)) for i in range(5)]
-        fil = self._vide(s)
-        ImageDraw.Draw(fil).line(pts, fill=(255, 148, 38, 255),
-                                 width=max(2, s // 40), joint="curve")
-        img.alpha_composite(fil.filter(ImageFilter.GaussianBlur(s * .02)))
-        ImageDraw.Draw(img).line(pts, fill=(255, 234, 172, 255),
-                                 width=max(1, s // 70), joint="curve")
-        d = ImageDraw.Draw(img)
-        d.line((cx - r * .40, cy + r * .84, cx - r * .34, cy + r * 1.04),
-               fill=(188, 196, 226, 255), width=max(2, s // 48))
-        d.line((cx + r * .40, cy + r * .84, cx + r * .34, cy + r * 1.04),
-               fill=(188, 196, 226, 255), width=max(2, s // 48))
-        # culot laiton : cylindre (dégradé horizontal) + filets + pointe
-        x0 = int(cx - r * .38)
-        x1 = int(cx + r * .38)
-        y0 = int(cy + r * 1.00)
-        y1 = int(cy + r * 1.58)
+            (cx - R * .66, fy - R * .54, cx + R * .66, fy + R * .54),
+            fill=(255, 198, 100, int(110 + 100 * pulse)))
+        img.alpha_composite(coeur.filter(ImageFilter.GaussianBlur(R * .32)))
+        # reflets de verre : deux virgules
+        bril = self._vide(s)
+        ImageDraw.Draw(bril).ellipse(
+            (cx - R * .72, cy - R * .90, cx - R * .18, cy - R * .32),
+            fill=(255, 255, 255, 185))
+        ImageDraw.Draw(bril).ellipse(
+            (cx + R * .28, cy + R * .16, cx + R * .62, cy + R * .54),
+            fill=(255, 255, 255, 100))
+        img.alpha_composite(bril.filter(ImageFilter.GaussianBlur(R * .07)))
+        # --- culot laiton : filets en relief ---
+        x0, x1 = int(cx - R * .42), int(cx + R * .42)
+        y0, y1 = int(cy + R * 1.04), int(cy + R * 1.70)
         cyl = Image.new("L", (s, s), 0)
         ImageDraw.Draw(cyl).rounded_rectangle((x0, y0, x1, y1), s * .02,
                                               fill=255)
-        gradh = Image.new("RGB", (x1 - x0, 1))
-        for i in range(x1 - x0):
-            f = i / max(1, (x1 - x0 - 1))
-            c = int(120 + 92 * math.sin(math.pi * f))
-            gradh.putpixel((i, 0), (c, int(c * .92), int(c * .72)))
-        lay = self._vide(s)
-        lay.paste(gradh.resize((x1 - x0, y1 - y0)), (x0, y0),
-                  cyl.crop((x0, y0, x1, y1)))
+        lay = self._grad_vertical_masque(
+            s, cyl, [(0.0, (206, 170, 100, 255)), (0.22, (240, 208, 138, 255)),
+                     (0.5, (168, 132, 76, 255)), (0.76, (222, 188, 118, 255)),
+                     (1.0, (144, 110, 60, 255))])
         img.alpha_composite(lay)
-        for k in range(3):
-            yy = y0 + (y1 - y0) * (.20 + .27 * k)
-            d.line((x0 + 1, yy, x1 - 1, yy), fill=(96, 76, 48, 170),
-                   width=max(1, s // 90))
-        d.rounded_rectangle((cx - r * .14, y1 - 1, cx + r * .14,
-                             y1 + s * .035), s * .015,
-                            fill=(142, 116, 74, 255))
-        bril = self._vide(s)
-        ImageDraw.Draw(bril).ellipse(
-            (cx - r * .66, cy - r * .84, cx - r * .08, cy - r * .22),
-            fill=(255, 255, 255, 150))
-        img.alpha_composite(bril.filter(ImageFilter.GaussianBlur(s * .018)))
-        self._reflet(img, s, masque)
+        d = ImageDraw.Draw(img)
+        for k in range(4):
+            yy = y0 + (y1 - y0) * (.14 + .22 * k)
+            d.line((x0 + 2, yy, x1 - 2, yy), fill=(94, 70, 36, 160),
+                   width=max(1, s // 100))
+            d.line((x0 + 2, yy + max(1, s // 100), x1 - 2,
+                    yy + max(1, s // 100)), fill=(255, 234, 182, 100),
+                   width=1)
+        d.rounded_rectangle((cx - R * .14, y1 - 1, cx + R * .14,
+                             y1 + s * .032), s * .012,
+                            fill=(92, 74, 48, 255))
+        d.ellipse((cx - R * .055, y1 + s * .006, cx + R * .055,
+                   y1 + s * .028), fill=(214, 194, 152, 255))
+        self._reflet(img, s, masque, alpha=30)
         return img
 
-
     def px_climat(self, t):
-        """Diagonale froid/chaud : flocon cristal qui scintille, feu de
-        bois à trois couches sur ses bûches."""
         s = self.TAILLE * self.SS
-        img = self._vide(s)
-        masque = Image.new("L", (s, s), 0)
-        ImageDraw.Draw(masque).rounded_rectangle(
-            (0, 0, s - 1, s - 1), int(s * .32), fill=255)
-        img.alpha_composite(self._grad_vertical(
-            s, masque, (52, 172, 162), (26, 126, 120)))
-        chaud = Image.new("L", (s, s), 0)
-        ImageDraw.Draw(chaud).polygon(((s, 0), (s, s), (0, s)), fill=255)
-        chaud = ImageChops.multiply(chaud, masque)
-        img.alpha_composite(self._grad_vertical(
-            s, chaud, (242, 154, 76), (214, 122, 52)))
+        img, masque = self._tuile(s, self._couleur_tuile("#4a3a30"), coin=.30)
+        # fond foyer : mur pierre sombre chaud + halo du feu
+        mur = self._grad_vertical_masque(
+            s, masque, [(0.0, (74, 56, 44, 255)), (0.55, (58, 42, 32, 255)),
+                        (1.0, (40, 28, 20, 255))])
+        img.alpha_composite(mur)
+        vac = .5 + .5 * math.sin(2 * math.pi * t)
+        self._lueur(img, s, (s * .52, s * .60), s * .30, (255, 150, 60),
+                    int(50 + 28 * vac))
+        # arc de la cheminée (pierre)
         d = ImageDraw.Draw(img)
-        # flocon cristal : 6 branches à gleanettes + cœur + éclat
-        cx, cy, r = s * .32, s * .28, s * .16
-        epais = max(2, s // 24)
-        scintille = .5 + .5 * math.sin(2 * math.pi * t)
+        pierre = self._vide(s)
+        dp = ImageDraw.Draw(pierre)
+        dp.arc((s * .10, s * .10, s * .90, s * 1.30), 180, 360,
+               fill=(120, 100, 86, 220), width=max(3, s // 22))
+        img.alpha_composite(pierre.filter(ImageFilter.GaussianBlur(s * .012)))
+        # --- bûches : 2 cylindres horizontaux + faces d'bout annelées ---
+        def buche(y, x0, x1, r, base, clair):
+            corps = Image.new("L", (s, s), 0)
+            ImageDraw.Draw(corps).rounded_rectangle(
+                (x0, y - r, x1, y + r), r * .6, fill=255)
+            img.alpha_composite(self._grad_vertical_masque(
+                s, corps, [(0.0, clair + (255,)), (0.45, base + (255,)),
+                           (1.0, tuple(max(0, c - 34) for c in base) + (255,))]))
+            # écorce : stries
+            dd = ImageDraw.Draw(img)
+            for k in range(3):
+                yy = y - r * .45 + k * r * .45
+                dd.line((x0 + r * .7, yy, x1 - r * .3, yy + r * .08),
+                        fill=tuple(max(0, c - 26) for c in base) + (120,),
+                        width=max(1, s // 110))
+            # face d'bout gauche : anneaux
+            dd.ellipse((x0 - r * 1.05, y - r, x0 + r * .35, y + r),
+                       fill=tuple(min(255, c + 26) for c in base) + (255,))
+            ccx, ccy = x0 - r * .35, y
+            for fr in (.72, .5, .28):
+                dd.ellipse((ccx - r * fr, ccy - r * fr,
+                            ccx + r * fr, ccy + r * fr),
+                           outline=tuple(max(0, c - 40) for c in base)
+                           + (170,), width=max(1, s // 130))
+            # lueur du feu sur le dessus de la bûche
+            hl = self._vide(s)
+            ImageDraw.Draw(hl).ellipse(
+                (x0 + r * .4, y - r * .95, x1, y - r * .25),
+                fill=(255, 168, 82, 90))
+            img.alpha_composite(hl.filter(ImageFilter.GaussianBlur(r * .35)))
+        buche(s * .80, s * .16, s * .88, s * .085, (96, 62, 36), (140, 98, 60))
+        buche(s * .93, s * .22, s * .84, s * .075, (82, 52, 30), (120, 82, 50))
+        # braises entre les bûches
+        br = self._vide(s)
+        ImageDraw.Draw(br).ellipse(
+            (s * .34, s * .80, s * .72, s * .93), fill=(255, 120, 30, 200))
+        img.alpha_composite(br.filter(ImageFilter.GaussianBlur(s * .03)))
+        # --- flamme maîtresse ---
+        self._flamme(img, s, s * .52, s * .66, s * .155, t)
+        # étincelles montantes
+        for k in range(3):
+            ph = (t * .8 + k * .33) % 1.0
+            ex = s * (.44 + .10 * k + .02 * math.sin(6 * t + k))
+            ey = s * (.62 - .34 * ph)
+            a = int(220 * (1 - ph))
+            d.ellipse((ex - s * .008, ey - s * .008, ex + s * .008,
+                       ey + s * .008), fill=(255, 190, 90, a))
+        # flocon discret en haut à gauche (froid)
+        fx, fy, fr = s * .20, s * .19, s * .075
         for i in range(6):
             a = math.radians(60 * i)
-            dx, dy = r * math.cos(a), r * math.sin(a)
-            d.line((cx, cy, cx + dx, cy + dy), fill=(255, 255, 255),
-                   width=epais)
-            for fr in (.55, .82):
-                bx, by = cx + dx * fr, cy + dy * fr
+            dx, dy = fr * math.cos(a), fr * math.sin(a)
+            d.line((fx, fy, fx + dx, fy + dy), fill=(235, 244, 255, 230),
+                   width=max(1, s // 60))
+            for frr in (.55, .82):
+                bx, by = fx + dx * frr, fy + dy * frr
                 for sgn in (-1, 1):
-                    ba = a + sgn * math.radians(38)
-                    bl = r * .18
+                    ba = a + sgn * math.radians(40)
+                    bl = fr * .17
                     d.line((bx, by, bx + bl * math.cos(ba),
-                            by + bl * math.sin(ba)), fill=(255, 255, 255),
-                           width=max(1, epais - 1))
-        d.ellipse((cx - s * .022, cy - s * .022, cx + s * .022,
-                   cy + s * .022), fill=(255, 255, 255))
-        ex, ey, er = s * .18, s * .16, s * .030 * (.4 + .6 * scintille)
-        d.line((ex - er, ey, ex + er, ey),
-               fill=(255, 255, 255, int(90 + 140 * scintille)),
-               width=max(1, s // 70))
-        d.line((ex, ey - er, ex, ey + er),
-               fill=(255, 255, 255, int(90 + 140 * scintille)),
-               width=max(1, s // 70))
-        # feu de bois : lueur + flamme à trois couches + bûches
-        fx, fy, r0 = s * .64, s * .62, s * .19
-        vacil = math.sin(2 * math.pi * 2 * t)
-        vacil2 = math.sin(2 * math.pi * 3 * t + 1.3)
-        self._lueur(img, s, (fx, fy - r0 * .4), r0 * 2.0, (255, 186, 100),
-                    int(38 + 34 * (.5 + .5 * vacil)))
+                            by + bl * math.sin(ba)),
+                           fill=(235, 244, 255, 200),
+                           width=max(1, s // 80))
+        self._reflet(img, s, masque, alpha=22)
+        return img
 
-        def bez(p0, c, p1, n=14):
-            return [((1 - tt) ** 2 * p0[0] + 2 * (1 - tt) * tt * c[0]
-                     + tt * tt * p1[0],
-                     (1 - tt) ** 2 * p0[1] + 2 * (1 - tt) * tt * c[1]
-                     + tt * tt * p1[1]) for tt in (i / n for i in range(n + 1))]
-
-        def flamme(centre, echelle, couleur, penche=0.0):
-            ccx, ccy = centre
-            rb = r0 * echelle
-            pointe = (ccx + penche * rb, ccy - 1.75 * rb)
-            gauche = (ccx - .95 * rb, ccy + .15 * rb)
-            droite = (ccx + .95 * rb, ccy + .15 * rb)
-            bas = [(ccx + rb * math.cos(math.pi + math.pi * i / 14),
-                    ccy + .85 * rb * math.sin(math.pi + math.pi * i / 14))
-                   for i in range(1, 14)]
-            d.polygon(bez(pointe, (ccx - .05 * rb, ccy - .55 * rb), gauche)
-                      + bas + bez(droite, (ccx + .28 * rb, ccy - .52 * rb),
-                                  pointe), fill=couleur)
-
-        flamme((fx + .03 * vacil2, fy + .05 * vacil),
-               1.02 + .04 * vacil, (255, 255, 255), penche=.10 * vacil)
-        flamme((fx, fy + .34 * r0 + .03 * vacil), .58 + .05 * vacil2,
-               (255, 230, 160), penche=-.08 * vacil)
-        flamme((fx, fy + .46 * r0), .26 + .04 * vacil2,
-               (255, 248, 230), penche=-.05 * vacil)
-        d.rounded_rectangle((fx - r0 * .75, fy + r0 * .52,
-                             fx + r0 * .75, fy + r0 * .72), s * .02,
-                            fill=(122, 70, 34, 235))
-        d.line((fx - r0 * .75, fy + r0 * .62, fx + r0 * .75, fy + r0 * .62),
-               fill=(94, 52, 24, 200), width=max(1, s // 70))
+    def px_camera(self, t):
+        s = self.TAILLE * self.SS
+        img, masque = self._tuile(s, self._couleur_tuile("#edf0f6"))
+        cx, cy = s * .48, s * .50
+        # ombre portée du boîtier
+        omb = self._vide(s)
+        ImageDraw.Draw(omb).rounded_rectangle(
+            (s * .14, s * .40, s * .88, s * .88), s * .06,
+            fill=(40, 46, 70, 90))
+        img.alpha_composite(omb.filter(ImageFilter.GaussianBlur(s * .04)))
+        # --- corps : deux tons, grip caoutchouc texturé ---
+        corps = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(corps).rounded_rectangle(
+            (s * .10, s * .28, s * .90, s * .80), s * .06, fill=255)
+        img.alpha_composite(self._grad_vertical_masque(
+            s, corps, [(0.0, (128, 134, 154, 255)), (0.4, (74, 78, 96, 255)),
+                       (1.0, (34, 36, 48, 255))]))
+        d = ImageDraw.Draw(img)
+        # grip texturé à droite
+        grip = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(grip).rounded_rectangle(
+            (s * .68, s * .28, s * .90, s * .80), s * .05, fill=255)
+        gtxt = Image.effect_noise((s, s), 42).point(
+            lambda v: int(30 + v * .18)).convert("L")
+        glay = Image.new("RGBA", (s, s), (20, 21, 30, 255))
+        glay.putalpha(ImageChops.multiply(gtxt, grip))
+        img.alpha_composite(glay)
+        # bossage (prisme) + déclencheur + molette
+        bosse = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(bosse).rounded_rectangle(
+            (s * .26, s * .18, s * .70, s * .34), s * .03, fill=255)
+        img.alpha_composite(self._grad_vertical_masque(
+            s, bosse, [(0.0, (150, 156, 176, 255)), (1.0, (70, 74, 92, 255))]))
+        d.ellipse((s * .305, s * .185, s * .365, s * .245),
+                  fill=(170, 176, 192, 255))
+        d.ellipse((s * .318, s * .198, s * .352, s * .232),
+                  fill=(78, 82, 100, 255))
+        d.rounded_rectangle((s * .615, s * .185, s * .665, s * .255), s * .015,
+                            fill=(205, 209, 220, 255))
+        d.rounded_rectangle((s * .625, s * .195, s * .655, s * .245), s * .012,
+                            fill=(88, 92, 110, 255))
+        # arête lumineuse du haut du corps
+        arete = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(arete).rounded_rectangle(
+            (s * .10, s * .28, s * .90, s * .355), s * .06, fill=255)
+        img.alpha_composite(self._grad_vertical_masque(
+            s, arete, [(0.0, (255, 255, 255, 90)), (1.0, (255, 255, 255, 0))]))
+        # --- objectif : bagues crantées + verre traitement multicouche ---
+        img.alpha_composite(self._grad_radial(
+            s, cx, cy, s * .25, s * .25,
+            [(0.0, (96, 102, 120, 255)), (0.74, (56, 60, 74, 255)),
+             (0.86, (188, 194, 208, 255)), (0.94, (70, 74, 88, 255)),
+             (1.0, (36, 38, 50, 255))]))
+        # crantage
+        for k in range(40):
+            a = 2 * math.pi * k / 40
+            d.line((cx + s * .195 * math.cos(a), cy + s * .195 * math.sin(a),
+                    cx + s * .215 * math.cos(a), cy + s * .215 * math.sin(a)),
+                   fill=(22, 24, 34, 200), width=max(1, s // 90))
+        d.ellipse((cx - s * .175, cy - s * .175, cx + s * .175,
+                   cy + s * .175), fill=(18, 20, 30, 255))
+        # verre : bleu profond + reflets multicouche tournants
+        img.alpha_composite(self._grad_radial(
+            s, cx - s * .03, cy - s * .03, s * .16, s * .16,
+            [(0.0, (96, 150, 230, 255)), (0.40, (44, 74, 150, 255)),
+             (0.75, (14, 22, 56, 255)), (1.0, (5, 7, 18, 255))]))
+        for rr, coul, aa in ((.140, (130, 210, 255), 110),
+                             (.095, (200, 150, 255), 95)):
+            arc = self._vide(s)
+            ImageDraw.Draw(arc).arc(
+                (cx - s * rr, cy - s * rr, cx + s * rr, cy + s * rr),
+                360 * t + 40, 360 * t + 130, fill=coul + (aa,),
+                width=max(2, s // 46))
+            img.alpha_composite(arc.filter(ImageFilter.GaussianBlur(s * .008)))
+        ecl = self._vide(s)
+        ImageDraw.Draw(ecl).ellipse(
+            (cx - s * .11, cy - s * .125, cx - s * .015, cy - s * .03),
+            fill=(222, 236, 252, 170))
+        img.alpha_composite(ecl.filter(ImageFilter.GaussianBlur(s * .012)))
+        # diode REC
+        diode = .5 + .5 * math.sin(2 * math.pi * t)
+        self._lueur(img, s, (s * .83, s * .36), s * .05, (255, 70, 60),
+                    int(50 + 200 * diode ** 2))
+        d.ellipse((s * .812, s * .338, s * .848, s * .374),
+                  fill=(255, 96, 84, 245))
         self._reflet(img, s, masque, alpha=26)
         return img
 
-
-    def px_camera(self, t):
-        """Caméra : corps charbon laqué, objectif à bagues, reflet qui
-        tourne sur le verre, diode REC, reflet balayant."""
-        s = self.TAILLE * self.SS
-        img, masque = self._tuile(s, self._couleur_tuile("#ebf2fa"))
-        cx, cy = s * .5, s * .53
-        corps = Image.new("L", (s, s), 0)
-        ImageDraw.Draw(corps).rounded_rectangle(
-            (s * .12, s * .28, s * .88, s * .82), s * .07, fill=255)
-        img.alpha_composite(self._grad_vertical(
-            s, corps, (76, 84, 106), (26, 30, 44)))
-        bosse = Image.new("L", (s, s), 0)
-        ImageDraw.Draw(bosse).rounded_rectangle(
-            (s * .34, s * .20, s * .66, s * .34), s * .03, fill=255)
-        img.alpha_composite(self._grad_vertical(
-            s, bosse, (88, 96, 118), (46, 52, 70)))
-        d = ImageDraw.Draw(img)
-        d.rounded_rectangle((s * .12, s * .28, s * .88, s * .82), s * .07,
-                            outline=(255, 255, 255, 40),
-                            width=max(2, s // 60))
-        img.alpha_composite(self._sphere(
-            s, cx, cy, s * .225, (214, 222, 236), (104, 112, 134)))
-        d.ellipse((cx - s * .185, cy - s * .185, cx + s * .185,
-                   cy + s * .185), fill=(28, 32, 44, 255))
-        img.alpha_composite(self._sphere(
-            s, cx, cy, s * .165, (46, 70, 118), (6, 8, 16), dec=.25))
-        spec = self._vide(s)
-        ImageDraw.Draw(spec).arc(
-            (cx - s * .13, cy - s * .13, cx + s * .13, cy + s * .13),
-            360 * t, 360 * t + 70, fill=(150, 190, 255, 135),
-            width=max(2, s // 36))
-        img.alpha_composite(spec.filter(ImageFilter.GaussianBlur(s * .012)))
-        ecl = self._vide(s)
-        ImageDraw.Draw(ecl).ellipse(
-            (cx - s * .12, cy - s * .15, cx - s * .02, cy - s * .05),
-            fill=(212, 230, 252, 160))
-        img.alpha_composite(ecl.filter(ImageFilter.GaussianBlur(s * .015)))
-        diode = .5 + .5 * math.sin(2 * math.pi * t)
-        self._lueur(img, s, (s * .79, s * .40), s * .05, (255, 70, 60),
-                    int(40 + 180 * diode ** 2))
-        ImageDraw.Draw(img).ellipse(
-            (s * .765, s * .375, s * .815, s * .425),
-            fill=(255, 86, 74, 235))
-        self._balayage(img, s, corps, t, alpha=26, vitesse=1.1, ep=s * .12)
-        self._reflet(img, s, masque)
-        return img
+    # --- badges MIDI : Trigger Finger Pro et Arturia KeyLab ---
 
     def px_lanceur(self, t):
         """Disquette : corps en dégradé, volet métal, reflet balayant."""
@@ -1633,30 +1888,30 @@ class Panneau:
             text="Aucun fader ni knob assigné — MIDI Learn dans le volet MIDI",
             font=("Segoe UI", 9), fill=MUTED, state="hidden")
 
-    def _badge_appareil(self, x, y, appareil):
-        """Badge M-Audio : 4 pastilles carrées, violet si actif."""
+    def _badge_appareil(self, x, y, appareil, picto="tfp"):
+        """Badge appareil MIDI : icône glossy PIL, violette si actif."""
         ids = [arrondi(self.canvas, x, y, x + 40, y + 40, 16,
                        fill="#edeff4", outline="")]
-        for (dx, dy) in ((10, 10), (21, 10), (10, 21), (21, 21)):
-            ids.append(self.canvas.create_rectangle(
-                x + dx, y + dy, x + dx + 9, y + dy + 9, fill="#a8afc0",
-                outline=""))
+        ids.append(self.canvas.create_image(
+            x + 20, y + 20, image=self._image_badge(picto, False)))
         self._cible(ids, lambda: self._midi_appareil(appareil))
         return ids
 
     def _badge_arturia(self, x, y, appareil):
-        """Badge Arturia : petit clavier, violet si actif."""
-        ids = [arrondi(self.canvas, x, y, x + 40, y + 40, 16,
-                       fill="#edeff4", outline="")]
-        ids.append(self.canvas.create_rectangle(
-            x + 7, y + 11, x + 33, y + 29, fill="#ffffff",
-            outline="#a8afc0"))
-        for dx in (11, 18, 25):
-            ids.append(self.canvas.create_rectangle(
-                x + dx, y + 11, x + dx + 4, y + 21, fill="#a8afc0",
-                outline=""))
-        self._cible(ids, lambda: self._midi_appareil(appareil))
-        return ids
+        """Badge Arturia : keylab glossy PIL, violet si actif."""
+        return self._badge_appareil(x, y, appareil, picto="arturia")
+
+    def _image_badge(self, picto, actif):
+        """PhotoImage mise en cache d'un badge (état normal/actif)."""
+        cle = (picto, actif)
+        if not hasattr(self, "_imgs_badges"):
+            self._imgs_badges = {}
+        if cle not in self._imgs_badges:
+            encre = "#9b59b6" if actif else "#6a7080"
+            fond = "#f0eefa" if actif else "#edeff4"
+            self._imgs_badges[cle] = ImageTk.PhotoImage(
+                self.pictos_animee.statique(picto, encre, fond))
+        return self._imgs_badges[cle]
 
     def _carte_stockage(self):
         y = self.Y1 + 304
@@ -2047,17 +2302,18 @@ class Panneau:
         actif_m, actif_a = m.get("maudio") == "1", m.get("arturia") == "1"
         if (actif_m, actif_a) != getattr(self, "_etat_badges", None):
             self._etat_badges = (actif_m, actif_a)
-            coul_m = VIOLET if actif_m else "#a8afc0"
-            fond_m = "#f0eefa" if actif_m else "#edeff4"
-            self.canvas.itemconfigure(self.ids_maudio[0], fill=fond_m)
-            for identifiant in self.ids_maudio[1:]:
-                self.canvas.itemconfigure(identifiant, fill=coul_m)
-            coul_a = VIOLET if actif_a else "#a8afc0"
-            fond_a = "#f0eefa" if actif_a else "#edeff4"
-            self.canvas.itemconfigure(self.ids_arturia[0], fill=fond_a)
-            self.canvas.itemconfigure(self.ids_arturia[1], outline=coul_a)
-            for identifiant in self.ids_arturia[2:]:
-                self.canvas.itemconfigure(identifiant, fill=coul_a)
+            self.canvas.itemconfigure(
+                self.ids_maudio[0],
+                fill="#f0eefa" if actif_m else "#edeff4")
+            self.canvas.itemconfigure(
+                self.ids_maudio[1],
+                image=self._image_badge("tfp", actif_m))
+            self.canvas.itemconfigure(
+                self.ids_arturia[0],
+                fill="#f0eefa" if actif_a else "#edeff4")
+            self.canvas.itemconfigure(
+                self.ids_arturia[1],
+                image=self._image_badge("arturia", actif_a))
         # Faders et knobs, mis à jour EN PLACE (coords, pas de recréation)
         vide = m.get("pn") == "1"
         faders_knobs = False
