@@ -2,6 +2,15 @@
 
 Règles permanentes demandées par l'auteur. Tout contributeur (humain ou agent) les applique à chaque évolution.
 
+## Règle « appli responsive » (demandée par l'auteur)
+
+Toute évolution GUI doit garder — ou rendre — les fenêtres **responsives** :
+
+- les volets restent redimensionnables et leur contenu **s'adapte** à la taille de la fenêtre (largeurs flexibles, reflow, pas de zone morte ni d'élément tronqué quand on réduit/agrandit) ;
+- les dimensions au démarrage s'adaptent à **l'écran actuel** (résolution, multiples volets côte à côte) plutôt que des tailles fixes ;
+- toute **nouvelle** fenêtre est pensée responsive dès sa création (pas de largeurs figées) ;
+- le contenu doit rester utilisable sur petits écrans (ascenseurs, replis) sans casser la mise en page sur grands écrans.
+
 ## Règle d'or : une fonctionnalité = documentation + installeur à jour
 
 Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la même PR :

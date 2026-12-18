@@ -46,3 +46,58 @@ def volet_defilant(root: tk.Misc, fond: str = FOND) -> tk.Frame:
     canvas.bind("<Enter>", lambda _e: canvas.bind_all("<MouseWheel>", molette))
     canvas.bind("<Leave>", lambda _e: canvas.unbind_all("<MouseWheel>"))
     return corps
+
+
+def texte_fluide(label, marge=36):
+    """Le wraplength du label suit la largeur de son conteneur (responsive).
+
+    Sans ça, un texte long à wraplength figé est rogné quand on réduit la
+    fenêtre. À appeler après la création du label (master doit être posé).
+    """
+    def adapte(_event=None):
+        try:
+            label.configure(wraplength=max(120, label.master.winfo_width() - marge))
+        except Exception:
+            pass
+    try:
+        label.master.bind("<Configure>", adapte)
+        label.after_idle(adapte)
+    except Exception:
+        pass
+
+
+def rangee_fluide(frame, espace=8, dessous=4):
+    """Transforme `frame` en rangée « fluide » : renvoie une fonction ajouter().
+
+    Les widgets s'alignent de gauche à droite ; quand la largeur du frame ne
+    suffit plus, la rangée se replie sur une nouvelle ligne — plus jamais de
+    boutons rognés en fenêtre étroite.
+    """
+    widgets = []
+
+    def _relayout(_event=None):
+        largeur = frame.winfo_width()
+        if largeur < 40:
+            return
+        colonne = ligne = 0
+        curseur = 0
+        for w in widgets:
+            l = w.winfo_reqwidth() + espace
+            if curseur > 0 and curseur + l - espace > largeur:
+                ligne += 1
+                colonne = 0
+                curseur = 0
+            w.grid(row=ligne, column=colonne, sticky="w",
+                   padx=(0, espace), pady=(0, dessous))
+            curseur += l
+            colonne += 1
+
+    frame.bind("<Configure>", _relayout)
+
+    def ajouter(w):
+        widgets.append(w)
+        try:
+            frame.after_idle(_relayout)
+        except Exception:
+            pass
+    return ajouter
