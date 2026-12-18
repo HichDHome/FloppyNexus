@@ -44,13 +44,13 @@ SEUIL_CC = 64
 # Pro) recrachent en continu des variations de +/- 1 ou 2 sans etre touches.
 # On n'emet une nouvelle valeur que si l'ecart avec la derniere valeur EMISE
 # atteint ce seuil ; une vraie rotation finit toujours par l'atteindre.
-SEUIL_GIGUE_CC = 6
-# Zone morte des pots usés (ex : Trigger Finger Pro). Un pot « endormi »
-# (aucun mouvement accepté depuis SEJOUR_EVEIL_CC s) doit dériver de
-# SEUIL_REVEIL_CC d'un coup pour se réveiller : la gigue et la lente dérive
+SEUIL_GIGUE_CC = 10
+# Zone morte des pots usés (ex : Trigger Finger Pro, knobs lumière). Un pot
+# « endormi » (aucun mouvement accepté depuis SEJOUR_EVEIL_CC s) doit dériver
+# de SEUIL_REVEIL_CC d'un coup pour se réveiller : la gigue et la lente dérive
 # des encodeurs fatigués ne déclenchent plus rien, un vrai geste si.
-SEJOUR_EVEIL_CC = 2.0
-SEUIL_REVEIL_CC = 16
+SEJOUR_EVEIL_CC = 4.0
+SEUIL_REVEIL_CC = 24
 # Les faders (vraies languettes physiques, ex Trigger Finger Pro) ne giguent
 # pas : seuils quasi nuls pour ne jamais gêner leur course. Les extrêmes
 # (0 et 127) passent en plus toujours, quel que soit le contrôle.
