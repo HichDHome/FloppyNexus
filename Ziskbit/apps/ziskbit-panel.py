@@ -1056,6 +1056,9 @@ class PictosVifs:
         # de la photo sont crénelés) — l'allumage se fait par-dessus
         dessin_b = ImageDraw.Draw(toile)
         for bx in (116, 228, 342, 456):
+            # encoche moulée au-dessus du knob : effacée
+            dessin_b.rectangle(
+                (bx - 6, 3, bx + 6, 23), fill=(216, 216, 219, 255))
             dessin_b.rounded_rectangle(
                 (bx - 23, 452, bx + 23, 490), 9, fill=(114, 116, 124, 255))
         bx0 = ox + (52 - 46) * echelle - 4
@@ -2036,7 +2039,7 @@ class Panneau:
             self.canvas.itemconfigure(id_btn, state="hidden")
             self.boutons_midi.append(id_btn)
             id_map = self.canvas.create_text(
-                bx, y + 308, text="", width=62,
+                bx, y + 308, text="",
                 font=("Segoe UI", 7, "bold"), fill="#33363e")
             self.boutons_midi_map.append(id_map)
         self.id_midi_vide = self.canvas.create_text(
