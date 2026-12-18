@@ -234,7 +234,17 @@ class VoletMidi:
         _iconer(root, "ziskbit-midi.ico", "Ziskbit.MIDI")
 
         parent = interface.volet_defilant(root)
+        self.corps = parent          # frame de contenu (mesures responsive)
+        self.fenetre = root          # Toplevel/racine de CE volet
         self._construire(parent)
+
+    def hauteur_hors_photo(self) -> int:
+        """Hauteur de tout le contenu SAUF la zone photo (entête, réglages,
+        éditeur, journal) — mesurée pour dimensionner la fenêtre au démarrage."""
+        total = self.corps.winfo_reqheight()
+        if self.panels_appareils:
+            total -= int(self.panels_appareils[0].cget("height"))
+        return max(300, total)
 
     # Délégation de l'état partagé ------------------------------------------
 
@@ -2315,63 +2325,97 @@ def prioriser_processus():
         pass
 
 
-def _geometries_volets(root):
-    """Largeurs de fenêtres adaptées à la forme de chaque matériel.
+def _placer_volets(root, partage):
+    """Dimensionne et place les volets pour TOUT voir au démarrage.
 
-    Les panneaux larges (claviers 49 touches) reçoivent plus de largeur ;
-    les panneaux presque carrés (M-Audio) sont plafonnés pour que tout le
-    panneau tienne en hauteur sans défilement, et le surplus va aux autres.
+    Chaque volet épouse la forme de son matériel : la largeur est répartie
+    au prorata des ratios (aspect_ratio) — le M-Audio (presque carré) devient
+    un volet haut, l'Arturia (très large) un volet large — et la photo
+    remplit exactement la hauteur restante. Rien ne sort de l'écran.
     """
     ecran_w = root.winfo_screenwidth()
     ecran_h = root.winfo_screenheight()
-    hauteur = max(820, ecran_h - 80)
-    total = max(1500, min(ecran_w - 60, 2 * 1400))
-    # Cartes titre / banque / sortie au-dessus du panneau + bandeau de légende.
-    marge_haute = 470
-    h_panneau = max(300, hauteur - marge_haute - 46)
-    caps = {}
-    for identifiant, layout in charger_layouts().items():
-        ratio = float(layout.get("aspect_ratio", 3.0))
-        # Largeur au-delà de laquelle le panneau déborde verticalement.
-        caps[identifiant] = h_panneau * ratio
-    geometries = {}
-    restant = total
-    for identifiant in sorted(caps, key=lambda k: caps[k]):
-        n_restant = len(caps) - len(geometries)
-        largeur = int(min(caps[identifiant], restant / n_restant))
-        largeur = max(760, largeur)
-        geometries[identifiant] = largeur
-        restant -= largeur
-    return geometries, hauteur
+    dispo_h = ecran_h - 60          # barre de titre + barre des tâches
+    ecart = 10
+    n = len(partage.fenetres)
+    if not n:
+        return
+    dispo_w = ecran_w - 20 - (n - 1) * ecart
+
+    mesures = []
+    for fen in partage.fenetres:
+        ratio = max(0.5, float(fen.layout.get("aspect_ratio", 3.0)))
+        h_hors = fen.hauteur_hors_photo()   # mesuré, mise en page réelle
+        # Largeur maximale pour que photo + légende + panneaux tiennent en haut.
+        plafond = max(520, (dispo_h - h_hors) * ratio)
+        mesures.append([fen, ratio, h_hors, plafond])
+
+    # Répartition au prorata des ratios, bornée par le plafond de chacun ;
+    # le surplus non consommé est redistribué (2 passes suffisent).
+    somme_ratios = sum(m[1] for m in mesures) or 1.0
+    for m in mesures:
+        m.append(min(m[3], dispo_w * m[1] / somme_ratios))
+    for _passe in range(2):
+        reste = dispo_w - sum(m[4] for m in mesures)
+        ouverts = [m for m in mesures if m[4] < m[3] - 1]
+        if reste <= 1 or not ouverts:
+            break
+        somme = sum(m[1] for m in ouverts) or 1.0
+        for m in ouverts:
+            m[4] = min(m[3], m[4] + max(0.0, reste) * m[1] / somme)
+
+    # Stabilisation : poser les géométries, RE-mesurer (la largeur finale
+    # change les retours à la ligne des textes, donc la hauteur du contenu)
+    # et réajuster largeurs/hauteurs jusqu'à convergence (3 passes).
+    for _passe in range(3):
+        x_prov = 10
+        for m in mesures:
+            m[0].fenetre.geometry("%dx%d+%d+10" % (int(m[4]), dispo_h, x_prov))
+            x_prov += int(m[4]) + ecart
+        root.update_idletasks()
+        for m in mesures:
+            m[2] = m[0].hauteur_hors_photo()
+            m[3] = max(520, (dispo_h - m[2]) * m[1])
+            if m[4] > m[3]:
+                surplus = m[4] - m[3]
+                m[4] = m[3]
+                ouverts = [o for o in mesures if o[4] < o[3] - 1]
+                if ouverts:
+                    somme = sum(o[1] for o in ouverts) or 1.0
+                    for o in ouverts:
+                        o[4] = min(o[3], o[4] + surplus * o[1] / somme)
+
+    x = 10
+    for m in mesures:
+        fen, ratio, h_hors, _plafond, largeur = m
+        largeur = int(max(520, largeur))
+        # +24 px : marge de sécurité sur le réenroulement final des textes
+        # et l'arrondi du calcul de hauteur de photo.
+        hauteur = int(min(dispo_h, h_hors + largeur / ratio + 24))
+        x = max(5, min(x, ecran_w - largeur - 5))
+        fen.fenetre.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
+        x += largeur + ecart
 
 
 def main():
     prioriser_processus()
     root = tk.Tk()
     partage = EtatPartage()
-    geometries, hauteur = _geometries_volets(root)
-    # Responsive : jamais plus large/haut que l'écran actuel, et chaque
-    # fenêtre reste entièrement visible (pas de débordement à droite).
-    ecran_w = root.winfo_screenwidth()
-    ecran_h = root.winfo_screenheight()
-    hauteur = min(hauteur, ecran_h - 20)
-    x = 10
+    # 1) fenêtres provisoires, hors écran : on mesure la mise en page réelle ;
+    # 2) géométrie finale : chaque volet épouse la forme de son matériel.
     for indice, identifiant in enumerate(partage.deck_layouts()):
-        largeur = geometries.get(identifiant, min(1320, max(980, root.winfo_screenwidth() // 2 - 40)))
-        largeur = max(560, min(largeur, ecran_w - 20))
-        x = max(5, min(x, ecran_w - largeur - 5))
         if indice == 0:
             fenetre = root
-            root.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
         else:
             fenetre = tk.Toplevel(root)
-            fenetre.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
-        x += largeur + 10
+        fenetre.geometry("980x900+3000+3000")
         fen = VoletMidi(fenetre, identifiant, partage)
         partage.fenetres.append(fen)
         fenetre.protocol("WM_DELETE_WINDOW", partage.fermer_tout)
         if indice:
             fenetre.transient(root)
+    root.update_idletasks()
+    _placer_volets(root, partage)
     # La première fenêtre pilote la boucle de rafraîchissement.
     premier = partage.fenetres[0]
     premier.demarrer_service(silencieux=True)
