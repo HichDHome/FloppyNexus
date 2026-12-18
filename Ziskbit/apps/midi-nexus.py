@@ -748,6 +748,49 @@ def obs_enregistrer_config(cfg: dict) -> None:
                    ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+# ---------------------------------------------------------------------------
+# Pastilles (surcouche visuelle) : réglages partagés avec le volet
+# ---------------------------------------------------------------------------
+
+def surcouche_config() -> dict:
+    """Réglages des pastilles (actif, theme, echelle, duree)."""
+    try:
+        import surcouche
+        return surcouche.config_lire()
+    except Exception:
+        return {"actif": True, "theme": "Nuit", "echelle": 1.0, "duree": 1.4}
+
+
+def surcouche_config_ecrire(partiel: dict) -> dict:
+    """Enregistre des réglages ; appliqués à chaud par le service."""
+    import surcouche
+    return surcouche.config_ecrire(partiel)
+
+
+def surcouche_themes() -> list:
+    """Noms des thèmes disponibles pour les pastilles."""
+    try:
+        import surcouche
+        return list(surcouche.THEMES)
+    except Exception:
+        return ["Nuit"]
+
+
+def surcouche_themes_couleurs() -> dict:
+    """{nom: {fond, contour, accent, texte}} pour l'aperçu du volet."""
+    try:
+        import surcouche
+        return {nom: dict(c) for nom, c in surcouche.THEMES.items()}
+    except Exception:
+        return {}
+
+
+def surcouche_tester():
+    """Affiche une pastille d'exemple (picto, pourcentage, titre)."""
+    import surcouche
+    surcouche.SURCOUCHE.afficher("🎚️", 64, "Aperçu pastille")
+
+
 def piloter_obs(entry, valeur=None, cfg=None):
     """Pilotage natif d'OBS Studio via obs-websocket (v5, port 4455).
 
