@@ -63,7 +63,7 @@ TRANSPARENCE = "#010203"
 ALPHA_PANNEAU = 238
 
 LARGEUR = 760
-HAUTEUR = 1164
+HAUTEUR = 1114
 
 DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
 FICHIER_CONFIG = DOSSIER_CONFIG / "ziskbit-panel.json"
@@ -301,8 +301,8 @@ class Jauge:
     """Arc de progression 270°, rendu PIL antialiasé (le Canvas tkinter
     pixelise), anneau et texte parfaitement concentriques."""
 
-    LARGEUR_TRAIT = 9
-    RAYON = 36
+    LARGEUR_TRAIT = 8
+    RAYON = 26
     SUR_ECHANTILLONNAGE = 4
     ANGLE_DEBUT = 130            # ouverture symétrique vers le bas
     AMPLITUDE = 280
@@ -317,9 +317,9 @@ class Jauge:
         self.cote = cote
         self.id_anneau = canvas.create_image(cx, cy, image="")
         self.id_texte = canvas.create_text(
-            cx, cy, text="—", font=("Segoe UI Semibold", 15), fill=TEXT)
+            cx, cy, text="—", font=("Segoe UI Semibold", 13), fill=TEXT)
         self.id_titre = canvas.create_text(
-            cx, cy + self.RAYON + 16, text=titre,
+            cx, cy + self.RAYON + 14, text=titre,
             font=("Segoe UI", 10), fill=MUTED)
 
     def _rendre(self, valeur, couleur):
@@ -529,20 +529,20 @@ class Panneau:
         self.cond_chargee = None
 
         # Jauges
-        self.jauge_cpu = Jauge(self.canvas, 190, 195, "CPU")
-        self.jauge_ram = Jauge(self.canvas, 380, 195, "RAM")
-        self.jauge_gpu = Jauge(self.canvas, 570, 195, "GPU")
+        self.jauge_cpu = Jauge(self.canvas, 190, 166, "CPU")
+        self.jauge_ram = Jauge(self.canvas, 380, 166, "RAM")
+        self.jauge_gpu = Jauge(self.canvas, 570, 166, "GPU")
 
         # Pastilles services
         self.pastille_ids = {}
         x = 34
         for nom in PASTILLES:
-            id_fond = arrondi(self.canvas, x, 268, x + 130, 296, 14,
+            id_fond = arrondi(self.canvas, x, 230, x + 130, 258, 14,
                               fill=BG, outline=LINE)
             id_point = self.canvas.create_oval(
-                x + 12, 276, x + 22, 286, fill=MUTED, outline="")
+                x + 12, 238, x + 22, 248, fill=MUTED, outline="")
             id_texte = self.canvas.create_text(
-                x + 30, 282, anchor="w", text=NOMS_PASTILLES[nom],
+                x + 30, 244, anchor="w", text=NOMS_PASTILLES[nom],
                 font=("Segoe UI Semibold", 10), fill=MUTED)
             self.pastille_ids[nom] = (id_fond, id_point, id_texte)
             x += 142
@@ -572,7 +572,7 @@ class Panneau:
 
     # --- jalon 3 : cartes -------------------------------------------------
     XL, XR = 28, 392           # colonnes gauche / droite (comme le skin)
-    Y1 = 356                   # haut de la grille (sous l'en-tête)
+    Y1 = 304                   # haut de la grille (sous l'en-tête)
 
     def _cible(self, ids, commande):
         """Rend des éléments canvas cliquables (curseur main, clic)."""
@@ -858,7 +858,7 @@ class Panneau:
         survol, l'étiquette devient le nom de l'outil."""
         y = self.Y1 + 736          # 1092 : sous la carte Fiches-révision
         self.id_outils_titre = self.canvas.create_text(
-            self.XR + 340, 1078, anchor="e", text="OUTILS RAPIDES",
+            self.XR + 340, self.Y1 + 722, anchor="e", text="OUTILS RAPIDES",
             font=("Segoe UI Semibold", 8), fill=MUTED)
         outils = (
             (self._dess_engrenage, "configuration", "Configuration"),
