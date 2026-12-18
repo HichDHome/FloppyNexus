@@ -1,5 +1,27 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — README rattrapé : lanceur Python, 5 services, RAM poste par poste
+
+Le README intègre les 42 derniers commits, avec un accent sur la
+réduction de la mémoire :
+
+- **Lanceur** : `ziskbit-launcher.py` (Python pur, ~42 Mo au lieu de
+  80–170 Mo) partout dans la doc (schéma, installation, dépannage,
+  structure) ; `Ziskbit-Lanceur.exe` et ps2exe disparaissent de la
+  documentation, `Ziskbit.exe` marqué non commité.
+- **Nouvelle sous-section « L'empreinte mémoire, poste par poste »** :
+  tableau avant/après — lanceur, services fusionnés (5 depuis la
+  surveillance du téléphone), vidéosurveillance (OpenCV déchargé à
+  l'arrêt, ~195 → ~92 Mo).
+- **Superviseur** érigé en sous-section : `/sante` (8420), pastilles
+  vert/rouge de l'en-tête du panneau, outils rapides redessinés,
+  étiquette de version.
+- **Volet MIDI** : éditeur d'actions nouvelles (actions complètes en
+  clair, scènes/sources OBS remplies en direct), boucle 5 ms, retour
+  visuel 40 ms.
+- **Vidéosurveillance** : démarrage au boot piloté par la seule case
+  « Activer la surveillance » ; caméra à la demande documentée.
+
 ## 18 décembre 2026 — Vidéos Discord : simple compresseur
 
 L'app « Vidéos Discord » devient un **compresseur vidéo**, tout

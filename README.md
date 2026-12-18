@@ -2,7 +2,7 @@
 
 Un PC Windows qui se pilote avec des **disquettes** : on insère une clé USB (le « lecteur de disquettes »), et selon ce qu'elle contient, le PC lance un mode — étude, musique, éclairage, caméra, écrans, import de photos, jeu…
 
-Le projet est volontairement **sans service Windows, sans tâche planifiée et sans installation invasive** : un seul programme résident (le lanceur, avec une icône dans la zone de notification), des scripts Python/PowerShell standards, et des fichiers de configuration simples.
+Le projet est volontairement **sans service Windows, sans tâche planifiée et sans installation invasive** : un seul programme résident (le lanceur, avec une icône dans la zone de notification), des scripts Python/PowerShell standards, et des fichiers de configuration simples. Et un souci constant de la **mémoire** : le lanceur tourne en Python pur (~42 Mo là où le PowerShell d'origine en pesait 80–170), les services partagent un seul processus, et chaque composant lourd se décharge quand on ne s'en sert pas — détail poste par poste dans [Un seul processus pour les services](#un-seul-processus-pour-les-services).
 
 ---
 
@@ -31,7 +31,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 
 ```
 ┌─────────────┐   USB insérée    ┌──────────────────────┐   lit    ┌────────────────┐
-│  Disquette   ├─────────────────►│  ziskbit-launcher.ps1 ├─────────►│  launch.cfg    │
+│  Disquette   ├─────────────────►│  ziskbit-launcher.py  ├─────────►│  launch.cfg    │
 │  (clé USB)   │   détectée 2 s   │  (icône systray)     │          └───────┬────────┘
 └─────────────┘                  └──────────┬───────────┘                  │ type=...
                                             │                    ┌─────────▼─────────┐
@@ -44,8 +44,8 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
                               └─────────────────────────────┘
 ```
 
-- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lance-silencieux.exe`, donc sans fenêtre — ou compilé en **`Ziskbit-Lanceur.exe`**, cf. ci-dessous). Toutes les 2 secondes, il scanne les lecteurs amovibles **et les clés USB déclarées comme disques fixes** (fréquent sur les clés USB 3.0 / SSD externes : elles apparaissent alors en « Disque local » dans Gestion des disques). Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
-- **Exécutables compilés (depuis la 1.1.0)** : `Ziskbit\lanceur\Ziskbit-Lanceur.exe` (le lanceur) et `Ziskbit\apps\Ziskbit.exe` (le volet Configuration) apparaissent dans le Gestionnaire des tâches sous leur propre nom, leur propre icône et leur consommation réelle — au lieu de `powershell.exe` / `python.exe`. Ils sont reconstruits par `installateur\construire-exe.ps1` (PyInstaller + ps2exe, voir « Reconstruire les exécutables ») ; les raccourcis de l'installateur et de `mettre-a-jour-apps.ps1` pointent dessus dès qu'ils sont présents.
+- **`ziskbit-launcher.py`** tourne en permanence (lancé sans fenêtre par `lance-silencieux.exe`), **en Python pur** — icône tray dessinée en GDI, dialogues tkinter, appels Win32 en `ctypes`, bibliothèque standard uniquement : **~42 Mo en mémoire**, contre 80–170 Mo pour l'ancienne version PowerShell (qui reste dans le dépôt en secours). Il scanne les lecteurs amovibles **et les clés USB déclarées comme disques fixes** (fréquent sur les clés USB 3.0 / SSD externes : elles apparaissent alors en « Disque local » dans Gestion des disques) à la seconde. Un **mutex** (`Local\ZiskbitLauncher`, partagé avec l'ancien script) garantit qu'une seule instance tourne.
+- **Un exécutable compilé** : `Ziskbit\apps\Ziskbit.exe` (le volet Configuration, PyInstaller) apparaît dans le Gestionnaire des tâches sous son propre nom, sa propre icône et sa consommation réelle — au lieu de `python.exe`. Il est reconstruit localement par `installateur\construire-exe.ps1` (voir « Reconstruire les exécutables ») ; le lanceur, lui, n'a plus besoin de compilation (script Python direct).
 - À l'insertion d'une clé, il cherche un **`launch.cfg`** à sa racine (ou dans `CAM IP\`). Selon le `type=` déclaré, il lance le programme, l'URL, le jeu Steam/Xbox ou le flux caméra.
 - Au **retrait** de la clé, les effets liés (musique, journal de détection) s'arrêtent proprement.
 - Le **menu clic droit** de l'icône donne accès aux applications permanentes (lampe, climat, caméra, mode cours, écrans, gestion réseau, NFC) et au journal.
@@ -88,8 +88,8 @@ Pour tout retirer proprement : **`Desinstaller.exe`** dans `C:\Ziskbit` (ou le r
 ### Mise en place
 
 1. Copiez le dossier `Ziskbit/` du dépôt vers **`C:\Ziskbit`**.
-2. Démarrez le lanceur : double-clic sur `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lance-silencieux.exe` si l'exécutable n'est pas compilé). L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
-3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur\Ziskbit-Lanceur.exe` (ou vers `lanceur\lance-silencieux.exe`).
+2. Démarrez le lanceur : double-clic sur `lanceur\lance-silencieux.exe` (il lance `lanceur\ziskbit-launcher.py` sans fenêtre). L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
+3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur\lance-silencieux.exe` (argument `lanceur\ziskbit-launcher.py`) — ou relancez le setup avec l'option « Démarrage automatique » qui crée le raccourci pour vous.
 4. Copiez le `launch.cfg` de votre choix sur une clé USB, insérez-la : c'est tout.
 
 > Avec l'installation par assistant, `photos.py` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
@@ -240,7 +240,7 @@ Le volet **MIDI** (carte « Contrôleurs MIDI » du panneau Rainmeter, ou menu d
 
 ### Les actions
 
-Un clic sur un contrôle (ou un **MIDI Learn** — bouton dédié, puis touche le contrôle sur le matériel : le volet bascule tout seul sur le bon onglet) ouvre l'**éditeur d'action** :
+Un clic sur un contrôle (ou un **MIDI Learn** — bouton dédié, puis touche le contrôle sur le matériel : le volet bascule tout seul sur le bon onglet) ouvre l'**éditeur d'action**. Sa liste **Action** propose des actions complètes en clair (« OBS — Changer de scène », « Lumière — Luminosité »…) qui fixent le type et la cible d'un seul choix ; la précision (scène ou source OBS) se choisit dans une **liste déroulante remplie en direct depuis OBS** (bouton ↻ pour relire, résultat gardé en mémoire, éditable si OBS est fermé ; les commandes sans paramètre — enregistrer, streamer, replay — masquent la ligne). Le format du deck ne change pas : `(type, cible, args)` est déduit du choix. Types d'action disponibles :
 
 | Type d'action | Effet |
 |---|---|
@@ -262,7 +262,7 @@ Avec une **sortie MIDI virtuelle [loopMIDI](https://www.tobias-erichsen.de/softw
 
 ### Service et configuration
 
-- Le volet démarre tout seul **`midi-nexus.py`** (service résident, port **8416**, `127.0.0.1` uniquement) qui écoute les contrôleurs et sert l'état au volet et au skin (`/etat`, `/rainmeter` : banque active, dernier déclenchement, activité des contrôles).
+- Le volet démarre tout seul **`midi-nexus.py`** (service résident, port **8416**, `127.0.0.1` uniquement) qui écoute les contrôleurs et sert l'état au volet et au skin (`/etat`, `/rainmeter` : banque active, dernier déclenchement, activité des contrôles). La boucle d'écoute tourne à **5 ms** et le retour visuel du volet à **40 ms** : le pad s'illumine dès qu'on le touche, sans latence perceptible.
 - **Surcouche visuelle** (`surcouche.py`) : quand un **signal MIDI mappé** agit sur un paramètre (pad, fader, knob), une **pastille flottante** apparaît en bas-centre de l'écran — pictogramme de l'action, titre, arc animé avec le pourcentage pour faders/knobs — et s'efface seule après ~1,4 s. On voit donc d'un coup d'œil quel mapping vient de jouer, même fenêtres fermées. Le fil Tk tourne en tâche de fond du service : la pastille s'affiche même quand les volets sont fermés.
 - Layouts calibrés : [`Ziskbit/apps/layouts/`](Ziskbit/apps/layouts/) (`m-audio-trigger-finger-pro.json`, `arturia-keylab-essential-49-mk4.json`) ; cartes MIDI par défaut, numéros de notes/CC et réglages matériel documentés.
 - L'ancien `C:\Ziskbit\midi-deck.json` est **importé automatiquement** au premier lancement.
@@ -273,7 +273,7 @@ Avec une **sortie MIDI virtuelle [loopMIDI](https://www.tobias-erichsen.de/softw
 
 ## Panneau Rainmeter et applications de bureau
 
-Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14 ; sur une carte NVIDIA, l'utilisation et la température du GPU viennent aussi de `nvidia-smi`, sans rien installer), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.py`, qui trouve tout seul l'installation et le bon Python).
+Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14 ; sur une carte NVIDIA, l'utilisation et la température du GPU viennent aussi de `nvidia-smi`, sans rien installer), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). L'**en-tête** affiche aussi une **pastille vert/rouge par service** (Lanceur, Gestion réseau, MIDI, NFC, C411 — état lu en direct sur `/sante` du superviseur), au-dessus de la rangée services ; l'étiquette de version du skin s'y trouve également. Les **outils rapides** (pilules arrondies, icônes uniformes) ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.py`, qui trouve tout seul l'installation et le bon Python).
 
 | Carte du panneau | Application ouverte | Rôle |
 |---|---|---|
@@ -294,7 +294,23 @@ Trois **services locaux** alimentent les jauges du panneau (processus Python cac
 - **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI ; voit [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) pour les actions, banques, profils et la surcouche visuelle.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `lance-silencieux.exe` + `stockage-service.py` (raccourci créé dans `shell:startup` par l'installeur, option « Démarrage automatique ») : le service — et donc l'écran du boîtier — se lance à l'ouverture de la session. Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**. Il pilote aussi l'**écran du boîtier** (module `lcd-soeyi.py` : températures CPU/GPU et fréquence CPU écrites une fois par seconde en USB HID, en remplacement de l'application MARS GAMING — tutoriel 15), réglable dans l'outil **Écran du boîtier** (`ecran-boitier_gui.py` : contenu de chaque zone, test « 88 », marche/arrêt, état en direct).
 
-**Un seul processus pour les services** (`ziskbit-services.py`) : stockage (8415), NFC (48721), MIDI (8416) et la surveillance caméra tournent désormais dans **un même processus supervisé** au lieu de quatre interpréteurs Python séparés — environ **4 × 30 Mo de RAM économisés** pour le même travail. Chaque service garde son port, son serveur HTTP et son journal ; le superviseur **relance automatiquement un service qui crashe** (5 essais consécutifs), jamais un service arrêté proprement. Le Lanceur démarre le serveur NFC à travers lui ; à la main : `pythonw ziskbit-services.py` (les quatre) ou `pythonw ziskbit-services.py nfc midi` (un sous-ensemble). Le service C411 reste volontairement autonome : il exige le Python embarqué de son installation.
+### Un seul processus pour les services
+
+`ziskbit-services.py` : stockage (8415), NFC (48721), MIDI (8416), la surveillance caméra **et la surveillance du téléphone** (détection réseau, auto-montage de `T:`, import auto des photos — l'ancien watcher PowerShell permanent de 80–120 Mo disparaît) tournent dans **un même processus supervisé** au lieu de cinq interpréteurs Python séparés. Chaque service garde son port, son serveur HTTP et son journal ; le superviseur **relance automatiquement un service qui crashe** (5 essais consécutifs), jamais un service arrêté proprement, et expose son état sur `GET /sante` (port de contrôle 8420) — c'est ce que lisent les pastilles vert/rouge de l'en-tête du panneau. Le Lanceur démarre le serveur NFC à travers lui ; à la main : `pythonw ziskbit-services.py` (tous) ou `pythonw ziskbit-services.py nfc midi` (un sous-ensemble). Le service C411 reste volontairement autonome : il exige le Python embarqué de son installation.
+
+### L'empreinte mémoire, poste par poste
+
+Réduire la consommation de RAM est un objectif de conception, pas un réglage : chaque poste a été repensé pour ne payer que ce qu'il utilise.
+
+| Poste | Avant | Aujourd'hui |
+|---|---|---|
+| Lanceur (résident, tray) | 80–170 Mo (PowerShell) | **~42 Mo** — `ziskbit-launcher.py`, bibliothèque standard, aucune dépendance chargée pour rien |
+| Services résidents | 4 interpréteurs ≈ 4 × 30 Mo | **1 processus supervisé** (`ziskbit-services.py`) pour stockage + NFC + MIDI + caméra |
+| Surveillance du téléphone | 80–120 Mo (watcher PowerShell permanent) | **5e thread** du processus fusionné — plus aucun processus séparé |
+| Vidéosurveillance inactive | ~195 Mo (OpenCV chargé en permanence) | **~92 Mo** — `cv2` est **déchargé à l'arrêt** et rechargé à la demande (la case du volet Configuration démarre/arrête en direct via le port 8420) |
+| Volets et interfaces | un interpréteur par fenêtre | ouvertes à la demande, fermées = mémoire rendue |
+
+À l'ouverture de session, l'ensemble résident (lanceur + services + écran du boîtier) se compte donc en **une centaine de Mo** au lieu de plusieurs centaines — et la surveillance caméra, le poste le plus lourd, ne paie OpenCV que quand elle est activée.
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
 
@@ -315,7 +331,7 @@ Pour rester léger (quelques % de CPU en veille) :
 
 Chaque clip démarre avec **quelques secondes d'avance** (mémoire d'attente) et se termine quelques secondes après la dernière détection. Les clips anciens sont **purgés automatiquement** (âge et taille totale maximum : 7 jours / 2 Go par défaut). Emplacement par défaut : `%LOCALAPPDATA%\Ziskbit\camera`.
 
-**Réglages** : tout est dans le volet **Configuration**, panneau « Surveillance caméra IP » — activation, URL du flux RTSP, dossier des clips, sensibilité, seuil d'arrêt des véhicules, durée d'enregistrement après détection, conservation (jours et taille), case **Démarrage automatique** (raccourci dans `shell:startup`). Si le flux est protégé par un mot de passe, les identifiants s'enregistrent une fois pour toutes avec `apps\enregistrer-identifiants-camera.ps1` : **chiffrés pour le compte Windows** (DPAPI), jamais en clair dans les fichiers.
+**Réglages** : tout est dans le volet **Configuration**, panneau « Surveillance caméra IP » — activation, URL du flux RTSP, dossier des clips, sensibilité, seuil d'arrêt des véhicules, durée d'enregistrement après détection, conservation (jours et taille). La case **Activer la surveillance** pilote tout : le superviseur démarre la caméra au boot quand elle est active, et démarre/arrête/redémarre le service **en direct** (le module OpenCV — le plus lourd, ~100 Mo — est déchargé de la mémoire à l'arrêt et rechargé frais à la reprise). Si le flux est protégé par un mot de passe, les identifiants s'enregistrent une fois pour toutes avec `apps\enregistrer-identifiants-camera.ps1` : **chiffrés pour le compte Windows** (DPAPI), jamais en clair dans les fichiers.
 
 **Regarder** : la disquette `CAM IP`, la carte **Caméra** du panneau ou le menu de l'icône ouvrent le flux RTSP dans VLC ; les clips se consultent dans le dossier `camera` (une galerie intégrée au volet est prévue, cf. Pistes).
 
@@ -461,7 +477,7 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | « Pillow n'est pas installe » | `python -m pip install pillow pillow-heif` |
 | « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `Ziskbit/docs/photos-SETUP.txt`) |
 | Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
-| L'icône a disparu de la zone de notification | Relancez `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lance-silencieux.exe`), ou **Redémarrer** depuis le menu d'une autre instance |
+| L'icône a disparu de la zone de notification | Relancez `lanceur\lance-silencieux.exe` (qui démarre `lanceur\ziskbit-launcher.py`), ou **Redémarrer** depuis le menu d'une autre instance |
 | `powershell.exe — 0xc0000142` / « Unknown Hard Error » au démarrage | Historique : une boucle d'erreurs MIDI (port `port_sortie` absent) déclenchait une bulle PowerShell **par message reçu** jusqu'à épuiser Windows. Corrigé : garde-fou dans `notifications.py` (1 bulle/service/10 s, 6/min max) et backoff de 30 s dans `midi-nexus.py`. Si cela revient, vérifiez que le port loopMIDI du deck (`port_sortie` de `midi-deck.json`) existe bien |
 | HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
 | Le tap NFC / QR ne fait rien | Serveur NFC non lancé (menu → « Serveur NFC »), PC éteint, ou IP du PC changée — réécrivez le tag / réimprimez le QR |
@@ -489,9 +505,9 @@ Ziskbit-Setup.exe                          # Releases : l'installeur (NSIS, tout
 installateur/                                  # Sources NSIS + preparer-build.ps1 + construire-exe.ps1 + exe/ (spec PyInstaller) + qr-apps/
 Ziskbit/                                        # Le programme installé dans C:\Ziskbit
 ├── lanceur/                                   # Le lanceur résident
-│   ├── Ziskbit-Lanceur.exe                    #   lanceur compilé (ps2exe) : visible dans le Gestionnaire des tâches
-│   ├── ziskbit-launcher.ps1                   #   icône systray, scan USB, modes
-│   ├── lance-silencieux.exe                 #   démarrage sans fenêtre (si l'exe n'est pas compilé)
+│   ├── ziskbit-launcher.py                    #   lanceur (Python pur, ~42 Mo) : icône systray, scan USB, modes
+│   ├── ziskbit-launcher.ps1                   #   ancien lanceur PowerShell, gardé en secours
+│   ├── lance-silencieux.cs / lance-silencieux.exe   #   démarrage sans fenêtre (compilé localement)
 │   └── mettre-a-jour-cles-usb.ps1             #   migration des launch.cfg des clés USB
 ├── apps/                                      # Tous les modules (config JSON à côté de chaque script)
 │   ├── cours.py / cours.json                  # Mode cours + Pomodoro
@@ -505,9 +521,9 @@ Ziskbit/                                        # Le programme installé dans C:
 │   ├── lcd-soeyi.py                           # Écran du boîtier (USB HID, remplace MARS GAMING)
 │   ├── ecran-boitier_gui.py                   # Outil Écran du boîtier (zones, test, état)
 │   ├── configuration_gui.py                   # Volet Configuration (météo, réveil serveur, notifications, surveillance caméra)
-│   ├── Ziskbit.exe                            #   volet Configuration compilé (PyInstaller) : visible dans le Gestionnaire des tâches
+│   ├── Ziskbit.exe                            #   volet Configuration compilé (PyInstaller, non commité) : visible dans le Gestionnaire des tâches
 │   ├── camera-surveillance.py                 # Surveillance caméra IP : clips sur détection (personne/animal/véhicule arrêté)
-│   ├── lance-silencieux.exe + camera-surveillance.py                    # Démarrage auto de la surveillance (shell:startup)
+│   ├── telephone-surveillance.py              # Surveillance du téléphone : 5e service du processus fusionné
 │   ├── modeles/yolov8n.onnx                   # Modèle de détection (YOLO, CPU)
 │   ├── lance-silencieux.exe + stockage-service.py                  # Démarrage auto du service gestion réseau
 │   ├── telephone-disque.ps1 / telephone_gui.py  # Téléphone en disque réseau (T:)
@@ -555,18 +571,17 @@ docs/                                          # Journal de développement (dép
 
 ### Reconstruire les exécutables
 
-`Ziskbit-Lanceur.exe` (lanceur, ps2exe) et `Ziskbit.exe` (volet Configuration, PyInstaller) ne sont pas compilés à chaque commit : leurs sources restent `ziskbit-launcher.ps1` et `configuration_gui.py`, et on les recompile quand elles changent — puis on **committe les deux `.exe`** pour que `preparer-build.ps1` les embarque sans rien télécharger de plus.
+Seul `Ziskbit\apps\Ziskbit.exe` (volet Configuration, PyInstaller) se compile : sa source reste `configuration_gui.py`, et on le recompile quand elle change. Le lanceur, lui, n'a **plus besoin de compilation** : `ziskbit-launcher.py` est un script Python pur (le `.ps1` d'origine reste dans le dépôt en secours, et ps2exe a été retiré). Les `.exe` ne sont **pas committés** : `preparer-build.ps1` et le NSIS les reconstruisent ou les attendent localement.
 
 ```powershell
 # Prérequis (une fois) :
 pip install pyinstaller
-Install-Module ps2exe -Scope CurrentUser
 
 # Depuis la racine du dépôt :
 powershell -File installateur\construire-exe.ps1
 ```
 
-Le script produit `Ziskbit\lanceur\Ziskbit-Lanceur.exe` (+ son `.config`) et `Ziskbit\apps\Ziskbit.exe`, repris tels quels par `preparer-build.ps1` et le NSIS. Les infos de version affichées par le Gestionnaire des tâches (nom « Ziskbit — Configuration », éditeur) se règlent dans `installateur\exe\ziskbit-version.txt` et les paramètres `Invoke-ps2exe` du script.
+Le script produit `Ziskbit\apps\Ziskbit.exe`, repris par `preparer-build.ps1` et le NSIS. Les infos de version affichées par le Gestionnaire des tâches (nom « Ziskbit — Configuration », éditeur) se règlent dans `installateur\exe\ziskbit-version.txt`. Tous les points d'entrée (raccourci Startup, menu Démarrer, page de fin de l'installeur, skin) passent par `lance-silencieux.exe` + `ziskbit-launcher.py`.
 
 ---
 
