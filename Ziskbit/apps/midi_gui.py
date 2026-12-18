@@ -1108,8 +1108,15 @@ class VoletMidi:
             bouton.grid_remove()
 
         tk.Label(grille, text="Arguments / touches", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=2)
-        self.champ_args = ttk.Entry(grille)
-        self.champ_args.grid(row=3, column=1, sticky="we", padx=8, pady=2)
+        ligne_args = tk.Frame(grille, bg=PANEL)
+        ligne_args.grid(row=3, column=1, sticky="we", padx=8, pady=2)
+        ligne_args.columnconfigure(0, weight=1)
+        self.champ_args = ttk.Entry(ligne_args)
+        self.champ_args.grid(row=0, column=0, sticky="we")
+        self.bouton_arguments = PillButton(ligne_args, "Arguments courants…", self._choisir_arguments, "quiet", height=30)
+        self.bouton_arguments.grid(row=0, column=1, padx=(6, 0))
+        self.bouton_arguments.grid_remove()
+        self.boutons_arguments = [self.bouton_arguments]
 
         tk.Label(grille, text="Badge Rainmeter", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=4, column=0, sticky="w", pady=2)
         self.champ_badge = ttk.Entry(grille)
@@ -1517,7 +1524,8 @@ class VoletMidi:
     def _maj_champs_type(self):
         type_action = dict((libelle, cle) for cle, libelle in TYPES_ACTIONS).get(self.type_var.get(), "none")
         if type_action == "launch_exe":
-            self.aide_type.config(text="Chemin du programme à lancer (.exe). Arguments : séparés par des espaces, ex : WMP --minimized.")
+            self.aide_type.config(text="Chemin du programme (.exe) : clique Parcourir…, le nom s'écrit tout seul. "
+                                       "Laisse Arguments VIDE dans la plupart des cas — bouton « Arguments courants… » pour les rares options (ex : --minimized).")
         elif type_action == "disquette":
             self.aide_type.config(text="Fichier .cfg au format disquette Ziskbit (type= exe, url ou steam ; app=, url=, appid=...).")
         elif type_action == "url":
@@ -1527,7 +1535,7 @@ class VoletMidi:
         elif type_action == "commande":
             self.aide_type.config(text="Commande complète exécutée par Windows, ex : notepad.exe C:\\notes.txt — ou un script .bat / .ps1 avec ses arguments.")
         elif type_action == "voicemeeter":
-            self.aide_type.config(text="Clique sur « Liste Voicemeter… » : le volet interroge Voicemeter et te propose tous ses paramètres (volumes, mutes...) à choisir dans une liste — plus besoin de taper Strip[0].Gain à la main. Plusieurs paramètres à la fois : sépare-les par | (ex : Strip[3].Gain|Strip[4].Gain), le fader pilote les deux ensemble. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou vide pour piloter un Volume avec le fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
+            self.aide_type.config(text="Clique « Liste Voicemeter… » : coche un ou PLUSIEURS faders (ex : Entrée 1 + A1, ils bougent ensemble), Valider — la cible s'écrit toute seule. Arguments : « toggle » pour un bouton on/off, une valeur fixe (ex : 1), ou VIDE pour piloter un Volume avec un fader/knob (0-127 → -60/0 dB). Nécessite Voicemeter lancé.")
         elif type_action == "lampe":
             self.aide_type.config(text=(
                 "Clique sur « Réglage lumière… » et choisis : on/off (bouton tout allume/éteint, "
@@ -1565,7 +1573,10 @@ class VoletMidi:
             visibles = self.boutons_cible_obs
         elif type_action == "lampe":
             visibles = self.boutons_cible_lampe
-        for bouton in (self.boutons_cible_vm + self.boutons_cible_obs + self.boutons_cible_lampe):
+        if type_action in ("launch_exe", "commande"):
+            visibles = visibles + self.boutons_arguments
+        for bouton in (self.boutons_cible_vm + self.boutons_cible_obs + self.boutons_cible_lampe
+                       + self.boutons_arguments):
             if bouton in visibles:
                 bouton.grid()
             else:
@@ -1583,30 +1594,80 @@ class VoletMidi:
         if chemin:
             self.champ_cible.delete(0, "end")
             self.champ_cible.insert(0, chemin)
+            # Nom affiché pré-rempli : le nom du programme suffit dans la
+            # plupart des cas (obs64.exe → "obs64", lisible et suffisant).
+            if type_action == "launch_exe" and not self.champ_titre.get().strip():
+                base = os.path.splitext(os.path.basename(chemin))[0].strip()
+                if base:
+                    self.champ_titre.insert(0, base)
 
-    def _fenetre_liste(self, titre, items, extraits, appliquer):
-        """Petite fenêtre de choix : liste double-clicable d'éléments fournis."""
+    def _choisir_arguments(self):
+        """Menu d'arguments courants : dans 99 % des cas, vide suffit."""
+        menu = tk.Menu(self.root, tearoff=0, font=("Segoe UI", 9))
+        menu.add_command(label="Vide — le plus courant, aucune option (recommandé)",
+                         command=lambda: (self.champ_args.delete(0, "end")))
+        menu.add_separator()
+        menu.add_command(label="--minimized — démarre réduit dans la zone de notification (OBS…)",
+                         command=lambda: self._fixer_args("--minimized"))
+        menu.add_command(label="--fullscreen — demande le plein écran (si le jeu/programme le gère)",
+                         command=lambda: self._fixer_args("--fullscreen"))
+        menu.add_command(label="Exemple personnalisé : \"C:\\chemin avec espaces\\fichier\" --option",
+                         command=lambda: self._fixer_args('"C:\\chemin avec espaces\\fichier" --option'))
+        bouton = self.bouton_arguments
+        menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
+
+    def _fixer_args(self, valeur):
+        self.champ_args.delete(0, "end")
+        self.champ_args.insert(0, valeur)
+
+    def _fenetre_liste(self, titre, items, extraits, appliquer,
+                       multiple=False, selection_init=None):
+        """Petite fenêtre de choix : liste d'éléments fournis.
+
+        multiple=True : sélection multiple (clic = coche/décoche), Valider
+        renvoie les éléments choisis joints par « | » (cibles multi-cibles).
+        """
         fenetre = tk.Toplevel(self.root)
         fenetre.title(titre)
         fenetre.transient(self.root)
         fenetre.grab_set()
-        tk.Label(fenetre, text="Double-clic sur l'élément à assigner :",
+        consigne = ("Coche tous les éléments à assigner (clic = coche), puis Valider :"
+                    if multiple else
+                    "Double-clic sur l'élément à assigner :")
+        tk.Label(fenetre, text=consigne,
                  bg=PANEL, fg=TEXT, font=("Segoe UI", 9)).pack(anchor="w", padx=12, pady=(10, 4))
         liste = tk.Listbox(fenetre, width=76, height=min(20, max(6, len(items))),
-                           activestyle="dotbox", font=("Segoe UI", 9))
+                           activestyle="dotbox", font=("Segoe UI", 9),
+                           selectmode="multiple" if multiple else "browse",
+                           exportselection=False)
         for extrait in extraits:
             liste.insert("end", extrait)
+        for i, item in enumerate(items):
+            if selection_init and item in selection_init:
+                liste.selection_set(i)
         liste.pack(fill="both", expand=True, padx=12, pady=(0, 4))
-        liste.selection_set(0)
-        liste.activate(0)
+        if not multiple:
+            liste.selection_set(0)
+            liste.activate(0)
         liste.focus_set()
 
         def valider(_e=None):
-            selection = liste.curselection()
-            if selection:
-                appliquer(items[selection[0]])
+            if multiple:
+                choisis = [items[i] for i in liste.curselection()]
+                if choisis:
+                    appliquer("|".join(choisis))
+            else:
+                selection = liste.curselection()
+                if selection:
+                    appliquer(items[selection[0]])
             fenetre.destroy()
 
+        if multiple:
+            boutons = tk.Frame(fenetre, bg=PANEL)
+            boutons.pack(fill="x", padx=12, pady=(0, 10))
+            PillButton(boutons, "Valider", valider, "valider").pack(side="left")
+            PillButton(boutons, "Annuler",
+                       fenetre.destroy, "quiet").pack(side="left", padx=(8, 0))
         liste.bind("<Double-Button-1>", valider)
         liste.bind("<Return>", valider)
 
@@ -1616,11 +1677,14 @@ class VoletMidi:
         except Exception as exc:
             erreurs.afficher(self.root, "MIDI", exc, "la lecture des paramètres Voicemeter")
             return
+        deja = [p.strip() for p in (self.champ_cible.get().split("|") if self.champ_cible.get() else [])]
         self._fenetre_liste(
-            "Paramètres Voicemeter",
+            "Paramètres Voicemeter (choix multiple possible)",
             [p["param"] for p in parametres],
             [f"{p['label']}   →   {p['param']}" for p in parametres],
             self._fixer_cible,
+            multiple=True,
+            selection_init=deja,
         )
 
     def _choisir_lampe_param(self):
