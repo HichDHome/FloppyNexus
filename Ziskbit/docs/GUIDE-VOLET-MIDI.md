@@ -123,6 +123,41 @@ Les knobs et faders pilotent leurs cibles **en continu** (tu tournes, le volume 
 
 ---
 
+## 4 bis. Piloter OBS : brancher OBS en 2 minutes
+
+Ziskbit pilote OBS **en direct** (changer de scène, enregistrer, streamer, mute, volume d'une source, replay) via le module officiel **obs-websocket**, intégré à OBS Studio depuis la version 28. Ça se branche en deux étapes : **OBS donne les identifiants, Ziskbit les recopie**.
+
+### Étape 1 — dans OBS : activer le serveur WebSocket
+
+1. Ouvre **OBS Studio**.
+2. Menu **Outils → WebSocket Server Settings** (sur les vieilles versions : *Outils → WebSockets Server Settings*, après avoir installé le plugin obs-websocket).
+3. Coche **Enable WebSocket server** (Activer le serveur WebSocket).
+4. Note les deux informations affichées :
+   - **Server Port** : presque toujours `4455` ;
+   - **Server Password** : le mot de passe (bouton *Show Connect Info* pour tout afficher d'un coup). Tu peux en définir un dans *Password Settings* — ou laisser vide si tu es seul sur ta machine.
+5. Clique **Apply**. OBS garde ce réglage pour les prochaines sessions — **tu ne fais ça qu'une fois**.
+
+### Étape 2 — dans Ziskbit : recopier les identifiants
+
+1. Dans l'éditeur, choisis l'action **Piloter OBS**.
+2. Déplie **« Plus d'options »** en bas de l'éditeur : la ligne **Connexion OBS** apparaît.
+   - **Serveur** : `127.0.0.1:4455` (la valeur par défaut convient dans 99 % des cas — c'est le port d'OBS).
+   - **Mot de passe** : recopie celui noté à l'étape 1 (laisse vide si OBS n'en a pas).
+3. Clique **Tester OBS** : tu dois voir « **OBS connecté (obs-websocket 5.x)** — connexion enregistrée ». C'est enregistré définitivement, plus besoin d'y toucher.
+4. De retour dans l'éditeur, clique **Choisir dans OBS…** : liste les scènes et sources **en direct** de ton OBS. Choisis une scène ou une source, enregistre — le pad pilote ton OBS.
+
+### Si « Tester OBS » échoue
+
+| Message | Cause | Solution |
+|---|---|---|
+| Connexion refusée | OBS n'est pas lancé, ou le serveur WebSocket est désactivé | Lance OBS, refais l'étape 1 |
+| Authentification échouée | Mauvais mot de passe | Recopie le mot de passe depuis *Outils → WebSocket Server Settings* |
+| Délai dépassé | Port modifié dans OBS | Vérifie le port dans OBS et mets-le aussi dans **Serveur** (`127.0.0.1:port`) |
+
+> **Remarque** : la connexion est testée et enregistrée au moment où tu cliques **Tester OBS** ou **Enregistrer** sur un mapping OBS. Si tu changes le mot de passe dans OBS plus tard, reviens juste le recopier ici.
+
+---
+
 ## 5. MIDI Learn : sans toucher à la souris
 
 Plutôt que de cliquer sur la réplique, appuie **physiquement** sur le contrôle :
