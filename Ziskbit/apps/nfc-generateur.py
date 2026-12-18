@@ -601,9 +601,18 @@ class Generateur:
             self._remplir_nom_si_vide(appli[0])
 
     def _remplir_nom_si_vide(self, nom: str):
-        """Pre-remplit 'Nom de l'action' avec le nom du jeu, sans ecraser."""
-        if not self.champs["nom"].get().strip():
-            self.champs["nom"].set(nom_valide(nom))
+        """Met a jour 'Nom de l'action' avec le nom du jeu choisi.
+
+        On ecrase si le champ est vide OU s'il porte encore le nom pose par
+        un choix precedent : sinon, enchainer deux launchers ecraserait le
+        premier (le 2e partirait sous le nom du 1er). Un nom saisi a la
+        main n'est jamais touche.
+        """
+        propose = nom_valide(nom)
+        actuel = self.champs["nom"].get().strip()
+        if not actuel or actuel == getattr(self, "_nom_auto", ""):
+            self.champs["nom"].set(propose)
+            self._nom_auto = propose
 
     # --- bibliotheques de jeux (Steam, famille, Playnite) --------------
     def _module_biblio(self):
@@ -722,25 +731,23 @@ class Generateur:
         fenetre.transient(self.root)
 
         licences = cache.get("licences")
-        entete = (f"{len(entrees)} jeux de tes bibliotheques"
-                  + (f" — {licences} licences Steam sur le compte" if licences else ""))
-        tk.Label(fenetre, text=entete, fg="#317a72").pack(anchor="w", padx=10, pady=(10, 0))
+        suffixe_licences = (f" — {licences} licences Steam sur le compte" if licences else "")
+        var_entete = tk.StringVar(value=f"{len(entrees)} jeux de tes bibliotheques{suffixe_licences}")
+        tk.Label(fenetre, textvariable=var_entete, fg="#317a72").pack(anchor="w", padx=10, pady=(10, 0))
 
         ligne = tk.Frame(fenetre)
         ligne.pack(fill="x", padx=10, pady=(6, 0))
         tk.Label(ligne, text="Plateforme :").pack(side="left")
 
-        # Filtre par plateforme, pre-positionne sur le type en cours :
-        # generer un lancement Steam n'a pas besoin de voir les 680 jeux Xbox.
+        # Filtre par plateforme : toujours ouvert sur « Toutes ». Une
+        # pre-selection sur le type en cours cachait les autres bibliotheques
+        # (impossible d'enchainer deux jeux de plateformes differentes).
         compte_sources: dict[str, int] = {}
         for e in entrees:
             compte_sources[e["source"]] = compte_sources.get(e["source"], 0) + 1
-        par_defaut = {"steam": "Steam", "xbox": "Xbox"}.get(self.var_type.get(), "Toutes")
-        if par_defaut not in compte_sources:
-            par_defaut = "Toutes"
         options = ["Toutes"] + [f"{s} ({n})" for s, n
                                 in sorted(compte_sources.items(), key=lambda kv: -kv[1])]
-        var_source = tk.StringVar(value=par_defaut)
+        var_source = tk.StringVar(value="Toutes")
         ttk.Combobox(ligne, textvariable=var_source, values=options,
                      state="readonly", width=22).pack(side="left", padx=(6, 12))
         var_installees = tk.BooleanVar()
@@ -786,6 +793,9 @@ class Generateur:
                     continue
                 if filtre in e["nom"].casefold():
                     liste.insert("end", libelle(e))
+            n = liste.size()
+            var_entete.set(f"{n} jeu{'x' if n > 1 else ''} affiche{'s' if n > 1 else ''}"
+                           f" sur {len(entrees)}{suffixe_licences}")
 
         choix: list[dict | None] = [None]
 
