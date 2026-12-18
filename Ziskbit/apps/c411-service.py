@@ -750,6 +750,144 @@ def journal_payload(lignes: int = 40) -> dict:
     return {"ok": True, "lignes": [l.rstrip("\n") for l in extrait]}
 
 
+_UA_AFFICHE = {"User-Agent": "Ziskbit-C411/1.0 (volet de surveillance local; Windows)"}
+_OPENER_AFFICHE = build_opener()
+
+BANNIS_AFFICHE = {"flac", "mp3", "aac", "ogg", "web", "epub", "pdf", "mobi", "x264", "x265",
+                  "h264", "h265", "hevc", "avc", "bluray", "bdrip", "dvdrip", "webrip", "webdl",
+                  "hdr", "hdr10", "dv", "1080p", "720p", "2160p", "480p", "multi", "vff", "vfq",
+                  "vostfr", "vost", "truefrench", "french", "eng", "jap", "remastered",
+                  "lossless", "dts", "ac3", "eac3", "truehd", "atmos", "10bit", "8bit",
+                  "proper", "repack", "internal", "remux", "hybrid"}
+
+
+def _titre_pour_affiche(nom: str) -> str:
+    """Nettoie un nom de release (« Gato.Barbieri.QUE.PASA.1997.FLAC…-PK »)
+    pour une recherche de pochette ou d'affiche à l'extérieur."""
+    t = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", str(nom))
+    t = t.replace(".", " ").replace("_", " ")
+    t = re.sub(r"-\s*[A-Za-z0-9]{2,}$", " ", t.strip())  # groupe de release final
+    garde = [m for m in t.split() if m
+             and m.lower() not in BANNIS_AFFICHE
+             and not re.search(r"\d", m)]  # 2010, 1080p, 16bit, 4KLight, 5.1… partent
+    return " ".join(garde)[:90]
+
+
+def _json_http(url: str, timeout: float = 8.0) -> dict:
+    brut = _OPENER_AFFICHE.open(Request(url, headers=_UA_AFFICHE), timeout=timeout).read()
+    return json.loads(brut.decode("utf-8", "replace"))
+
+
+def _affiche_deezer(requete: str) -> str:
+    data = _json_http("https://api.deezer.com/search/album?q=" + urllib.parse.quote(requete))
+    return str((data.get("data") or [{}])[0].get("cover_xl") or "")
+
+
+def _affiche_itunes_upc(ean: str) -> str:
+    data = _json_http(f"https://itunes.apple.com/lookup?upc={urllib.parse.quote(ean)}")
+    art = str((data.get("results") or [{}])[0].get("artworkUrl100") or "")
+    return art.replace("100x100bb", "600x600bb")
+
+
+def _affiche_openlibrary(requete: str = "", isbn: str = "") -> str:
+    if isbn:
+        url = f"https://covers.openlibrary.org/b/isbn/{urllib.parse.quote(isbn)}-L.jpg?default=false"
+        try:
+            brut = _OPENER_AFFICHE.open(Request(url, headers=_UA_AFFICHE), timeout=8).read()
+            if brut[:6].startswith((b"\xff\xd8", b"\x89PNG", b"GIF8")):
+                return url
+        except Exception:
+            pass
+    if requete:
+        try:
+            data = _json_http("https://openlibrary.org/search.json?limit=1&fields=cover_i&q="
+                              + urllib.parse.quote(requete))
+            docs = data.get("docs") or []
+            if docs and docs[0].get("cover_i"):
+                return f"https://covers.openlibrary.org/b/id/{docs[0]['cover_i']}-L.jpg"
+        except Exception:
+            pass
+    return ""
+
+
+def _affiche_wikipedia(requete: str) -> str:
+    try:
+        data = _json_http("https://fr.wikipedia.org/w/api.php?action=query&format=json"
+                          "&prop=pageimages&piprop=thumbnail&pithumbsize=500"
+                          "&generator=search&gsrlimit=1&gsrsearch=" + urllib.parse.quote(requete))
+        for page in (data.get("query", {}).get("pages") or {}).values():
+            source = (page.get("thumbnail") or {}).get("source")
+            if source:
+                return str(source)
+    except Exception:
+        pass
+    return ""
+
+
+def _affiche_tvmaze(requete: str) -> str:
+    try:
+        data = _json_http("https://api.tvmaze.com/search/shows?q=" + urllib.parse.quote(requete))
+        return str((((data or [{}])[0].get("show") or {}).get("image") or {}).get("original") or "")
+    except Exception:
+        return ""
+
+
+def _affiche_congeneres(c411, nom: str) -> str:
+    """Cherche l'affiche dans les autres torrents du même titre : quand une
+    release est mal décrite, ses congénères (autre qualité, autre groupe)
+    contiennent presque toujours l'affiche TMDB dans leur description."""
+    requete = _titre_pour_affiche(nom)
+    if len(requete) < 3:
+        return ""
+    try:
+        items = c411.search("", 0, 8, requete)
+    except Exception:
+        return ""
+    for item in items:
+        infohash = str(item.get("infohash") or "")
+        if not infohash:
+            continue
+        try:
+            brut = c411._get(f"{c411.base}/api/torrents/{infohash}").decode("utf-8", "replace")
+            desc = str(json.loads(brut).get("description") or "")
+        except Exception:
+            continue
+        for source in re.findall(r'<img[^>]+src="([^"]+)"', desc):
+            if source.startswith("http") and "/face/" not in source and "flagcdn" not in source:
+                return source
+    return ""
+
+
+def _affiche_externe(data: dict, nom: str, slug_categorie: str, c411) -> str:
+    """Affiche de secours quand la description du torrent n'en contient pas :
+    EAN → iTunes puis Deezer (musique), ISBN → Open Library (livres),
+    films/séries → torrents congénères puis TVMaze puis Wikipédia."""
+    identifiants = {str(e.get("kind")): str(e.get("value"))
+                    for e in (data.get("externalIds") or []) if isinstance(e, dict)}
+    requete = _titre_pour_affiche(nom)
+    try:
+        if identifiants.get("gtin"):
+            affiche = _affiche_itunes_upc(identifiants["gtin"])
+            if affiche:
+                return affiche
+        if identifiants.get("isbn"):
+            affiche = _affiche_openlibrary(requete, identifiants["isbn"])
+            if affiche:
+                return affiche
+        if slug_categorie.startswith("audio"):
+            return _affiche_deezer(requete)
+        if slug_categorie.startswith(("ebook", "livre")):
+            return _affiche_openlibrary(requete)
+        if any(k == "imdb" or k.startswith("tmdb") for k in identifiants):
+            for piste in (_affiche_congeneres(c411, nom), _affiche_tvmaze(requete),
+                          _affiche_wikipedia(requete)):
+                if piste:
+                    return piste
+    except Exception:
+        pass  # pas d'affiche de secours : la fiche restera sans image
+    return ""
+
+
 def details_recherche(result_id: str) -> dict:
     """Fiche d'un résultat de recherche : affiche (TMDB) et synopsis, lus dans
     la page de détail C411 (cache 30 min — la page est lourde)."""
@@ -781,6 +919,9 @@ def details_recherche(result_id: str) -> dict:
             continue
         affiche = source
         break
+    if not affiche:
+        slug = str(((data.get("metadata") or {}).get("category") or {}).get("slug") or "")
+        affiche = _affiche_externe(data, str(data.get("name") or ""), slug, c411)
     texte = re.sub(r"<br\s*/?>", "\n", desc)
     texte = re.sub(r"<[^>]+>", " ", texte)
     texte = re.sub(r"[ \t]+", " ", texte)
@@ -888,7 +1029,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 const el=id=>document.getElementById(id);
 const JETON="__JETON__";
 const ARBRE=__ARBRE__;
-el("rech-cat").innerHTML='<option value="">Toutes catégories</option>'+Object.entries(ARBRE).flatMap(([d,ss])=>Object.entries(ss).map(([s,nums])=>'<option value="'+esc(nums.join(","))+'">'+esc(d)+" · "+esc(s)+'</option>')).join("");
+el("rech-cat").innerHTML='<option value="">Toutes catégories</option>'+Object.entries(ARBRE).map(([d,ss])=>'<optgroup label="'+esc(d)+'">'+Object.entries(ss).map(([s,nums])=>'<option value="'+esc(nums.join(","))+'">'+esc(s)+'</option>').join("")+'</optgroup>').join("");
 let REG=[],SURV=[],CATQBIT={},EDITE=-1;
 function remplirSous(){const d=el("surv-domaine").value,s=el("surv-sous");s.innerHTML="";
 if(!d){s.disabled=true;s.innerHTML='<option value="">—</option>';return}
