@@ -1,19 +1,27 @@
 # -*- coding: utf-8 -*-
 """Ziskbit Panel — widget d'en-tête posé au fond du bureau (jalon 2).
 
-Remplace progressivement le panneau Rainmeter : même largeur (760 px),
-même palette que les volets tkinter, posé au fond du bureau (HWND_BOTTOM,
-sous toutes les fenêtres), cliquable, sans barre des tâches ni alt-tab.
+Remplace progressivement le panneau Rainmeter : mêmes dimensions (760 px
+de large, ~1160 px de haut), même palette que les volets tkinter, posé au
+fond du bureau (HWND_BOTTOM, sous toutes les fenêtres), cliquable, sans
+barre des tâches ni alt-tab.
 
-Jalon 2 — en-tête uniquement :
+Jalon 2 — en-tête :
   - horloge + date ;
   - météo locale animée (icônes du skin, service 8415) ;
   - trois jauges CPU / RAM / GPU (psutil + 8415/systeme) avec températures ;
   - les 5 pastilles d'état des services (8420/sante).
 
-Les cartes (disques, éclairage, climat, caméra, C411, MIDI) viendront au
-jalon 3, dans ce même fichier. Rainmeter reste en place tant que ce
-panneau n'atteint pas la parité : bascule et retour arrière en une minute.
+Jalon 3 — cartes (grille 2 colonnes, comme le skin) :
+  - Éclairage, Climat, Caméra, Lanceur, C411 (vitesse live), MIDI
+    (banque/profil, badges M-Audio et Arturia, 4 faders, 4 knobs) ;
+  - Gestion réseau : 4 disques (8415/stockage, cliquables) + débit réseau ;
+  - Fiches-révision (interface.py et glossaire_gui.py).
+  Les actions réutilisent le lanceur existant : lance-silencieux.exe +
+  Launch.py du skin, exactement comme Rainmeter les appelait.
+
+Rainmeter reste en place tant que ce panneau n'atteint pas la parité :
+bascule et retour arrière en une minute.
 
 Journal : %TEMP%\\ziskbit-panel.log. Réglages (position) :
 %LOCALAPPDATA%\\Ziskbit\\ziskbit-panel.json.
@@ -23,6 +31,7 @@ import ctypes
 import json
 import math
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -51,7 +60,7 @@ VERT = "#2e9e6b"
 TRANSPARENCE = "#010203"
 
 LARGEUR = 760
-HAUTEUR = 340
+HAUTEUR = 1164
 
 DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
 FICHIER_CONFIG = DOSSIER_CONFIG / "ziskbit-panel.json"
@@ -77,6 +86,23 @@ DOSSIER_ICONES = _trouver_icones()
 URL_SYSTEME = "http://127.0.0.1:8415/systeme"
 URL_SANTE = "http://127.0.0.1:8420/sante"
 URL_METEO = "http://127.0.0.1:8415/meteo"
+URL_STOCKAGE = "http://127.0.0.1:8415/stockage"
+URL_C411 = "http://127.0.0.1:8412/rainmeter"
+URL_MIDI = "http://127.0.0.1:8416/rainmeter"
+
+# Actions des cartes : exactement comme Rainmeter les appelait.
+LANCEUR = r"C:\Ziskbit\lanceur\lance-silencieux.exe"
+DOSSIER_SKIN = Path.home() / "Documents" / "Rainmeter" / "Skins" / "ZiskbitPanel"
+CHEMIN_LAUNCH = DOSSIER_SKIN / "Launch.py"
+CHEMIN_MIDI_PS1 = DOSSIER_SKIN / "MidiAppareil.ps1"
+FICHES_REVISION = Path.home() / "fiches-revision"
+
+TEAL = "#219991"
+VIOLET = "#9b59b6"
+OR = "#a07637"
+BARRE_FOND = "#e9eef8"
+
+DETACHE = 0x00000008          # DETACHED_PROCESS : ne bloque pas le panneau
 
 JOURS_FR = ("lundi", "mardi", "mercredi", "jeudi", "vendredi",
             "samedi", "dimanche")
@@ -103,7 +129,12 @@ def _get_json(url, timeout=2):
 
 def _get_texte(url, timeout=2):
     with urllib.request.urlopen(url, timeout=timeout) as reponse:
-        return reponse.read().decode("utf-8")
+        donnees = reponse.read()
+    try:
+        return donnees.decode("utf-8")
+    except UnicodeDecodeError:
+        # Certains services (C411) renvoient du cp1252 : « — », « é »...
+        return donnees.decode("cp1252", errors="replace")
 
 
 # --- État partagé (thread de mesures -> interface) ----------------------
@@ -118,9 +149,27 @@ class Etat:
         self.sante = {}          # nom -> bool
         self.meteo_txt = None
         self.meteo_cond = None
+        self.disques = []        # jalon 3 : [{nom, txt, calc, rouge, chemin}]
+        self.c411_txt = None     # vitesse qBittorrent (8412)
+        self.midi = {}           # banque, profil, maudio, arturia, f1t..k4v
+        self.net_txt = None      # "↓ … ↑ …" (psutil, delta entre passages)
+        self.net_prev = None     # (bytes_recv, bytes_sent) du passage précédent
+        self.net_prev_t = 0.0
 
 
 ETAT = Etat()
+
+
+def _fmt_debit(octets_par_s):
+    """Débit lisible, bascule Ko/s -> Mo/s comme le skin (à 5000 Ko/s)."""
+    ko = octets_par_s / 1024.0
+    if ko >= 5000:
+        return ("%.1f Mo/s" % (ko / 1024.0)).replace(".", ",")
+    if ko >= 10:
+        return "%d Ko/s" % round(ko)
+    if ko >= 1:
+        return ("%.1f Ko/s" % ko).replace(".", ",")
+    return "%d o/s" % round(octets_par_s)
 
 
 def boucle_mesures():
@@ -130,6 +179,25 @@ def boucle_mesures():
         with ETAT.verrou:
             ETAT.cpu = psutil.cpu_percent(interval=None)
             ETAT.ram = psutil.virtual_memory().percent
+        # Débit réseau : delta entre deux passages (2 s).
+        try:
+            compteurs = psutil.net_io_counters()
+            maintenant = time.time()
+            with ETAT.verrou:
+                precedent, t0 = ETAT.net_prev, ETAT.net_prev_t
+            if precedent is not None and maintenant - t0 >= 1.0:
+                dt = maintenant - t0
+                texte = "↓ %s   ↑ %s" % (
+                    _fmt_debit((compteurs.bytes_recv - precedent[0]) / dt),
+                    _fmt_debit((compteurs.bytes_sent - precedent[1]) / dt))
+            else:
+                texte = None
+            with ETAT.verrou:
+                ETAT.net_prev = (compteurs.bytes_recv, compteurs.bytes_sent)
+                ETAT.net_prev_t = maintenant
+                ETAT.net_txt = texte
+        except (OSError, ValueError):
+            pass
         try:
             champs = dict(p.split("=", 1)
                           for p in _get_texte(URL_SYSTEME).strip().split(";") if "=" in p)
@@ -162,6 +230,43 @@ def boucle_mesures():
         except (OSError, ValueError):
             with ETAT.verrou:
                 ETAT.meteo_txt = ETAT.meteo_cond = None
+        try:
+            champs = dict(p.split("=", 1)
+                          for p in _get_texte(URL_STOCKAGE, timeout=4).strip().split(";")
+                          if "=" in p)
+            nombre = int(champs.get("n", "0") or "0")
+            disques = []
+            for i in range(1, nombre + 1):
+                try:
+                    calc = int(champs.get("d%dcalc" % i, "0") or "0")
+                except ValueError:
+                    calc = 0
+                disques.append({
+                    "nom": champs.get("d%dnom" % i, ""),
+                    "txt": champs.get("d%dtxt" % i, ""),
+                    "calc": max(0, min(100, calc)),
+                    "rouge": champs.get("d%drouge" % i) == "1",
+                    "chemin": champs.get("d%dchemin" % i, "")})
+            with ETAT.verrou:
+                ETAT.disques = disques
+        except (OSError, ValueError):
+            pass          # on garde les dernières valeurs connues
+        try:
+            champs = dict(p.split("=", 1)
+                          for p in _get_texte(URL_C411, timeout=4).strip().split(";")
+                          if "=" in p)
+            with ETAT.verrou:
+                ETAT.c411_txt = champs.get("vitetxt") or None
+        except (OSError, ValueError):
+            pass          # on garde la dernière vitesse connue
+        try:
+            champs = dict(p.split("=", 1)
+                          for p in _get_texte(URL_MIDI).strip().split(";")
+                          if "=" in p)
+            with ETAT.verrou:
+                ETAT.midi = champs
+        except (OSError, ValueError):
+            pass          # on garde le dernier état MIDI connu
         time.sleep(2.0)
 
 
@@ -424,6 +529,8 @@ class Panneau:
             self.pastille_ids[nom] = (id_fond, id_point, id_texte)
             x += 142
 
+        self._construire_cartes()
+
         # Menu contextuel (clic droit)
         self.menu = tk.Menu(racine, tearoff=0)
         self.menu.add_command(label="Rafraîchir", command=self.rafraichir_tout)
@@ -443,6 +550,415 @@ class Panneau:
             self._fond_bureau()
             racine.after(500, self._tick_demi)
         racine.after(1000, self._tick_seconde)
+
+    # --- jalon 3 : cartes -------------------------------------------------
+    XL, XR = 28, 392           # colonnes gauche / droite (comme le skin)
+    Y1 = 356                   # haut de la grille (sous l'en-tête)
+
+    def _cible(self, ids, commande):
+        """Rend des éléments canvas cliquables (curseur main, clic)."""
+        for identifiant in ids:
+            self.canvas.tag_bind(identifiant, "<Button-1>",
+                                 lambda e, c=commande: c())
+            self.canvas.tag_bind(identifiant, "<Enter>",
+                                 lambda e: self.canvas.configure(cursor="hand2"))
+            self.canvas.tag_bind(identifiant, "<Leave>",
+                                 lambda e: self.canvas.configure(cursor=""))
+
+    def _tuile(self, x, y, glyphe, coul_glyph, fond, taille=40,
+               police=14, action=None):
+        """Petit carré arrondi avec un glyphe ; l'action rend la tuile
+        entière cliquable."""
+        id_fond = arrondi(self.canvas, x, y, x + taille, y + taille, 14,
+                          fill=fond, outline="")
+        id_glyphe = self.canvas.create_text(
+            x + taille / 2, y + taille / 2, text=glyphe,
+            font=("Segoe UI Semibold", police), fill=coul_glyph)
+        ids = (id_fond, id_glyphe)
+        if action:
+            self._cible(ids, action)
+        return ids
+
+    def _pilule(self, x, y, largeur, texte, couleur, action):
+        """Bouton pilule plein (fond coloré, texte blanc)."""
+        id_fond = arrondi(self.canvas, x, y, x + largeur, y + 29, 14,
+                          fill=couleur, outline="")
+        id_texte = self.canvas.create_text(
+            x + largeur / 2, y + 14, text=texte,
+            font=("Segoe UI Semibold", 10), fill="#ffffff")
+        self._cible((id_fond, id_texte), action)
+
+    def _titre_carte(self, x, y, titre, sous=None, id_sous=None):
+        self.canvas.create_text(x + 71, y + 18, anchor="w", text=titre,
+                                font=("Segoe UI Semibold", 15), fill=TEXT)
+        if id_sous is not None:
+            return self.canvas.create_text(
+                x + 71, y + 43, anchor="w", text=sous or "",
+                font=("Segoe UI", 9), fill=MUTED,
+                width=210, justify="left")
+        if sous:
+            self.canvas.create_text(x + 71, y + 43, anchor="w", text=sous,
+                                    font=("Segoe UI", 9), fill=MUTED)
+
+    def _icone_lampe(self, x, y):
+        """Petite lampe dessinée comme le LightDot du skin (tuile 40x40)."""
+        c = self.canvas
+        arrondi(c, x, y, x + 40, y + 40, 14, fill="#eef0ff", outline="")
+        c.create_oval(x + 11.5, y + 6.5, x + 28.5, y + 23.5,
+                      fill=ACCENT, outline="")
+        c.create_rectangle(x + 15, y + 21, x + 25, y + 29,
+                           fill=ACCENT, outline="")
+        c.create_rectangle(x + 16, y + 31, x + 24, y + 33,
+                           fill=ACCENT, outline="")
+        c.create_rectangle(x + 16, y + 34, x + 24, y + 36,
+                           fill=ACCENT, outline="")
+
+    def _construire_cartes(self):
+        self._ids_disques = []
+        self.faders = []          # [{fond, fill, nom, pct}]
+        self.knobs = []           # [{img, nom, val, image}]
+        self.id_midi_vide = None
+        self._carte_eclairage()
+        self._carte_climat()
+        self._carte_camera()
+        self._carte_lanceur()
+        self._carte_c411()
+        self._carte_midi()
+        self._carte_stockage()
+        self._carte_fiches()
+
+    def _carte_eclairage(self):
+        y = self.Y1
+        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 132, 20,
+                fill=PANEL, outline=LINE)
+        self._icone_lampe(self.XL + 17, y + 18)
+        self._titre_carte(self.XL, y, "Éclairage",
+                          "Lampes, pièces, couleurs et scènes")
+        self._pilule(self.XL + 71, y + 75, 130, "Ouvrir les lumières  ›",
+                     ACCENT, lambda: self._lancer_module("lighting"))
+
+    def _carte_climat(self):
+        y = self.Y1
+        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 20,
+                fill=PANEL, outline=LINE)
+        self._tuile(self.XR + 17, y + 18, "❄", TEAL, "#e6f6f7")
+        self._titre_carte(self.XR, y, "Climatisation",
+                          "Splits Daikin et programmes ONECTA")
+        self._pilule(self.XR + 71, y + 75, 118, "Ouvrir le climat  ›",
+                     ACCENT, lambda: self._lancer_module("climate"))
+
+    def _carte_camera(self):
+        y = self.Y1 + 152
+        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 132, 20,
+                fill=PANEL, outline=LINE)
+        self._tuile(self.XL + 17, y + 18, "◉", ACCENT, "#ebf2fa")
+        self._titre_carte(self.XL, y, "Caméra IP",
+                          "Flux local sécurisé, lecture VLC")
+        self._tuile(self.XL + 235, y + 18, "▤", ACCENT, "#e8effb", taille=40,
+                    action=lambda: self._lancer_module("captures"))
+        self._tuile(self.XL + 283, y + 18, "⚙", "#6b7a99", "#eef1f6",
+                    taille=40,
+                    action=lambda: self._lancer_module("videosurveillance"))
+        self._pilule(self.XL + 71, y + 75, 118, "Voir la caméra  ›",
+                     ACCENT, lambda: self._lancer_module("camera"))
+
+    def _carte_lanceur(self):
+        y = self.Y1 + 152
+        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 20,
+                fill=PANEL, outline=LINE)
+        self._tuile(self.XR + 17, y + 18, "▣", OR, "#f7f1e7")
+        self._titre_carte(self.XR, y, "Lanceur",
+                          "Disquettes, NFC, QR code et générateur")
+        for i, (glyphe, module) in enumerate((
+                ("▶", "generateur"), ("◉", "nfc"),
+                ("▣", "ziskbit"), ("▤", "log"))):
+            self._tuile(self.XR + 71 + 52 * i, y + 75, glyphe, OR,
+                        "#f7f1e7", action=lambda m=module: self._lancer_module(m))
+
+    def _carte_c411(self):
+        y = self.Y1 + 304
+        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 148, 20,
+                fill=PANEL, outline=LINE)
+        self._tuile(self.XL + 17, y + 18, "≡", TEAL, "#e8f4f0")
+        self._titre_carte(self.XL, y, "Surveillance C411",
+                          "qBittorrent, ratio, filtres et favoris")
+        self._pilule(self.XL + 71, y + 75, 132, "Tableau de bord  ›",
+                     ACCENT, lambda: self._lancer_module("c411-gui"))
+        self.id_c411 = self.canvas.create_text(
+            self.XL + 71, y + 116, anchor="w", text="—",
+            font=("Segoe UI", 9), fill=MUTED)
+
+    def _carte_midi(self):
+        y = self.Y1 + 468
+        x = self.XL
+        arrondi(self.canvas, x, y, x + 340, y + 320, 20,
+                fill=PANEL, outline=LINE)
+        self._tuile(x + 17, y + 18, "♪", VIOLET, "#f0eefa")
+        self.id_midi_sub = self._titre_carte(
+            x, y, "MIDI", "Volet MIDI : banques et profils", id_sous=True)
+        self._pilule(x + 71, y + 75, 110, "Ouvrir le volet  ›",
+                     VIOLET, lambda: self._lancer_module("midi"))
+        # Badges appareils (comme le skin : cliquer active/désactive)
+        self.ids_maudio = self._badge_appareil(
+            x + 235, y + 18, "m-audio-trigger-finger-pro")
+        self.ids_arturia = self._badge_arturia(
+            x + 283, y + 18, "arturia-keylab-essential-49-mk4")
+        # Faders 1 à 4
+        for i in range(4):
+            fy = y + 116 + 34 * i
+            id_fond = arrondi(self.canvas, x + 71, fy, x + 71 + 242,
+                              fy + 12, 6, fill=BARRE_FOND, outline="")
+            id_nom = self.canvas.create_text(
+                x + 71, fy + 17, anchor="w", text="",
+                font=("Segoe UI", 8), fill=MUTED)
+            id_pct = self.canvas.create_text(
+                x + 313, fy + 17, anchor="e", text="",
+                font=("Segoe UI", 8), fill=MUTED)
+            self.faders.append({"fond": id_fond, "fill": None,
+                                "nom": id_nom, "pct": id_pct,
+                                "x": x + 71, "y": fy})
+        # Knobs 1 à 4 (petits anneaux PIL antialiasés)
+        for i in range(4):
+            kx = x + 29 + 80 * i
+            id_img = self.canvas.create_image(kx + 18, y + 270, image="")
+            id_nom = self.canvas.create_text(
+                kx + 18, y + 294, text="", font=("Segoe UI", 8), fill=MUTED)
+            self.knobs.append({"img": id_img, "nom": id_nom,
+                               "val": None, "image": None})
+        self.id_midi_vide = self.canvas.create_text(
+            x + 71, y + 116, anchor="w",
+            text="Aucun fader ni knob assigné — MIDI Learn dans le volet MIDI",
+            font=("Segoe UI", 9), fill=MUTED, state="hidden")
+
+    def _badge_appareil(self, x, y, appareil):
+        """Badge M-Audio : 4 pastilles carrées, violet si actif."""
+        ids = [arrondi(self.canvas, x, y, x + 40, y + 40, 14,
+                       fill="#edeff4", outline="")]
+        for (dx, dy) in ((10, 10), (21, 10), (10, 21), (21, 21)):
+            ids.append(self.canvas.create_rectangle(
+                x + dx, y + dy, x + dx + 9, y + dy + 9, fill="#a8afc0",
+                outline=""))
+        self._cible(ids, lambda: self._midi_appareil(appareil))
+        return ids
+
+    def _badge_arturia(self, x, y, appareil):
+        """Badge Arturia : petit clavier, violet si actif."""
+        ids = [arrondi(self.canvas, x, y, x + 40, y + 40, 14,
+                       fill="#edeff4", outline="")]
+        ids.append(self.canvas.create_rectangle(
+            x + 7, y + 11, x + 33, y + 29, fill="#ffffff",
+            outline="#a8afc0"))
+        for dx in (11, 18, 25):
+            ids.append(self.canvas.create_rectangle(
+                x + dx, y + 11, x + dx + 4, y + 21, fill="#a8afc0",
+                outline=""))
+        self._cible(ids, lambda: self._midi_appareil(appareil))
+        return ids
+
+    def _carte_stockage(self):
+        y = self.Y1 + 304
+        x = self.XR
+        ids_carte = [arrondi(self.canvas, x, y, x + 340, y + 258, 20,
+                             fill=PANEL, outline=LINE)]
+        self._tuile(x + 17, y + 18, "▤", "#646e96", "#eef0fa")
+        self._titre_carte(x, y, "Gestion réseau", "Disques réseau et locaux")
+        self._tuile(x + 235, y + 18, "☎", ACCENT, "#e8ecfd", taille=40,
+                    action=lambda: self._lancer_module("telephone-assistant"))
+        self._tuile(x + 283, y + 18, "❖", TEAL, "#e4f0ee", taille=40,
+                    action=lambda: self._lancer_module("photos"))
+        self.id_net = self.canvas.create_text(
+            x + 17, y + 232, anchor="w", text="",
+            font=("Segoe UI", 9), fill=MUTED)
+        self._cible(ids_carte, lambda: self._lancer_module("stockage"))
+        self._y_stockage = y
+
+    def _carte_fiches(self):
+        y = self.Y1 + 582
+        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 20,
+                fill=PANEL, outline=LINE)
+        self._tuile(self.XR + 17, y + 18, "Ψ", TEAL, "#e4f0ee")
+        self._titre_carte(self.XR, y, "Fiches-révision",
+                          "Wikipédia — fiches de révision")
+        self._tuile(self.XR + 235, y + 18, "✎", TEAL, "#e4f0ee", taille=40,
+                    action=lambda: self._lancer_python(
+                        FICHES_REVISION / "interface.py"))
+        self._tuile(self.XR + 283, y + 18, "≡", TEAL, "#e4f0ee", taille=40,
+                    action=lambda: self._lancer_python(
+                        FICHES_REVISION / "glossaire_gui.py"))
+        self._pilule(self.XR + 71, y + 75, 130, "Ouvrir les fiches  ›",
+                     TEAL, lambda: self._lancer_python(
+                         FICHES_REVISION / "interface.py"))
+
+    # --- actions des cartes ---
+    def _lancer_module(self, module):
+        journaliser("Carte : module %s" % module)
+        try:
+            subprocess.Popen([LANCEUR, str(CHEMIN_LAUNCH), module],
+                             close_fds=True, creationflags=DETACHE)
+        except OSError as exc:
+            journaliser("Échec lancement %s : %s" % (module, exc))
+
+    def _lancer_python(self, script):
+        journaliser("Carte : script %s" % script)
+        try:
+            subprocess.Popen([sys.executable, str(script)],
+                             close_fds=True, creationflags=DETACHE)
+        except OSError as exc:
+            journaliser("Échec lancement %s : %s" % (script, exc))
+
+    def _ouvrir_chemin(self, chemin):
+        try:
+            os.startfile(chemin)
+        except OSError as exc:
+            journaliser("Échec ouverture %s : %s" % (chemin, exc))
+            self._lancer_module("stockage")
+
+    def _midi_appareil(self, appareil):
+        journaliser("MIDI : bascule %s" % appareil)
+        try:
+            subprocess.Popen(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy",
+                 "Bypass", "-File", str(CHEMIN_MIDI_PS1), appareil],
+                close_fds=True, creationflags=DETACHE)
+        except OSError as exc:
+            journaliser("Échec bascule %s : %s" % (appareil, exc))
+
+    # --- mise à jour des cartes ---
+    def _maj_disques(self):
+        with ETAT.verrou:
+            disques = list(ETAT.disques)
+        for identifiant in self._ids_disques:
+            self.canvas.delete(identifiant)
+        self._ids_disques = []
+        x = self.XR
+        for i, disque in enumerate(disques[:4]):
+            y = self._y_stockage + 86 + 34 * i
+            couleur = DANGER if disque["rouge"] else VERT
+            # Zone cliquable (blanc sur blanc) sous la ligne.
+            zone = self.canvas.create_rectangle(
+                x + 17, y - 4, x + 323, y + 30, fill=PANEL, outline="")
+            self._ids_disques.append(zone)
+            point = self.canvas.create_oval(
+                x + 17, y, x + 25, y + 8, fill=couleur, outline="")
+            nom = self.canvas.create_text(
+                x + 31, y + 4, anchor="w", text=disque["nom"],
+                font=("Segoe UI Semibold", 9), fill=TEXT)
+            texte = self.canvas.create_text(
+                x + 323, y + 4, anchor="e", text=disque["txt"],
+                font=("Segoe UI", 9), fill=MUTED)
+            self._ids_disques += [point, nom, texte]
+            fond_barre = arrondi(self.canvas, x + 17, y + 16,
+                                 x + 17 + 306, y + 16 + 8, 4,
+                                 fill=BARRE_FOND, outline="")
+            largeur = max(6, int(306 * disque["calc"] / 100.0))
+            rempli = arrondi(self.canvas, x + 17, y + 16,
+                             x + 17 + largeur, y + 16 + 8, 4,
+                             fill=DANGER if disque["rouge"] else ACCENT,
+                             outline="")
+            self._ids_disques += [fond_barre, rempli]
+            if disque["chemin"]:
+                self._cible((zone, nom),
+                            lambda c=disque["chemin"]: self._ouvrir_chemin(c))
+
+    def _maj_c411(self):
+        with ETAT.verrou:
+            texte = ETAT.c411_txt
+        self.canvas.itemconfigure(self.id_c411, text=texte or "—")
+
+    def _maj_net(self):
+        with ETAT.verrou:
+            texte = ETAT.net_txt
+        self.canvas.itemconfigure(self.id_net, text=texte or "")
+
+    def _rendre_anneau(self, taille, frac, couleur, trait=5):
+        """Petit anneau 280° antialiasé (PIL), pour les knobs MIDI."""
+        ech = 4
+        cote = taille * ech
+        img = Image.new("RGBA", (cote, cote), (0, 0, 0, 0))
+        dessin = ImageDraw.Draw(img)
+        marge = (trait // 2 + 2) * ech
+        boite = (marge, marge, cote - marge, cote - marge)
+        dessin.arc(boite, 130, 410, fill=LINE, width=trait * ech)
+        if frac > 0:
+            dessin.arc(boite, 130, 130 + max(1.0, 280 * frac),
+                       fill=couleur, width=trait * ech)
+        return ImageTk.PhotoImage(img.resize((taille, taille), Image.LANCZOS))
+
+    def _maj_midi(self):
+        with ETAT.verrou:
+            m = dict(ETAT.midi)
+        # Sous-titre : banque · profil
+        banque, profil = m.get("banque", ""), m.get("profil", "")
+        if banque or profil:
+            self.canvas.itemconfigure(
+                self.id_midi_sub,
+                text=" · ".join(partie for partie in (banque, profil) if partie))
+        # Badges appareils
+        actif_m = m.get("maudio") == "1"
+        actif_a = m.get("arturia") == "1"
+        coul_m = VIOLET if actif_m else "#a8afc0"
+        fond_m = "#f0eefa" if actif_m else "#edeff4"
+        self.canvas.itemconfigure(self.ids_maudio[0], fill=fond_m)
+        for identifiant in self.ids_maudio[1:]:
+            self.canvas.itemconfigure(identifiant, fill=coul_m)
+        coul_a = VIOLET if actif_a else "#a8afc0"
+        fond_a = "#f0eefa" if actif_a else "#edeff4"
+        self.canvas.itemconfigure(self.ids_arturia[0], fill=fond_a)
+        self.canvas.itemconfigure(self.ids_arturia[1], outline=coul_a)
+        for identifiant in self.ids_arturia[2:]:
+            self.canvas.itemconfigure(identifiant, fill=coul_a)
+        # Faders et knobs
+        vide = m.get("pn") == "1"
+        faders_knobs = False
+        for i in range(4):
+            fader = self.faders[i]
+            titre = m.get("f%dt" % (i + 1), "")
+            brut = m.get("f%dv" % (i + 1), "0")
+            try:
+                valeur = max(0.0, min(1.0, float(brut)))
+            except ValueError:
+                valeur = 0.0
+            if titre and not vide:
+                faders_knobs = True
+                if fader["fill"] is not None:
+                    self.canvas.delete(fader["fill"])
+                fx, fy = fader["x"], fader["y"]
+                largeur = max(6, int(242 * valeur))
+                fader["fill"] = arrondi(
+                    self.canvas, int(fx), int(fy), int(fx) + largeur,
+                    int(fy) + 12, 6, fill=ACCENT, outline="")
+                self.canvas.itemconfigure(fader["nom"], text=titre)
+                self.canvas.itemconfigure(
+                    fader["pct"], text="%d%%" % round(valeur * 100))
+            else:
+                if fader["fill"] is not None:
+                    self.canvas.delete(fader["fill"])
+                    fader["fill"] = None
+                self.canvas.itemconfigure(fader["nom"], text="")
+                self.canvas.itemconfigure(fader["pct"], text="")
+            # Knob
+            knob = self.knobs[i]
+            ktitre = m.get("k%dt" % (i + 1), "")
+            kbrut = m.get("k%dv" % (i + 1), "0")
+            try:
+                kvaleur = max(0.0, min(1.0, float(kbrut)))
+            except ValueError:
+                kvaleur = 0.0
+            if ktitre and not vide:
+                faders_knobs = True
+                self.canvas.itemconfigure(knob["nom"], text=ktitre)
+                if (knob["val"] is None
+                        or abs(kvaleur - knob["val"]) >= 0.02):
+                    knob["image"] = self._rendre_anneau(36, kvaleur, VIOLET)
+                    knob["val"] = kvaleur
+                    self.canvas.itemconfigure(knob["img"], image=knob["image"])
+            else:
+                self.canvas.itemconfigure(knob["nom"], text="")
+                self.canvas.itemconfigure(knob["img"], image="")
+                knob["val"] = None
+        self.canvas.itemconfigure(
+            self.id_midi_vide,
+            state=("normal" if (vide or not faders_knobs) else "hidden"))
 
     # --- position et couche ---
     def _place(self):
@@ -537,6 +1053,10 @@ class Panneau:
             self.canvas.itemconfigure(self.id_meteo_txt, text=meteo_txt.split(" ")[0] + "°",
                                       fill=TEXT)
         self._meteo(cond)
+        self._maj_disques()
+        self._maj_c411()
+        self._maj_net()
+        self._maj_midi()
         self.racine.after(1000, self._tick_seconde)
 
     def _tick_demi(self):
