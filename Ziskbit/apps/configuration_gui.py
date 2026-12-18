@@ -36,6 +36,7 @@ import threading
 import time
 import tkinter as tk
 import urllib.request
+import webbrowser
 
 import ui_commun
 from ui_commun import RoundedPanel, PillButton, _iconer
@@ -1507,6 +1508,12 @@ class Parametres:
                          DOSSIER_RACINE),
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9),
                  justify="left").pack(anchor="w", pady=(4, 0))
+        lien = tk.Label(carte.content, text="github.com/HichDHome/Ziskbit",
+                        bg=PANEL, fg=ACCENT, font=("Segoe UI", 9, "underline"),
+                        cursor="hand2", justify="left")
+        lien.pack(anchor="w", pady=(2, 0))
+        lien.bind("<Button-1>", lambda _e: webbrowser.open(
+            "https://github.com/HichDHome/Ziskbit"))
 
     def _lire_version(self):
         """Version et date, lues dans les [Variables] du skin déployé
