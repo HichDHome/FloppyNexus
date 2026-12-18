@@ -77,6 +77,7 @@ TIMER_SCAN = 1                    # $timer     : 1000 ms (scan + Check-Floppies)
 TIMER_UI = 2                      # $uiTimer   : 500 ms  (RAM + infobulle)
 TIMER_LOG = 3                     # $logTimer  : 60000 ms (heartbeat)
 TIMER_ALERT = 4                   # $alertTimer: 300000 ms (alertes disques)
+TIMER_ICONE = 5                   # animation de l'icône tray (350 ms)
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -1703,34 +1704,129 @@ class InfoIconeNotification(Structure):
                 ('dwInfoFlags', wintypes.DWORD)]
 
 
-def creer_icone_ziskbit():
-    """New-ZiskbitIcon du PS : disquette bleue 32x32 dessinée pixel par
-    pixel (mêmes couleurs et rectangles), renvoie un HICON."""
-    bleu = (40, 70, 150)
-    metal = (200, 205, 215)
-    gris = (120, 120, 130)
-    blanc = (255, 255, 255)
-    pixels = bytearray(32 * 32 * 4)  # BGRA, fond transparent (alpha 0)
+# États de l'icône tray : couleur de la LED d'état et nombre d'images
+# d'animation (1 = icône fixe, aucune mémoire ni travail du minutier).
+ETATS_ICONE = {
+    'En veille':   ((76, 196, 120), 1),   # vert fixe
+    'En attente':  ((255, 184, 66), 6),   # ambre pulsant (disquette lue)
+    'Traitement':  ((80, 200, 255), 8),   # cyan, comète qui court (action)
+    'Erreur':      ((235, 80, 90), 2),    # rouge clignotant lent
+}
+ETAT_ICONE_DEFAUT = ((76, 196, 120), 1)
 
-    def ecrire(x, y, couleur):
-        i = (y * 32 + x) * 4
-        pixels[i] = couleur[2]
-        pixels[i + 1] = couleur[1]
-        pixels[i + 2] = couleur[0]
-        pixels[i + 3] = 255
+_cache_icones = {}
 
-    def rectangle(x, y, l, h, couleur):
-        for yy in range(y, y + h):
-            for xx in range(x, x + l):
-                ecrire(xx, yy, couleur)
 
-    rectangle(2, 2, 28, 28, bleu)         # corps de la disquette
-    rectangle(8, 2, 16, 10, metal)        # volet métallique
-    rectangle(19, 4, 3, 6, bleu)          # curseur du volet
-    rectangle(6, 16, 20, 14, blanc)       # étiquette
-    for x in range(9, 24):                # deux lignes de l'étiquette
-        ecrire(x, 21, gris)
-        ecrire(x, 25, gris)
+def _melanger(c1, c2, t):
+    """Interpolation linéaire entre deux couleurs (r, g, b)."""
+    return tuple(int(a + (b - a) * t) for a, b in zip(c1, c2))
+
+
+def dessiner_disquette(statut, phase=0):
+    """Disquette 32x32 en BGRA (fond alpha) : corps bleu dégradé à coins
+    arrondis, volet métallique avec reflet, étiquette à trois lignes, et
+    une LED d'état lisible de loin : bandeau sous la disquette + fente du
+    volet teintée. Animations : veille fixe, attente = pulsation ambre,
+    traitement = comète cyan qui court sur le bandeau, erreur = clignote."""
+    import math
+    couleur_etat, nb_images = ETATS_ICONE.get(statut, ETAT_ICONE_DEFAUT)
+    intensite = 1.0
+    tete = None
+    if statut == 'En attente' and nb_images > 1:
+        intensite = 0.45 + 0.55 * abs(math.sin(2 * math.pi * phase / nb_images))
+    elif statut == 'Traitement' and nb_images > 1:
+        tete = phase % nb_images
+    elif statut == 'Erreur' and nb_images > 1:
+        intensite = 1.0 if phase % 2 == 0 else 0.35
+    led = tuple(int(c * intensite) for c in couleur_etat)
+
+    pixels = bytearray(32 * 32 * 4)
+
+    def ecrire(x, y, couleur, alpha=255):
+        if 0 <= x < 32 and 0 <= y < 32:
+            i = (y * 32 + x) * 4
+            pixels[i] = couleur[2]
+            pixels[i + 1] = couleur[1]
+            pixels[i + 2] = couleur[0]
+            pixels[i + 3] = alpha
+
+    # Corps : coins arrondis (découpé + anti-aliasé) et dégradé vertical.
+    bleu_haut, bleu_bas, bord = (34, 56, 128), (66, 98, 190), (18, 30, 72)
+    for y in range(2, 30):
+        c = _melanger(bleu_haut, bleu_bas, (y - 2) / 27.0)
+        for x in range(2, 30):
+            dx = min(x - 2, 29 - x)
+            dy = min(y - 2, 29 - y)
+            if dx + dy < 2:
+                continue                       # hors du coin arrondi
+            if dx + dy == 2:
+                ecrire(x, y, c, 140)           # anti-aliasing du coin
+                continue
+            if x in (2, 29) or y in (2, 29):
+                ecrire(x, y, bord)             # liseré
+            else:
+                ecrire(x, y, c)
+
+    # Volet métallique avec reflet diagonal.
+    for y in range(3, 13):
+        m = _melanger((210, 216, 230), (168, 176, 194), (y - 3) / 9.0)
+        for x in range(6, 26):
+            ecrire(x, y, (96, 102, 118) if (x in (6, 25) or y in (3, 12)) else m)
+    for i in range(7):
+        ecrire(8 + i, 4 + i, (236, 240, 248))
+
+    # Fente du volet, teintée en permanence de la couleur d'état.
+    fente = _melanger((24, 38, 92), led, 0.85)
+    for y in range(5, 11):
+        for x in range(17, 22):
+            ecrire(x, y, fente)
+
+    # Étiquette blanche à coins arrondis, trois lignes qui raccourcissent.
+    for y in range(16, 28):
+        for x in range(4, 28):
+            ddx = min(x - 4, 27 - x)
+            ddy = min(y - 16, 27 - y)
+            if ddx + ddy >= 2:
+                ecrire(x, y, (243, 245, 250))
+    for x in range(7, 25):
+        ecrire(x, 20, (148, 154, 168))
+    for x in range(7, 22):
+        ecrire(x, 23, (148, 154, 168))
+    for x in range(7, 19):
+        ecrire(x, 26, (148, 154, 168))
+
+    # Bandeau d'état sous la disquette.
+    if tete is None:
+        for x in range(3, 29):
+            ecrire(x, 29, led)
+            ecrire(x, 30, led, 170 if x in (3, 28) else 235)
+    else:
+        # Traitement : une comète parcourt le bandeau, traîne derrière elle.
+        largeur = 26
+        tete_x = int(tete / nb_images * largeur)
+        for i in range(largeur):
+            d = (i - tete_x) % largeur
+            if d == 0:
+                ecrire(3 + i, 29, couleur_etat)
+                ecrire(3 + i, 30, couleur_etat, 235)
+            elif d < 8:
+                a = 255 - d * 28
+                ecrire(3 + i, 29, couleur_etat, a)
+                ecrire(3 + i, 30, couleur_etat, int(a * 0.9))
+            else:
+                ecrire(3 + i, 29, couleur_etat, 45)
+                ecrire(3 + i, 30, couleur_etat, 40)
+    return pixels
+
+
+def creer_icone_ziskbit(statut='En veille', phase=0):
+    """Dessine la disquette pour (statut, phase) et la convertit en HICON.
+    Résultats mis en cache : chaque image n'est rendue qu'une fois, le
+    minutier ne coûte rien tant que l'état ne change pas."""
+    cle = (statut, phase)
+    if cle in _cache_icones:
+        return _cache_icones[cle]
+    pixels = dessiner_disquette(statut, phase)
 
     class BitmapInfoHeader(Structure):
         _fields_ = [('biSize', wintypes.DWORD), ('biWidth', ctypes.c_long),
@@ -1766,8 +1862,29 @@ def creer_icone_ziskbit():
     hicon = user32.CreateIconIndirect(byref(info))
     gdi32.DeleteObject(hbm_couleur)
     gdi32.DeleteObject(hbm_masque)
+    _cache_icones[cle] = hicon
     return hicon
 
+
+_phase_icone = 0
+_cle_icone_appliquee = None
+
+
+def tick_icone():
+    """Minutier d'animation de l'icône tray : avance d'une image si l'état
+    courant est animé et pousse l'icône au tray quand elle change. État
+    fixe (veille) : un simple test, aucun travail GDI répété."""
+    global _phase_icone, _cle_icone_appliquee
+    statut = etat['statut']
+    nb_images = ETATS_ICONE.get(statut, ETAT_ICONE_DEFAUT)[1]
+    _phase_icone = (_phase_icone + 1) % nb_images if nb_images > 1 else 0
+    cle = (statut, _phase_icone)
+    if cle == _cle_icone_appliquee or tray is None or not tray.visible:
+        return
+    hicon = creer_icone_ziskbit(statut, _phase_icone)
+    if hicon:
+        tray.definir_icone(hicon)
+        _cle_icone_appliquee = cle
 
 class IconeTray:
     """NotifyIcon du PS : Shell_NotifyIconW + infobulle + bulles."""
@@ -1801,6 +1918,14 @@ class IconeTray:
         donnees = self._donnees()
         donnees.uFlags = 0x4  # NIF_TIP
         donnees.szTip = texte[:127]
+        shell32.Shell_NotifyIconW(1, byref(donnees))  # NIM_MODIFY
+
+    def definir_icone(self, hicon):
+        if not self.visible:
+            return
+        self.hicon = hicon
+        donnees = self._donnees()
+        donnees.uFlags = 0x2  # NIF_ICON
         shell32.Shell_NotifyIconW(1, byref(donnees))  # NIM_MODIFY
 
     def afficher_ballon(self, titre, texte):
@@ -2307,7 +2432,7 @@ def executer_commande_menu(identifiant):
 
 def arreter_minutiers():
     """Équivalent des .Stop() de l'arrêt du PS."""
-    for identifiant in (TIMER_SCAN, TIMER_UI, TIMER_LOG, TIMER_ALERT):
+    for identifiant in (TIMER_SCAN, TIMER_UI, TIMER_LOG, TIMER_ALERT, TIMER_ICONE):
         user32.KillTimer(hwnd_principal, identifiant)
     for identifiant in list(rappels.keys()):
         user32.KillTimer(hwnd_principal, identifiant)
@@ -2334,6 +2459,12 @@ def gerer_minutier(identifiant):
             maj_infobulle()
         except Exception:
             pass
+    elif identifiant == TIMER_ICONE:
+        try:
+            tick_icone()
+        except Exception:
+            pass
+
     elif identifiant == TIMER_LOG:
         # $logTimer.Add_Tick : heartbeat 60 s
         journaliser('Heartbeat | statut: {0} | RAM: {1}'.format(
@@ -2559,6 +2690,7 @@ def demarrer():
         # --- Minuteurs ---
         user32.SetTimer(hwnd_principal, TIMER_SCAN, 1000, None)
         user32.SetTimer(hwnd_principal, TIMER_UI, 500, None)
+        user32.SetTimer(hwnd_principal, TIMER_ICONE, 350, None)
         user32.SetTimer(hwnd_principal, TIMER_LOG, 60000, None)
 
         # --- Téléphone : surveillance (service Python) ---
