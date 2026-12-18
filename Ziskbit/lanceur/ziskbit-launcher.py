@@ -621,14 +621,17 @@ def dechiffrer_dpapi(donnees):
 def lire_identifiants_camera(chemin):
     """Lit le PSCredential exporté par Export-Clixml
     (%APPDATA%\\ZiskbitLauncher\\camera-credentials.xml) et renvoie
-    (utilisateur, mot_de_passe). Le mot de passe est une SecureString
-    chiffrée DPAPI : version (4 o) + longueur (4 o) + UTF-16LE."""
+    (utilisateur, mot_de_passe). Format réel d'Export-Clixml, vérifié
+    contre PowerShell : document sous namespace (on compare le nom local
+    de balise), mot de passe chiffré DPAPI encodé en HEXADÉCIMAL (pas en
+    base64), et le clair est l'UTF-16LE du mot de passe, sans en-tête."""
     arbre = ET.parse(chemin)
     racine = arbre.getroot()
 
     def propriete(nom, balise):
-        for element in racine.iter(balise):
-            if element.get('N') == nom:
+        for element in racine.iter():
+            if element.tag.rsplit('}', 1)[-1] == balise \
+                    and element.get('N') == nom:
                 return element.text or ''
         return None
 
@@ -636,11 +639,8 @@ def lire_identifiants_camera(chemin):
     blob = propriete('Password', 'SS')
     if utilisateur is None or blob is None:
         raise Exception('Le fichier ne contient pas un objet PSCredential.')
-    clair = dechiffrer_dpapi(base64.b64decode(''.join(blob.split())))
-    if len(clair) < 8:
-        raise Exception('Le fichier ne contient pas un objet PSCredential.')
-    longueur = int.from_bytes(clair[4:8], 'little')
-    mot_de_passe = clair[8:8 + longueur * 2].decode('utf-16-le')
+    clair = dechiffrer_dpapi(bytes.fromhex(''.join(blob.split())))
+    mot_de_passe = clair.decode('utf-16-le')
     return utilisateur, mot_de_passe
 
 
@@ -1934,7 +1934,7 @@ def montrer_menu():
     hôte (sans lui, le menu ne répond pas aux clics) puis menu au curseur."""
     try:
         user32.SetForegroundWindow(hwnd_principal)
-        point = POINT()
+        point = wintypes.POINT()
         user32.GetCursorPos(byref(point))
         commande = user32.TrackPopupMenu(
             menu_handle,
