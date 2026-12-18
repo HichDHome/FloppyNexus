@@ -318,6 +318,233 @@ def supprimer_action(nom: str) -> tuple[bool, str]:
 # ---------------------------------------------------------------------
 #  Pages HTML (volontairement minuscules)
 # ---------------------------------------------------------------------
+def page(message: str, ok: bool = True) -> bytes:
+    couleur = "#1e5a3c" if ok else "#7a3040"
+    icone = "&#9989;" if ok else "&#9940;"
+    return f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ziskbit NFC</title></head>
+<body style="background:#1f1f1f;color:#eee;font-family:sans-serif;
+             display:flex;align-items:center;justify-content:center;height:100vh;margin:0">
+<div style="text-align:center">
+  <div style="font-size:64px">{icone}</div>
+  <p style="font-size:20px;color:{couleur}">{message}</p>
+</div></body></html>""".encode("utf-8")
+
+
+def qr_svg(texte: str) -> str | None:
+    """Renvoie un QR code en SVG inline, ou None si qrcode n'est pas installe."""
+    if qrcode is None:
+        return None
+    try:
+        image = qrcode.make(texte, image_factory=qrcode.image.svg.SvgPathImage,
+                            error_correction=qrcode.constants.ERROR_CORRECT_M)
+        svg = image.to_string()
+        if isinstance(svg, bytes):
+            svg = svg.decode("utf-8")
+        svg = svg[svg.index("<svg"):]
+        return svg.replace("<svg ", '<svg style="width:150px;height:150px;background:#fff;border-radius:8px" ', 1)
+    except Exception as exc:
+        log(f"QR code impossible pour {texte!r} : {exc}")
+        return None
+
+
+def page_ecriture(config: dict, ip: str) -> bytes:
+    """Page d'ecriture d'une puce NFC depuis le telephone (protegee par token).
+
+    Deux chemins :
+      - Web NFC (Chrome Android) : ecriture directe, mais exige une
+        connexion securisee (HTTPS) ; en HTTP local Chrome desactive
+        NDEFReader, d'ou le chemin de secours ;
+      - application gratuite NFC Tools : on copie l'URL, on la colle
+        dans « Ecrire > Ajouter un enregistrement > URL ».
+
+    Les URL pointent toujours vers l'IP du PC (jamais 127.0.0.1).
+    """
+    port = config["port"]
+    token = config["token"]
+    url_page = f"http://{ip}:{port}/ecriture?t={token}"
+
+    cartes = []
+    for i, nom in enumerate(config["actions"]):
+        url = f"http://{ip}:{port}/launch/{nom}?t={token}"
+        cartes.append(f"""<div class="carte">
+  <div class="nom">{nom}</div>
+  <div class="url">{url}</div>
+  <button data-id="{i}" onclick="ecrire(this, '{url}')">Ecrire sur la puce</button>
+  <button data-id="{i}" onclick="copier(this, '{url}')">Copier l'URL</button>
+  <div class="etat" id="etat-{i}"></div>
+</div>""")
+    bloc_cartes = "\n".join(cartes) or "<p>Aucune action declaree dans nfc.json.</p>"
+
+    svg_page = qr_svg(url_page)
+    ouverture = f"""<p>Ouvrez cette page sur le telephone :<br>
+<code style="overflow-wrap:anywhere">{url_page}</code></p>
+{f'<div>{svg_page}</div><p style="color:#888;font-size:13px">Scannez ce QR avec le telephone pour ouvrir la page.</p>' if svg_page else ''}"""
+
+    gabarit = """<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ziskbit - Ecrire une puce NFC</title>
+<style>
+ body{background:#1f1f1f;color:#eee;font-family:sans-serif;margin:24px}
+ h1{font-size:24px}
+ .carte{margin:14px 0;padding:16px;background:#2a2a2a;border-radius:12px}
+ .nom{font-size:18px;margin-bottom:6px}
+ .url{color:#9ab;font-size:12px;overflow-wrap:anywhere;margin-bottom:10px}
+ button{background:#3a6ea5;color:#fff;border:0;border-radius:8px;
+        padding:10px 14px;margin-right:8px;margin-top:4px;font-size:14px}
+ .etat{margin-top:8px;color:#ffd479;min-height:18px;font-size:14px}
+ .secours{background:#333;border-radius:12px;padding:16px;margin-top:24px;
+          font-size:14px;color:#ccc}
+</style></head>
+<body>
+<h1>Ecrire une puce NFC</h1>
+__OUVERTURE__
+<p>Approchez la puce (autocollant, badge...) de l'arriere du telephone,
+puis cliquez sur son bouton.</p>
+__CARTES__
+<div class="secours">
+<b>Le bouton « Ecrire » reste sans effet ?</b> L'ecriture directe (Web NFC)
+demande <b>Chrome sur Android</b> et une connexion securisee ; ce serveur
+tourne en HTTP local, Chrome la desactive donc souvent. Dans ce cas,
+avec l'application gratuite <b>NFC Tools</b> : <i>Ecrire</i> &gt;
+<i>Ajouter un enregistrement</i> &gt; <i>URL</i>, collez l'URL copiee,
+puis <i>Ecrire</i> en approchant la puce. La puce se reecrit autant de
+fois que voulu tant qu'elle n'est pas verrouillee.
+</div>
+<script>
+function etat(id, texte) {
+  document.getElementById('etat-' + id).textContent = texte;
+}
+function copier(bouton, url) {
+  var id = bouton.dataset.id;
+  var fini = function() {
+    etat(id, "URL copiee : collez-la dans NFC Tools (Ecrire > Ajouter un enregistrement > URL).");
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(url).then(fini, function() { copierAncien(url, fini); });
+  } else {
+    copierAncien(url, fini);
+  }
+}
+function copierAncien(url, fini) {
+  var z = document.createElement('textarea');
+  z.value = url;
+  document.body.appendChild(z);
+  z.select();
+  try { document.execCommand('copy'); fini(); } catch (e) { }
+  document.body.removeChild(z);
+}
+function ecrire(bouton, url) {
+  var id = bouton.dataset.id;
+  if (!('NDEFReader' in window)) {
+    etat(id, "Ecriture directe indisponible ici (navigateur ou HTTP local) : utilisez NFC Tools avec l'URL copiee.");
+    return;
+  }
+  etat(id, 'Approchez la puce de l\\'arriere du telephone...');
+  new NDEFReader().write({ records: [{ recordType: 'url', data: url }] }).then(function() {
+    etat(id, 'Puce ecrite ! Testez-la : approchez le telephone du tag, le PC doit reagir.');
+  }, function(erreur) {
+    etat(id, 'Echec : ' + erreur + ' (puce verrouillee ? reapprochez-la et reessayez)');
+  });
+}
+</script>
+</body></html>"""
+    html = (gabarit.replace("__OUVERTURE__", ouverture)
+                   .replace("__CARTES__", bloc_cartes))
+    return html.encode("utf-8")
+
+
+def page_reglages(config: dict, host: str) -> bytes:
+    """Liste les URL a ecrire dans les tags NFC ou a imprimer en QR (protegee par token)."""
+    port = config["port"]
+    token = config["token"]
+    cartes = []
+    for nom in config["actions"]:
+        url = f"http://{host}:{port}/launch/{nom}?t={token}"
+        svg = qr_svg(url)
+        apercu = (f'<div>{svg}</div><div style="max-width:220px;overflow-wrap:anywhere;color:#9ab;font-size:12px;margin-top:8px">{url}</div>'
+                  if svg else f'<code style="overflow-wrap:anywhere">{url}</code>')
+        cartes.append(f"""<div style="display:inline-block;margin:14px;padding:16px;background:#2a2a2a;border-radius:12px;text-align:center;vertical-align:top">
+  <div style="font-size:18px;margin-bottom:8px">{nom}</div>
+  {apercu}
+  <form onsubmit="return renommer(this, '{nom}')" style="margin-top:10px">
+    <input value="{nom}" spellcheck="false" style="background:#1f1f1f;color:#eee;border:1px solid #555;border-radius:8px;padding:8px;width:150px;font-size:13px">
+    <button type="submit" style="background:#3a6ea5;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:13px">Renommer</button>
+  </form>
+</div>""")
+    note_qr = ("Les QR codes s'impriment tels quels : scannez-les avec l'appareil photo."
+               if qrcode is not None else
+               "QR codes indisponibles : <code>python -m pip install -r requirements-nfc.txt</code>")
+    gabarit = """<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ziskbit NFC & QR - tags</title></head>
+<body style="background:#1f1f1f;color:#eee;font-family:sans-serif;margin:32px">
+<h1>Tags NFC &amp; QR codes Ziskbit</h1>
+<p><a href="__LIEN_ECRITURE__" style="color:#8cf;font-size:18px">Ecrire une puce NFC avec le telephone &#8594;</a></p>
+<p><b>NFC</b> : copiez chaque URL dans un tag NFC (bouton « Copier l'URL » de la
+page d'ecriture, ou l'application <b>NFC Tools</b>, categorie « Autre » &gt;
+« URL/Fichier »), puis collez le tag ou vous voulez.<br>
+<b>QR</b> : __NOTE_QR__</p>
+__CARTES__
+<p style="color:#888">« Renommer » change le nom de l'action (nfc.json, sous-dossier
+disquette et QR code) : utile pour sortir d'un nom du genre <code>disquette-c81df38e</code>.
+Apres renommage, reecris la puce ou reimprime le QR : l'ancienne URL ne repond plus.</p>
+<p style="color:#888">Ce token est secret : quiconque connait une de ces URL ou
+un de ces codes peut lancer les actions sur votre PC. Ne partagez pas cette page
+et ne collez pas les tags/codes hors de chez vous.</p>
+<script>
+function renommer(form, ancien) {
+  var champ = form.querySelector('input');
+  var bouton = form.querySelector('button');
+  var nouveau = champ.value.trim();
+  if (!nouveau || nouveau === ancien) { return false; }
+  bouton.disabled = true;
+  fetch('/renommer?t=' + encodeURIComponent('__TOKEN__'), {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({ancien: ancien, nouveau: nouveau}).toString()
+  }).then(function(reponse) { return reponse.json(); }).then(function(reponse) {
+    if (reponse.ok) { location.reload(); }
+    else { bouton.disabled = false; alert(reponse.message); }
+  }).catch(function(erreur) { bouton.disabled = false; alert('Echec : ' + erreur); });
+  return false;
+}
+</script>
+</body></html>"""
+    return (gabarit.replace("__LIEN_ECRITURE__", f"/ecriture?t={token}")
+                   .replace("__NOTE_QR__", note_qr)
+                   .replace("__CARTES__", "".join(cartes))
+                   .replace("__TOKEN__", token)).encode("utf-8")
+
+
+# ---------------------------------------------------------------------
+#  Serveur HTTP
+# ---------------------------------------------------------------------
+
+class ServeurNFC(ThreadingHTTPServer):
+    """HTTPServer avec un port reserve a une seule instance.
+
+    HTTPServer active SO_REUSEADDR, qui sous Windows permet a plusieurs
+    processus d'ecouter le meme port : les requetes partiraient vers une
+    instance imprevisible (d'ou des serveurs fantomes empiles ap chaque
+    redemarrage). On l'interdit et on reserve le port exclusivement.
+    """
+
+    allow_reuse_address = False
+
+    def server_bind(self) -> None:
+        if os.name == "nt" and socket is not None:
+            try:
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            except OSError:
+                pass
+        super().server_bind()
+
+
 class RequeteHandler(BaseHTTPRequestHandler):
     config: dict = {}
 
@@ -401,7 +628,7 @@ def main() -> int:
         adresse = (interface, port) if interface else ("", port)
 
         try:
-            serveur = ThreadingHTTPServer(adresse, RequeteHandler)
+            serveur = ServeurNFC(adresse, RequeteHandler)
         except OSError as exc:
             log(f"Port {port} indisponible ({exc}) : le serveur tourne deja ?")
             return 2

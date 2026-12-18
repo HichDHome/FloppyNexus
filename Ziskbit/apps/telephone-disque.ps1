@@ -356,7 +356,7 @@ try {
             $marqueurPath = Join-Path $env:TEMP 'ziskbit-import-auto.txt'
 
             while ($true) {
-                Start-Sleep -Seconds 20
+                Start-Sleep -Seconds 60
                 try {
                     $cfg = Read-Config
                     if ($cfg.surveillance -eq $false) { exit 0 }
