@@ -176,6 +176,7 @@ class EtatPartage:
         self.apprentissage = False
         self._flash_clic = {}
         self.fenetres = []
+        self.maitre = None            # tk.Tk caché : survit à chaque volet
 
     def redessiner(self):
         for fen in self.fenetres:
@@ -198,6 +199,23 @@ class EtatPartage:
     def deck_layouts(self) -> list:
         """Identifiants des contrôleurs, dans l'ordre des layouts chargés."""
         return list(charger_layouts().keys())
+
+    def fermer_volet(self, fen):
+        """Ferme UN SEUL volet (le sien et ses Paramètres), sans toucher
+        aux autres contrôleurs. Le processus ne s'arrête que quand le
+        dernier volet est fermé."""
+        if fen in self.fenetres:
+            self.fenetres.remove(fen)
+        try:
+            fen.fenetre_parametres.destroy()
+        except Exception:
+            pass
+        try:
+            fen.fenetre.destroy()
+        except Exception:
+            pass
+        if not self.fenetres and self.maitre is not None:
+            self.maitre.destroy()
 
     def fermer_tout(self):
         for fen in self.fenetres:
@@ -2347,7 +2365,11 @@ class VoletMidi:
                 # suit le geste. Les redessins restent gardés par empreinte
                 # dans _rafraichir_apres_poll, donc un poll rapide ne coûte
                 # presque rien quand rien ne bouge.
-                self.root.after(40, self._poll)
+                # On replanifie sur la racine maître cachée : si le volet
+                # qui pilotait le poll est fermé, la boucle continue sur
+                # l'autre contrôleur.
+                hote = self.partage.maitre or self.root
+                hote.after(40, self._poll)
             except Exception:
                 pass
 
@@ -2517,28 +2539,30 @@ def _placer_volets(root, partage):
 
 def main():
     prioriser_processus()
-    root = tk.Tk()
+    # Racine maître CACHÉE : chaque contrôleur est un Toplevel indépendant.
+    # Fermer l'un ne ferme pas l'autre ; la maître ne s'efface que quand
+    # le dernier volet est fermé (EtatPartage.fermer_volet).
+    maitre = tk.Tk()
+    maitre.withdraw()
     partage = EtatPartage()
+    partage.maitre = maitre
     # 1) fenêtres provisoires, hors écran : on mesure la mise en page réelle ;
     # 2) géométrie finale : chaque volet épouse la forme de son matériel.
-    for indice, identifiant in enumerate(partage.deck_layouts()):
-        if indice == 0:
-            fenetre = root
-        else:
-            fenetre = tk.Toplevel(root)
+    for identifiant in partage.deck_layouts():
+        fenetre = tk.Toplevel(maitre)
         fenetre.geometry("980x900+3000+3000")
         fen = VoletMidi(fenetre, identifiant, partage)
         partage.fenetres.append(fen)
-        fenetre.protocol("WM_DELETE_WINDOW", partage.fermer_tout)
-        if indice:
-            fenetre.transient(root)
-    root.update_idletasks()
-    _placer_volets(root, partage)
-    # La première fenêtre pilote la boucle de rafraîchissement.
+        fenetre.protocol("WM_DELETE_WINDOW",
+                         lambda f=fen: partage.fermer_volet(f))
+    maitre.update_idletasks()
+    _placer_volets(maitre, partage)
+    # La première fenêtre pilote le service et la boucle de rafraîchissement
+    # (replanifiée sur la maître, voir _poll).
     premier = partage.fenetres[0]
     premier.demarrer_service(silencieux=True)
     premier._poll()
-    root.mainloop()
+    maitre.mainloop()
 
 
 if __name__ == "__main__":
