@@ -100,6 +100,12 @@ kernel32.ReleaseMutex.argtypes = [wintypes.HANDLE]
 kernel32.ReleaseMutex.restype = wintypes.BOOL
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 kernel32.CloseHandle.restype = wintypes.BOOL
+kernel32.OpenMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+kernel32.OpenMutexW.restype = wintypes.HANDLE
+kernel32.OpenEventW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+kernel32.OpenEventW.restype = wintypes.HANDLE
+kernel32.SetEvent.argtypes = [wintypes.HANDLE]
+kernel32.SetEvent.restype = wintypes.BOOL
 kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD,
                                  wintypes.DWORD, wintypes.LPVOID,
                                  wintypes.DWORD, wintypes.DWORD,
@@ -2243,13 +2249,26 @@ def handler_configuration():
 
 
 def handler_panneau():
-    """(Re)lance le panneau du bureau ; un seul exemplaire : le panneau
-    pose un mutex (Local\\ZiskbitPanel) et sort silencieusement s'il
-    existe déjà, on ne lance donc que s'il est absent."""
+    """Ouvre le panneau du bureau. S'il tourne déjà (mutex
+    Local\\ZiskbitPanel), on ne relance rien : on signale au panneau,
+    via l'événement Local\\ZiskbitPanelAfficher, de venir au premier
+    plan — c'est le seul moyen visible d'« ouvrir » le widget, posé
+    par défaut au fond du bureau."""
     try:
-        h = kernel32.OpenMutexW(0x00100000, False, 'Local\\ZiskbitPanel')
+        h = kernel32.OpenMutexW(0x00100000, False, 'Local\\ZiskbitPanel')  # MUTEX_ALL_ACCESS
         if h:
             kernel32.CloseHandle(h)
+            try:
+                he = kernel32.OpenEventW(0x0002, False,  # EVENT_MODIFY_STATE
+                                         'Local\\ZiskbitPanelAfficher')
+                if he:
+                    kernel32.SetEvent(he)
+                    kernel32.CloseHandle(he)
+                    if tray:
+                        tray.afficher_ballon('Ziskbit', 'Panneau du bureau affiché.')
+                    return
+            except Exception as erreur:
+                journaliser('  -> signal panneau : ' + str(erreur))
             journaliser('Panneau du bureau deja affiche.')
             return
     except Exception as erreur:

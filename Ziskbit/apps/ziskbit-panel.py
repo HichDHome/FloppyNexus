@@ -281,6 +281,16 @@ def boucle_midi():
         time.sleep(0.25)
 
 
+def attendre_affichage(h_event, racine, panneau):
+    """Attend le signal du menu tray du lanceur (clic sur « Panneau du
+    bureau » alors que le panneau tourne) et demande au panneau de
+    venir au premier plan."""
+    kernel32 = ctypes.windll.kernel32
+    while True:
+        kernel32.WaitForSingleObject(h_event, 0xFFFFFFFF)  # INFINITE
+        racine.after(0, panneau.afficher_au_premier_plan)
+
+
 # --- Dessin -------------------------------------------------------------
 def arrondi(canvas, x1, y1, x2, y2, rayon, **kwargs):
     """Rectangle arrondi sur un Canvas (polygone lissé)."""
@@ -1684,6 +1694,7 @@ class PictosVifs:
 class Panneau:
     def __init__(self, racine, essai_au_dessus=False):
         self.essai_au_dessus = essai_au_dessus
+        self._au_dessus_temporaire = False
         self.racine = racine
         racine.overrideredirect(True)
         racine.configure(bg=TRANSPARENCE)
@@ -2616,6 +2627,9 @@ class Panneau:
 
     def _fond_bureau(self):
         """Envoie la fenêtre tout au fond, sans jamais voler le focus."""
+        if self._au_dessus_temporaire:
+            self.racine.after(500, self._fond_bureau)
+            return
         hwnd = self._hwnd()
         if not hwnd:
             self.racine.after(500, self._fond_bureau)
@@ -2700,9 +2714,30 @@ class Panneau:
         self.racine.after(5000, self._tick_demi)
 
     def _fond_bureau_once(self):
+        if self._au_dessus_temporaire:
+            return
         hwnd = self._hwnd()
         if hwnd:
             ctypes.windll.user32.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0013)
+
+    def afficher_au_premier_plan(self):
+        """Clic « Panneau du bureau » dans le menu de l'icône : le widget
+        vient au premier plan le temps de le voir, puis retourne au fond
+        du bureau (reste au-dessus en mode --dessus)."""
+        journaliser("Affichage demande par le menu de l'icone.")
+        self._au_dessus_temporaire = True
+        hwnd = self._hwnd()
+        if hwnd:
+            ctypes.windll.user32.SetWindowPos(
+                hwnd, -1, 0, 0, 0, 0, 0x0043)  # HWND_TOPMOST|SHOWWINDOW|NOMOVE|NOSIZE
+        self.racine.deiconify()
+        self.racine.lift()
+        self.racine.after(4000, self._retour_fond_bureau)
+
+    def _retour_fond_bureau(self):
+        self._au_dessus_temporaire = False
+        if not self.essai_au_dessus:
+            self._fond_bureau_once()
 
     def _tick_meteo(self, generation):
         if generation != self._meteo_generation or not self.frames_meteo:
@@ -2771,6 +2806,13 @@ def main():
         pass
     racine = tk.Tk()
     panneau = Panneau(racine, essai_au_dessus=essai_au_dessus)
+    # Événement partagé avec le menu tray du lanceur : « Panneau du
+    # bureau » y fait venir le widget au premier plan à la demande.
+    h_affichage = ctypes.windll.kernel32.CreateEventW(
+        None, False, False, "Local\\ZiskbitPanelAfficher")
+    if h_affichage:
+        threading.Thread(target=attendre_affichage,
+                         args=(h_affichage, racine, panneau), daemon=True).start()
     if essai_au_dessus:
         racine.attributes("-topmost", True)
         racine.after(400, panneau._appliquer_alpha)
