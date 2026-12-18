@@ -961,7 +961,10 @@ def _obs_connecter(cfg):
                 "est activé (Outils → WebSocket Server Settings) et que le port est bon."
             )
         bonjour = _obs_lire_trame()
-        identite = {"rpcVersion": 11}
+        # obs-websocket v5 négocie la version du protocole RPC annoncée par le
+        # Hello (1 à ce jour) : répondre 11 fait rejeter l'identification
+        # (trame Close 4010) même avec le bon mot de passe.
+        identite = {"rpcVersion": int(bonjour.get("d", {}).get("rpcVersion") or 1)}
         auth = (bonjour.get("d") or {}).get("authentication")
         if auth:
             mot_de_passe = str(cfg.get("mot_de_passe") or "")
