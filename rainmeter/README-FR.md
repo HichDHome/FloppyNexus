@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.31
+
+- **Débit réseau en Mo/s dès 5000 Ko/s** : l'indicateur ↓/↑ de la carte Gestion réseau bascule automatiquement en Mo/s lorsque le débit total atteint 5000 Ko/s (le seuil précédent, 1 Go/s, n'était jamais atteint).
+
 ## Nouveautés v1.16.30
 
 - **Carte Gestion réseau aérée** : la barre « Téléphone » ne touche plus la bordure basse (carte 236 → 252 px), les 4 rangées de disques sont espacées et regularisées (labels Y 490 / 530 / 580 / 620).
