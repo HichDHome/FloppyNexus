@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.33
+
+- **Panneau plus réactif** : le rythme du skin passe de 1 à 4 mises à jour par seconde (Update=250). Les faders MIDI réagissent en ~0,25 s au lieu d'une seconde, la carte C411 et le stockage rafraîchissent toutes les ~4 s au lieu de 15 s, CPU/GPU/RAM toutes les 0,75 s. Coût CPU mesuré : négligeable (< 0,1 %).
+
 ## Nouveautés v1.16.32
 
 - **Bascule Ko/s → Mo/s réparée** : la v1.16.31 n'activait jamais la bascule — les conditions modernes `IfCondition` ne s'exécutent pas avec ce build Rainmeter (4.5.28). Remplacement par les conditions historiques `IfAboveValue`/`IfBelowValue` (même seuil : 5000 Ko/s), testé et fonctionnel.
