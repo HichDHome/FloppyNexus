@@ -272,7 +272,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:44"
+        "default_message": "note_on:1:52"
       }
     },
     {
@@ -288,7 +288,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:45"
+        "default_message": "note_on:1:53"
       }
     },
     {
@@ -304,7 +304,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:46"
+        "default_message": "note_on:1:54"
       }
     },
     {
@@ -320,7 +320,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:47"
+        "default_message": "note_on:1:55"
       }
     },
     {
@@ -336,7 +336,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:40"
+        "default_message": "note_on:1:60"
       }
     },
     {
@@ -352,7 +352,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:41"
+        "default_message": "note_on:1:61"
       }
     },
     {
@@ -368,7 +368,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:42"
+        "default_message": "note_on:1:62"
       }
     },
     {
@@ -384,7 +384,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:43"
+        "default_message": "note_on:1:63"
       }
     },
     {
@@ -400,7 +400,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:36"
+        "default_message": "note_on:1:64"
       }
     },
     {
@@ -416,7 +416,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:37"
+        "default_message": "note_on:1:65"
       }
     },
     {
@@ -432,7 +432,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:38"
+        "default_message": "note_on:1:66"
       }
     },
     {
@@ -448,7 +448,7 @@
         "h": 0.087
       },
       "midi": {
-        "default_message": "note_on:1:39"
+        "default_message": "note_on:1:67"
       }
     },
     {

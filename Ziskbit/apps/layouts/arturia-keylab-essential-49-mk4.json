@@ -192,7 +192,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:80"
+        "default_message": "cc:1:73"
       }
     },
     {
@@ -224,7 +224,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:81"
+        "default_message": "cc:1:75"
       }
     },
     {
@@ -256,7 +256,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:82"
+        "default_message": "cc:1:79"
       }
     },
     {
@@ -288,7 +288,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:83"
+        "default_message": "cc:1:72"
       }
     },
     {
@@ -320,7 +320,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:84"
+        "default_message": "cc:1:80"
       }
     },
     {
@@ -336,7 +336,7 @@
         "h": 0.04926
       },
       "midi": {
-        "default_message": "cc:1:73"
+        "default_message": "cc:1:18"
       }
     },
     {
@@ -352,7 +352,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:85"
+        "default_message": "cc:1:81"
       }
     },
     {
@@ -368,7 +368,7 @@
         "h": 0.04926
       },
       "midi": {
-        "default_message": "cc:1:75"
+        "default_message": "cc:1:19"
       }
     },
     {
@@ -384,7 +384,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:86"
+        "default_message": "cc:1:82"
       }
     },
     {
@@ -400,7 +400,7 @@
         "h": 0.04926
       },
       "midi": {
-        "default_message": "cc:1:79"
+        "default_message": "cc:1:16"
       }
     },
     {
@@ -416,7 +416,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:87"
+        "default_message": "cc:1:83"
       }
     },
     {
@@ -448,7 +448,7 @@
         "h": 0.04926
       },
       "midi": {
-        "default_message": "cc:1:72"
+        "default_message": "cc:1:17"
       }
     },
     {
@@ -464,7 +464,7 @@
         "h": 0.20197
       },
       "midi": {
-        "default_message": "cc:1:88"
+        "default_message": "cc:1:85"
       }
     },
     {
@@ -1264,7 +1264,7 @@
         "h": 0.069
       },
       "midi": {
-        "default_message": "cc:1:23"
+        "default_message": "cc:1:24"
       }
     },
     {
@@ -1280,7 +1280,7 @@
         "h": 0.069
       },
       "midi": {
-        "default_message": "cc:1:21"
+        "default_message": "cc:1:20"
       }
     },
     {
@@ -1296,7 +1296,7 @@
         "h": 0.069
       },
       "midi": {
-        "default_message": "cc:1:20"
+        "default_message": "cc:1:21"
       }
     },
     {
