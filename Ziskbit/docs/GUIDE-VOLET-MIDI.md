@@ -117,7 +117,7 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 
 1. Le pad **s'illumine en blanc** sur la réplique.
 2. L'action se déclenche (programme lancé, touches envoyées…).
-3. Une **pastille** apparaît brièvement en bas au centre de l'écran : pictogramme de l'action (🎚️ Voicemeter, 💡 lampe, 🎥 OBS, 🎮 disquette, ⌨️ raccourci…), son nom, et pour les knobs/faders un **arc de cercle animé avec le pourcentage MIDI** (0-127 → 0-100 %). Elle s'efface seule après ~1,4 s — même avec les volets fermés.
+3. Une **pastille** apparaît brièvement en bas au centre de l'écran : un **badge circulaire coloré selon le type d'action** (🎚️ Voicemeter, 💡 lampe, 🎥 OBS, 🎮 disquette, ⌨️ raccourci…), le nom de l'action, et pour les knobs/faders un **anneau de progression animé autour du badge avec le pourcentage** (0-127 → 0-100 %). Elle apparaît en fondu et s'efface seule après ~1,4 s — même avec les volets fermés.
 4. Une **notification Windows** confirme le lancement.
 5. Le **journal en direct** trace la ligne, et le panneau Rainmeter affiche le badge.
 
