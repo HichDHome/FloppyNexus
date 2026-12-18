@@ -1,5 +1,24 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — État des 5 services dans l'en-tête du panneau
+
+Le panneau Rainmeter affiche désormais **5 pastilles vert/rouge** dans
+la zone libre de son en-tête (entre les jauges système et la météo) :
+Lanceur, Réseau, MIDI, NFC, C411.
+
+- Le superviseur des services expose un nouveau endpoint
+  `GET http://127.0.0.1:8420/sante` qui renvoie un texte plat
+  `lanceur=1;reseau=1;midi=1;nfc=1;c411=1` — pensé pour le panneau :
+  une seule requête, un RegExp simple.
+- `lanceur` est détecté par processus (psutil, résultat en cache 10 s),
+  `reseau` = le service des disques (port 8415), `c411` = réponse du
+  port 8412 ; MIDI et NFC par leur port habituel.
+- Côté panneau : une mesure WebParser (rafraîchie toutes les 15
+  mises à jour, ~4 s) et cinq paires de pastilles vertes/rouges
+  commutées par `IfMatch` (pas de `IfCondition`, rejeté par ce build).
+- Si le superviseur lui-même est arrêté, toutes les pastilles passent
+  au rouge : c'est le signal attendu.
+
 ## 18 décembre 2026 — Caméra à la demande : OpenCV libéré à l'arrêt
 
 La surveillance caméra pesait OpenCV + modèles (~100-120 Mo) en
