@@ -21,6 +21,7 @@ Journal : %TEMP%\\ziskbit-panel.log. Réglages (position) :
 
 import ctypes
 import json
+import math
 import os
 import sys
 import threading
@@ -32,7 +33,7 @@ from pathlib import Path
 
 import psutil
 import tkinter as tk
-from PIL import Image, ImageDraw, ImageTk
+from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -55,7 +56,23 @@ HAUTEUR = 340
 DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
 FICHIER_CONFIG = DOSSIER_CONFIG / "ziskbit-panel.json"
 FICHIER_LOG = Path(os.environ.get("TEMP", str(DOSSIER_CONFIG))) / "ziskbit-panel.log"
-DOSSIER_ICONES = Path(__file__).with_name("..") / ".." / "rainmeter" / "Meteo"
+def _trouver_icones():
+    """Premier dossier d'icônes météo disponible : copie embarquée à côté
+    de l'application, puis dépôt (en développement), puis skin Rainmeter
+    vivant (secours)."""
+    ici = Path(__file__).resolve()
+    candidats = [
+        ici.parent / "meteo",
+        ici.parents[2] / "rainmeter" / "Meteo",
+        Path.home() / "Documents" / "Rainmeter" / "Skins" / "ZiskbitPanel" / "Meteo",
+    ]
+    for candidat in candidats:
+        if (candidat / "clear").is_dir():
+            return candidat
+    return candidats[-1]
+
+
+DOSSIER_ICONES = _trouver_icones()
 
 URL_SYSTEME = "http://127.0.0.1:8415/systeme"
 URL_SANTE = "http://127.0.0.1:8420/sante"
@@ -220,6 +237,135 @@ class Jauge:
                                       text="%s  %s" % (self.titre, sous_texte))
 
 
+class MeteoAnimee:
+    """Pictogrammes météo dessinés sur mesure (PIL), à la palette du
+    panneau : 60 frames antialiasées (2 s à 30 i/s) par condition, bien
+    plus fluides que les 8 PNG du skin. Le dessin est suréchantillonné
+    4x puis réduit, comme les jauges."""
+
+    TAILLE = 64
+    SS = 4
+    IMAGES = 60
+
+    OR = (240, 178, 58, 255)
+    OR_CLAIR = (247, 203, 111, 255)
+    NUAGE = (255, 255, 255, 242)
+    NUAGE_SOMBRE = (172, 184, 210, 245)
+    OMBRE = (32, 41, 67, 40)
+    GOUTTE = (88, 104, 245, 225)
+    FLOCON = (140, 170, 220, 240)   # bleu glacier : visible sur fond blanc
+    BRUME = (148, 162, 190, 150)
+
+    def __init__(self):
+        self._condition = None
+        self._frames = ()
+
+    def frames(self, cond):
+        if cond != self._condition:
+            methode = getattr(self, "_" + cond, None)
+            if methode is None:
+                raise ValueError("condition inconnue : %s" % cond)
+            self._frames = self._generer(methode)
+            self._condition = cond
+        return self._frames
+
+    def _generer(self, methode):
+        s = self.TAILLE * self.SS
+        frames = []
+        for i in range(self.IMAGES):
+            t = i / self.IMAGES
+            img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+            methode(ImageDraw.Draw(img), t, s)
+            img = img.filter(ImageFilter.GaussianBlur(2))
+            frames.append(ImageTk.PhotoImage(
+                img.resize((self.TAILLE, self.TAILLE), Image.LANCZOS)))
+        return frames
+
+    @staticmethod
+    def _onde(t, tours=1.0):
+        return math.sin(2 * math.pi * tours * t)
+
+    def _nuage(self, d, t, s, sombre=False, opacite=1.0, dy=0.0):
+        couleur = self.NUAGE_SOMBRE if sombre else self.NUAGE
+        if opacite < 1.0:
+            couleur = couleur[:3] + (int(couleur[3] * opacite),)
+        u = s / 64.0
+        dx = 1.5 * u * self._onde(t)
+        dy = dy + 0.8 * u * self._onde(t, 2)
+        d.ellipse([20*u+dx, 32*u+dy, 52*u+dx, 42*u+dy], fill=self.OMBRE)
+        for (x0, y0, x1, y1) in ((14, 18, 40, 40), (28, 12, 56, 38),
+                                 (10, 26, 54, 38)):
+            d.ellipse([x0*u+dx, y0*u+dy, x1*u+dx, y1*u+dy], fill=couleur)
+
+    def _clear(self, d, t, s):
+        u = s / 64.0
+        c = 32 * u
+        puls = 1.0 + 0.06 * self._onde(t)
+        r_halo = 20 * u * puls
+        d.ellipse([c-r_halo, c-r_halo, c+r_halo, c+r_halo],
+                  fill=(240, 178, 58, 55))
+        r0, r1 = 21 * u, 27 * u
+        for k in range(12):
+            a = 2 * math.pi * k / 12 + 2 * math.pi * t
+            x0, y0 = c + r0 * math.cos(a), c + r0 * math.sin(a)
+            x1, y1 = c + r1 * math.cos(a), c + r1 * math.sin(a)
+            d.line([x0, y0, x1, y1], fill=self.OR, width=max(1, int(2.5 * u)))
+            rr = 1.6 * u
+            d.ellipse([x1-rr, y1-rr, x1+rr, y1+rr], fill=self.OR)
+        r = 13 * u
+        d.ellipse([c-r, c-r, c+r, c+r], fill=self.OR)
+        d.ellipse([c-0.72*r, c-0.72*r, c+0.72*r, c+0.72*r], fill=self.OR_CLAIR)
+
+    def _cloud(self, d, t, s):
+        self._nuage(d, t, s)
+
+    def _rain(self, d, t, s):
+        u = s / 64.0
+        self._nuage(d, t, s, dy=-3 * u)
+        for k in range(6):
+            phase = (t + k / 6) % 1
+            x = 20 * u + 5 * u * k + 1.5 * u * self._onde(phase, 2)
+            y = 36 * u + 20 * u * phase
+            alpha = 225 if phase < 0.85 else int(225 * (1 - (phase - 0.85) / 0.15))
+            d.line([x, y, x - 2 * u, y + 6 * u],
+                   fill=self.GOUTTE[:3] + (alpha,), width=max(1, int(2 * u)))
+
+    def _snow(self, d, t, s):
+        u = s / 64.0
+        self._nuage(d, t, s, dy=-3 * u)
+        for k in range(7):
+            phase = (t + k / 7) % 1
+            x = 18 * u + 4.5 * u * k + 3 * u * self._onde(phase, 2)
+            y = 36 * u + 20 * u * phase
+            r = 1.8 * u
+            d.ellipse([x-r, y-r, x+r, y+r], fill=self.FLOCON)
+
+    def _storm(self, d, t, s):
+        u = s / 64.0
+        self._nuage(d, t, s, sombre=True, dy=-3 * u)
+        for k in range(4):
+            phase = (t + k / 4) % 1
+            x = 18 * u + 4 * u * k
+            y = 38 * u + 15 * u * phase
+            d.line([x, y, x - 1.5 * u, y + 5 * u],
+                   fill=self.GOUTTE, width=max(1, int(1.5 * u)))
+        flash = max(0.0, math.sin(2 * math.pi * 3 * t)) ** 6
+        if flash > 0.05:
+            eclair = self.OR[:3] + (int(255 * flash),)
+            pts = ((34, 38), (29, 48), (33, 48), (27, 60),
+                   (37, 46), (32, 46), (37, 38))
+            d.polygon([(x * u, y * u) for x, y in pts], fill=eclair)
+
+    def _fog(self, d, t, s):
+        u = s / 64.0
+        self._nuage(d, t, s, opacite=0.55, dy=-4 * u)
+        for k in range(3):
+            y = 38 * u + 8 * u * k
+            dec = 6 * u * self._onde(t + k / 3)
+            d.rounded_rectangle([12*u+dec, y, 52*u+dec, y + 3.5*u],
+                                radius=1.75 * u, fill=self.BRUME)
+
+
 # --- Panneau ------------------------------------------------------------
 class Panneau:
     def __init__(self, racine, essai_au_dessus=False):
@@ -288,6 +434,8 @@ class Panneau:
         self.canvas.bind("<ButtonRelease-1>", self._fin_deplacement)
 
         self._image_courante = None      # référence PhotoImage (anti-GC)
+        self.meteo_animee = MeteoAnimee()
+        self._meteo_generation = 0
         self.ancrage = None
 
         self._place()
@@ -401,52 +549,43 @@ class Panneau:
         if hwnd:
             ctypes.windll.user32.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0013)
 
-    PERIODE_METEO_MS = 70       # 32 frames interpolées x 70 ms ≈ 2,2 s / cycle
-
-    def _meteo(self, cond):
-        """Charge la condition et anime l'icône en fondu enchaîné : les 8
-        frames sources sont interpolées par PIL (4 étapes entre chaque),
-        ce qui donne 32 images jouées à 70 ms — beaucoup plus fluide que
-        les 8 frames sèches de Rainmeter."""
-        if cond != self.cond_chargee:
-            self.cond_chargee = cond
-            self.frames_meteo = ()
-            self.frame_courant = 0
-            if cond:
-                dossier = DOSSIER_ICONES / cond
-                sources = []
-                for i in range(8):
-                    try:
-                        sources.append(Image.open(
-                            str(dossier / ("%d.png" % i))).convert("RGBA"))
-                    except (OSError, ValueError):
-                        break
-                if len(sources) >= 2:
-                    etapes = 4
-                    frames = []
-                    for i in range(len(sources)):
-                        a = sources[i]
-                        b = sources[(i + 1) % len(sources)]
-                        for t in range(etapes):
-                            frames.append(ImageTk.PhotoImage(
-                                Image.blend(a, b, t / etapes)))
-                    self.frames_meteo = tuple(frames)
-                elif sources:
-                    self.frames_meteo = tuple(
-                        ImageTk.PhotoImage(img) for img in sources)
-        if not self.frames_meteo:
-            self.canvas.itemconfigure(self.id_meteo_img, image="")
-            self.racine.after(1000, lambda: self._meteo(self.cond_chargee))
+    def _tick_meteo(self, generation):
+        if generation != self._meteo_generation or not self.frames_meteo:
             return
         self.frame_courant = (self.frame_courant + 1) % len(self.frames_meteo)
         self._image_courante = self.frames_meteo[self.frame_courant]
         self.canvas.itemconfigure(self.id_meteo_img, image=self._image_courante)
-        self.racine.after(self.PERIODE_METEO_MS,
-                          lambda: self._meteo(self.cond_chargee))
+        self.racine.after(33, lambda: self._tick_meteo(generation))
+
+    def _meteo(self, cond):
+        """Pictogramme animé dessiné (30 i/s) ; repli sur les PNG du skin
+        si le dessin procédural échoue."""
+        if cond == self.cond_chargee:
+            return
+        self.cond_chargee = cond
+        self.frame_courant = 0
+        self.frames_meteo = ()
+        self._meteo_generation += 1
+        if cond:
+            try:
+                self.frames_meteo = tuple(
+                    self.meteo_animee.frames(cond))
+            except Exception as exc:
+                journaliser("Picto animé %s impossible, repli PNG : %s"
+                            % (cond, exc))
+                for i in range(8):
+                    try:
+                        self.frames_meteo += (tk.PhotoImage(file=str(
+                            DOSSIER_ICONES / cond / ("%d.png" % i))),)
+                    except tk.TclError:
+                        break
+        if self.frames_meteo:
+            self._tick_meteo(self._meteo_generation)
 
 
 def main():
     journaliser("=== Ziskbit panel (en-tête) ===")
+    journaliser("Icônes météo : %s" % DOSSIER_ICONES)
     essai_au_dessus = "--dessus" in sys.argv   # test : premier plan au lieu du fond
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
