@@ -330,8 +330,9 @@ class SurveillanceC411:
         tk.Label(contenu, text="SURVEILLANCES", bg=PANEL, fg=MUTED,
                  font=("Consolas", 8, "bold")).pack(anchor="w")
         tk.Label(contenu, text="Tu listes ce que tu attends : à chaque passage, le moteur le cherche sur C411, "
-                               "télécharge la meilleure release, la range dans ta catégorie qBittorrent "
-                               "(FILMS, SERIES, ANIMES…) et une bulle t'annonce le téléchargement. Rien d'autre n'est téléchargé.",
+                               "télécharge la meilleure release et la range dans la catégorie qBittorrent de ton "
+                               "choix (3ᵉ menu) — ou rangement automatique. Une bulle t'annonce chaque téléchargement. "
+                               "Rien d'autre n'est téléchargé.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=640,
                  justify="left").pack(anchor="w", pady=(2, 8))
 
@@ -347,6 +348,10 @@ class SurveillanceC411:
         self.combo_domaine.bind("<<ComboboxSelected>>", lambda _e: self._remplir_sous())
         self.combo_sous = ttk.Combobox(formulaire, state="readonly", width=16)
         self.combo_sous.pack(side="left", padx=(6, 0))
+        self.combo_qbit = ttk.Combobox(formulaire, state="readonly", width=14)
+        self.combo_qbit.configure(values=["(automatique)"])
+        self.combo_qbit.set("(automatique)")
+        self.combo_qbit.pack(side="left", padx=(6, 0))
         self._afficher_arbre()
 
         boutons = tk.Frame(contenu, bg=PANEL)
@@ -502,6 +507,8 @@ class SurveillanceC411:
                 self.statut_var.set(self._url_etat() + "  ·  service ancien : mets à jour c411-service.py puis redémarre-le pour les catégories automatiques.")
             self.arbre = data.get("arbre") or self.arbre
             self.categories_qbit = data.get("categories_qbit") or self.categories_qbit
+            disponibles = data.get("qbit_disponibles") or []
+            self.combo_qbit.configure(values=["(automatique)"] + disponibles)
             self.surveillances = [s for s in (data.get("surveillances") or []) if isinstance(s, dict)]
             self._afficher_arbre()
         self.compte_var.set(f"{len(self.surveillances)} / {data.get('max', 15) if data else 15}")
@@ -514,9 +521,13 @@ class SurveillanceC411:
             ligne.pack(fill="x", pady=2)
             tk.Label(ligne, text=s.get("nom", ""), bg=PANEL, fg=TEXT,
                      font=("Segoe UI Semibold", 10)).pack(side="left")
-            if s.get("categorie"):
-                cible = self.categories_qbit.get(s["categorie"])
-                etiquette = f"{s['categorie']} → {cible}" if cible else f"{s['categorie']} (sans rangement)"
+            if s.get("categorie") or s.get("qbit"):
+                cible = str(s.get("qbit", "")).strip() or self.categories_qbit.get(s.get("categorie", ""))
+                source = s.get("categorie", "")
+                if cible:
+                    etiquette = (f"{source} → {cible}" if source else f"→ {cible} (choix manuel)")
+                else:
+                    etiquette = f"{source} (sans rangement)"
                 tk.Label(ligne, text=etiquette, bg="#eef1ff", fg=ACCENT,
                          font=("Segoe UI Semibold", 8), padx=8, pady=2).pack(side="left", padx=(8, 0))
             PillButton(ligne, "Modifier", lambda i=i: self.modifier(i), width=70, height=26).pack(side="right")
@@ -549,6 +560,7 @@ class SurveillanceC411:
         self.champ_nom.delete(0, "end")
         self.champ_nom.insert(0, s.get("nom", ""))
         self._choisir_categorie(str(s.get("categorie") or ""))
+        self.combo_qbit.set(str(s.get("qbit", "")).strip() or "(automatique)")
         self.bouton_principal.set_text("Enregistrer")
         self.champ_nom.focus_set()
 
@@ -556,6 +568,7 @@ class SurveillanceC411:
         self.editee = -1
         self.champ_nom.delete(0, "end")
         self._choisir_categorie("")
+        self.combo_qbit.set("(automatique)")
         self.bouton_principal.set_text("＋ Ajouter")
 
     def enregistrer(self):
@@ -563,8 +576,11 @@ class SurveillanceC411:
         if not nom:
             self.statut_var.set("Indique d'abord un titre à surveiller.")
             return
+        qbit = self.combo_qbit.get().strip()
+        if qbit == "(automatique)":
+            qbit = ""
         liste = [dict(s) for s in self.surveillances]
-        item = {"nom": nom, "categorie": self._categorie_choisie()}
+        item = {"nom": nom, "categorie": self._categorie_choisie(), "qbit": qbit}
         if 0 <= self.editee < len(liste):
             liste[self.editee] = item
         else:
