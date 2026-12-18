@@ -147,7 +147,7 @@ class SurveillanceC411:
         root.title("Ziskbit · Surveillance C411")
         _iconer(root, "ziskbit-c411.ico", "Ziskbit.C411")
         root.configure(bg=BG)
-        root.geometry("760x820")
+        root.geometry("780x1020")
         root.minsize(460, 380)
 
         cfg = lire_config()
@@ -251,7 +251,130 @@ class SurveillanceC411:
         self.zone_liste = tk.Frame(contenu, bg=PANEL)
         self.zone_liste.pack(fill="both", expand=True, pady=(4, 0))
 
+        self._construire_recherche(parent)
         self._construire_telechargements(parent)
+
+    def _construire_recherche(self, parent):
+        panneau = RoundedPanel(parent, pad=16)
+        panneau.pack(fill="x", padx=24, pady=(0, 20))
+        contenu = panneau.content
+
+        tk.Label(contenu, text="RECHERCHE C411", bg=PANEL, fg=MUTED,
+                 font=("Consolas", 8, "bold")).pack(anchor="w")
+        tk.Label(contenu, text="Cherche un titre sur C411 : télécharge-le tout de suite "
+                               "(mêmes protections que le moteur : doublon, espace disque, ratio, budget) "
+                               "ou transforme-le en surveillance.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=640,
+                 justify="left").pack(anchor="w", pady=(2, 8))
+
+        ligne = tk.Frame(contenu, bg=PANEL)
+        ligne.pack(fill="x")
+        self.champ_recherche = tk.Entry(ligne, font=("Segoe UI", 10), relief="flat",
+                                        highlightthickness=1, highlightbackground=LINE,
+                                        highlightcolor=ACCENT)
+        self.champ_recherche.pack(side="left", fill="x", expand=True, ipady=5)
+        self.champ_recherche.bind("<Return>", lambda _e: self.rechercher())
+        self.bouton_recherche = PillButton(ligne, "Chercher", self.rechercher, variant="accent", width=100)
+        self.bouton_recherche.pack(side="left", padx=(8, 0))
+
+        cadre = tk.Frame(contenu, bg=PANEL)
+        cadre.pack(fill="both", expand=True, pady=(8, 0))
+        colonnes = ("titre", "taille", "seeders", "freeleech", "statut")
+        self.resultats = ttk.Treeview(cadre, columns=colonnes, show="headings", height=6)
+        largeurs = {"titre": 280, "taille": 70, "seeders": 60, "freeleech": 60, "statut": 90}
+        titres = {"titre": "Titre", "taille": "Taille", "seeders": "Seeders",
+                  "freeleech": "Freeleech", "statut": "Statut"}
+        for col in colonnes:
+            self.resultats.heading(col, text=titres[col])
+            self.resultats.column(col, width=largeurs[col], anchor="w" if col == "titre" else "e",
+                                  stretch=(col == "titre"))
+        barre = ttk.Scrollbar(cadre, orient="vertical", command=self.resultats.yview)
+        self.resultats.configure(yscrollcommand=barre.set)
+        self.resultats.pack(side="left", fill="both", expand=True)
+        barre.pack(side="right", fill="y")
+        style = ttk.Style(self.root)
+        style.configure("Recherche.Treeview", background=PANEL, fieldbackground=PANEL,
+                        foreground=TEXT, rowheight=24, font=("Segoe UI", 9), borderwidth=0)
+        style.configure("Recherche.Treeview.Heading", background=BG, foreground=MUTED,
+                        font=("Consolas", 8, "bold"), borderwidth=0)
+        self.resultats.configure(style="Recherche.Treeview")
+        style.map("Recherche.Treeview", background=[("selected", "#e5e8ff")],
+                  foreground=[("selected", TEXT)])
+
+        boutons = tk.Frame(contenu, bg=PANEL)
+        boutons.pack(anchor="w", pady=8)
+        PillButton(boutons, "⬇ Télécharger la sélection", self.telecharger_selection,
+                   variant="valider", width=190).pack(side="left")
+        PillButton(boutons, "＋ Surveiller ce titre", self.surveiller_selection,
+                   width=160).pack(side="left", padx=(8, 0))
+
+        self.message_recherche = tk.StringVar(value="")
+        tk.Label(contenu, textvariable=self.message_recherche, bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8), wraplength=640, justify="left").pack(fill="x")
+
+    def rechercher(self):
+        q = self.champ_recherche.get().strip()
+        if len(q) < 2:
+            self.message_recherche.set("Tape au moins 2 caractères à chercher.")
+            return
+        self.bouton_recherche.set_text("Recherche…")
+        self.message_recherche.set("Recherche en cours sur C411…")
+        def travail():
+            try:
+                data = api_get(self.base, "/recherche?q=" + urllib.parse.quote(q), timeout=90)
+            except Exception as exc:
+                data = {"ok": False, "message": erreurs.court(exc)}
+            self.root.after(0, lambda: self._afficher_resultats(data))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _afficher_resultats(self, data):
+        self.bouton_recherche.set_text("Chercher")
+        self.resultats.delete(*self.resultats.get_children())
+        if not data.get("ok"):
+            self.message_recherche.set(data.get("message") or "Recherche impossible.")
+            return
+        resultats = data.get("resultats") or []
+        if not resultats:
+            self.message_recherche.set("Aucun résultat sur C411 pour cette recherche.")
+            return
+        self.message_recherche.set(f"{len(resultats)} résultat(s) — sélectionne une ligne pour agir.")
+        for r in resultats:
+            statut = "déjà présent" if r.get("present") else ""
+            self.resultats.insert("", "end", iid=str(r.get("id")),
+                                  values=(r.get("titre", ""), format_taille(r.get("taille")),
+                                          r.get("seeders", 0), "oui" if r.get("freeleech") else "—", statut))
+
+    def telecharger_selection(self):
+        selection = self.resultats.selection()
+        if not selection:
+            self.message_recherche.set("Sélectionne d'abord un résultat dans la liste.")
+            return
+        rid = selection[0]
+        self.message_recherche.set("Ajout en cours…")
+        def travail():
+            try:
+                data = api_post(self.base, "/action/ajout", self.jeton, {"id": rid}, timeout=120)
+            except Exception as exc:
+                data = {"ok": False, "message": erreurs.court(exc)}
+            self.root.after(0, lambda: self._apres_ajout(data))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _apres_ajout(self, data):
+        if data.get("ok"):
+            self.message_recherche.set("Ajouté à qBittorrent — la bulle arrive avec le téléchargement.")
+        else:
+            self.message_recherche.set(data.get("message") or "Ajout refusé.")
+
+    def surveiller_selection(self):
+        selection = self.resultats.selection()
+        if not selection:
+            self.message_recherche.set("Sélectionne d'abord un résultat dans la liste.")
+            return
+        titre = self.resultats.item(selection[0], "values")[0]
+        self.champ_nom.delete(0, "end")
+        self.champ_nom.insert(0, titre)
+        self.champ_nom.focus_set()
+        self.message_recherche.set("Titre mis dans les surveillances : choisis la catégorie puis « ＋ Ajouter ».")
 
     def _construire_telechargements(self, parent):
         panneau = RoundedPanel(parent, pad=16)

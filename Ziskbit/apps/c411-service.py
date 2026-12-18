@@ -647,6 +647,44 @@ def torrents_payload() -> dict:
         return {"ok": False, "error": str(exc)}
 
 
+def recherche_payload(query: str, toutes_categories: bool = False) -> dict:
+    """Recherche directe sur C411 via le moteur c411-autodl (mêmes catégories
+    surveillées, ou toutes si toutes_categories)."""
+    if ENGINE is None:
+        return {"ok": False, "message": "Le moteur n'est pas démarré : vérifie la configuration C411.",
+                "resultats": []}
+    try:
+        from autodl.ajout import search
+    except ImportError as exc:
+        return {"ok": False, "message": f"Moteur c411-autodl indisponible : {exc}", "resultats": []}
+    try:
+        resultats = ENGINE.exclusive(search, ENGINE.cfg, ENGINE.ctx, str(query)[:100], toutes_categories)
+        return {"ok": True, "resultats": resultats}
+    except Exception as exc:
+        return {"ok": False, "message": f"Recherche impossible : {exc}", "resultats": []}
+
+
+def ajouter_recherche(result_id: str) -> dict:
+    """Télécharge un résultat de recherche (protections du moteur incluses :
+    doublon, espace disque, ratio, budget du jour)."""
+    if ENGINE is None:
+        return {"ok": False, "message": "Le moteur n'est pas démarré : vérifie la configuration C411."}
+    try:
+        from autodl.ajout import cached, manual_add
+    except ImportError as exc:
+        return {"ok": False, "message": f"Moteur c411-autodl indisponible : {exc}"}
+    item = cached(str(result_id))
+    if item is None:
+        return {"ok": False, "message": "Résultat expiré : relance la recherche."}
+    try:
+        resultat = ENGINE.exclusive(manual_add, ENGINE.cfg, ENGINE.ctx, item, "le volet Ziskbit")
+        if resultat.get("ok"):
+            write_service_log(f"Ajout manuel depuis le volet : {item.get('title', '')}")
+        return resultat
+    except Exception as exc:
+        return {"ok": False, "message": f"Ajout impossible : {exc}"}
+
+
 def dashboard_html(token: str = "") -> bytes:
     page = r"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -684,6 +722,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 </style></head><body><main><h1>Ziskbit / C411</h1>
 <nav><button class="onglet actif" id="ong-etat" type="button">État</button>
 <button class="onglet" id="ong-surv" type="button">Surveillances</button>
+<button class="onglet" id="ong-rech" type="button">Recherche</button>
 <button class="onglet" id="ong-avance" type="button">Réglages avancés</button></nav>
 <section id="vue-etat">
 <p>Le moteur cherche tes surveillances sur C411 et les télécharge tout seul dans qBittorrent · état actualisé toutes les 3 secondes</p>
@@ -711,6 +750,15 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 </div>
 <p class="compte"><span id="surv-compte">0 / 15</span></p>
 <div id="surv-list" class="chargement">Chargement…</div>
+</section>
+<section id="vue-rech" hidden>
+<p>Cherche un titre sur C411 : télécharge-le tout de suite (mêmes protections que le moteur : doublon, espace disque, ratio, budget) ou transforme-le en surveillance.</p>
+<div class="ligne">
+<input type="text" id="rech-q" placeholder="Titre, série, saison, film…">
+<button class="bouton" id="rech-go" type="button">Chercher</button>
+</div>
+<div class="msg" id="rech-msg"></div>
+<div id="rech-list"></div>
 </section>
 <section id="vue-avance" hidden>
 <p>S'appliquent à toutes les surveillances. L'exclusion globale est gérée automatiquement par tes Surveillances.</p>
@@ -740,9 +788,10 @@ const names={actif:"Actif",demarrage:"Démarrage",pause:"Suspendu",pause_ratio:"
 el("state").textContent=names[s.state]||s.state||"—";el("ratio").textContent=s.ratio==null?"—":Number(s.ratio).toFixed(2);
 el("last").textContent=date(s.last_pass_at);el("added").textContent=s.last_added??"—";el("total").textContent=s.total_added??"—";el("errors").textContent=s.errors??"—";
 el("error").textContent=s.last_error||"";}catch(e){el("state").textContent="Hors ligne";el("error").textContent=e.message}}
-function activerOnglet(id){["etat","surv","avance"].forEach(v=>{el("ong-"+v).classList.toggle("actif",v===id);el("vue-"+v).hidden=v!==id});}
+function activerOnglet(id){["etat","surv","rech","avance"].forEach(v=>{el("ong-"+v).classList.toggle("actif",v===id);el("vue-"+v).hidden=v!==id});}
 el("ong-etat").onclick=()=>activerOnglet("etat");
 el("ong-surv").onclick=()=>{activerOnglet("surv");if(!SURV.charge){SURV.charge=true;chargerSurv()}};
+el("ong-rech").onclick=()=>activerOnglet("rech");
 el("ong-avance").onclick=()=>{activerOnglet("avance");if(!REG.length)chargerReglages()};
 function smsg(t,ko){const m=el("surv-msg");m.textContent=t;m.className="msg"+(ko?" ko":"")}
 async function chargerSurv(){try{const r=await fetch("/surveillances",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");const d=await r.json();SURV=d.surveillances||[];CATQBIT=d.categories_qbit||{};
@@ -800,6 +849,35 @@ const d=await r.json().catch(()=>({}));
 if(!r.ok){rmsg((d.erreurs||["Erreur inconnue"]).join("\n"),true);return}
 rmsg("Enregistré — le moteur redémarre pour les appliquer…");setTimeout(refresh,2000)}catch(e){rmsg("Échec : "+e.message,true)}}
 el("reg-save").onclick=envoyerReglages;
+function rmsgRe(t,ko){const m=el("rech-msg");m.textContent=t;m.className="msg"+(ko?" ko":"")}
+function fmtTaille(n){n=Number(n||0);if(n<1024)return n+" o";n/=1024;for(const u of["Ko","Mo","Go","To"]){if(n<1024||u==="To")return n.toFixed(1)+" "+u;n/=1024}}
+async function chercher(){
+const q=el("rech-q").value.trim();
+if(q.length<2){rmsgRe("Tape au moins 2 caractères.",true);return}
+rmsgRe("Recherche en cours sur C411…");
+el("rech-list").innerHTML='<p class="vide">Recherche…</p>';
+try{
+const r=await fetch("/recherche?q="+encodeURIComponent(q)+"&tout=1",{cache:"no-store"});
+const d=await r.json();
+if(!d.ok){rmsgRe(d.message||"Recherche impossible.",true);el("rech-list").innerHTML="";return}
+const res=d.resultats||[];
+if(!res.length){rmsgRe("Aucun résultat.");el("rech-list").innerHTML="";return}
+rmsgRe(res.length+" résultat(s)");
+el("rech-list").innerHTML=res.map(t=>{
+const statut=t.present?"<i>déjà présent</i>":"";
+return '<div class="surv"><div><span class="nom">'+esc(t.titre)+'</span></div><div style="text-align:right;color:var(--muted);font-size:12px">'+fmtTaille(t.taille)+' · '+esc(String(t.seeders??0))+' seeders'+(t.freeleech?' · <b>freeleech</b>':'')+(statut?' · '+statut:'')+'</div><button type="button" data-a="dl" data-id="'+esc(t.id)+'">⬇ Télécharger</button></div>'}).join("");
+}catch(e){rmsgRe("Échec : "+e.message,true);el("rech-list").innerHTML=""}}
+el("rech-go").onclick=chercher;
+el("rech-q").addEventListener("keydown",e=>{if(e.key==="Enter")chercher()});
+el("rech-list").addEventListener("click",async e=>{
+const b=e.target.closest("button");if(!b||b.dataset.a!=="dl")return;
+b.disabled=true;b.textContent="Ajout…";
+try{
+const r=await fetch("/action/ajout",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Ziskbit-Token":JETON},body:JSON.stringify({id:b.dataset.id})});
+const d=await r.json().catch(()=>({}));
+rmsgRe(d.message||(d.ok?"Ajouté à qBittorrent.":"Ajout refusé."),!d.ok);
+if(d.ok){b.textContent="Ajouté"}else{b.disabled=false;b.textContent="⬇ Télécharger"}
+}catch(err){rmsgRe("Échec : "+err.message,true);b.disabled=false;b.textContent="⬇ Télécharger"}});
 el("surv-domaine").innerHTML='<option value="">— Sans catégorie —</option>'+Object.keys(ARBRE).map(d=>'<option>'+esc(d)+'</option>').join("");
 remplirSous();
 refresh();setInterval(refresh,3000);
@@ -913,6 +991,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(503, {"ok": False, "error": f"Moteur c411-autodl indisponible : {exc}"})
         elif path == "/torrents":
             self._json(200, torrents_payload())
+        elif path == "/recherche":
+            params = urllib.parse.parse_qs(urlparse(self.path).query)
+            q = str(params.get("q", [""])[0])
+            tout = str(params.get("tout", ["0"])[0]) in ("1", "true", "oui")
+            self._json(200, recherche_payload(q, tout))
         elif path == "/rainmeter":
             s = snapshot()
             state = str(s.get("state", "hors_ligne")).replace(";", " ")
@@ -949,6 +1032,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/action/arret":
             self._json(202, {"ok": True, "action": "arret"})
             threading.Thread(target=stop_service, name="arret-c411", daemon=True).start()
+            return
+        if path == "/action/ajout":
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            except (ValueError, UnicodeDecodeError):
+                self._json(400, {"ok": False, "message": "Corps de requête invalide."})
+                return
+            self._json(200, ajouter_recherche(str(body.get("id", "") if isinstance(body, dict) else "")))
             return
         if path == "/action/redemarrer":
             self._json(202, {"ok": True, "action": "redemarrer"})
