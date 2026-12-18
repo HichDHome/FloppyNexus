@@ -5,3 +5,11 @@ Ziskbit-Setup.exe
 __pycache__/
 *.pyc
 installateur/exe/build/
+
+# Binaires reconstruits localement, pas dans le depot
+*.exe
+
+# Donnees locales privees
+Ziskbit/apps/nfc.json
+Ziskbit/apps/telephone.json
+Ziskbit/apps/camera.json
