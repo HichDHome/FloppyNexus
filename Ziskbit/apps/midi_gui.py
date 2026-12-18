@@ -278,6 +278,19 @@ class VoletMidi:
         root.minsize(360, int(360 / _ratio) + 110)
         _iconer(root, "ziskbit-midi.ico", "Ziskbit.MIDI")
 
+        # Bandeau Windows supprimé : seule la photo du matériel apparaît.
+        # Clic-droit sur une zone vide : menu (Paramètres / Fermer) ;
+        # glisser au bouton droit ou milieu : déplacer la fenêtre ;
+        # Alt+F4 : fermer le volet.
+        root.overrideredirect(True)
+        root.bind("<Alt-F4>", lambda _e: self.partage.fermer_volet(self))
+        self._menu_volet = tk.Menu(root, tearoff=0, font=("Segoe UI", 9))
+        self._menu_volet.add_command(label="Paramètres…",
+                                     command=self.ouvrir_parametres)
+        self._menu_volet.add_command(label="Fermer le volet",
+                                     command=lambda: self.partage.fermer_volet(self))
+        self._glisser = None
+
         # Le volet EST la photo : le canvas est posé directement sur la
         # fenêtre — ni scrollbar, ni frame, aucune bordure autour.
         parent = root
@@ -506,7 +519,12 @@ class VoletMidi:
         canvas.items = {}
         canvas.bind("<Configure>", lambda event, cv=canvas: self._dessiner_appareil(cv))
         canvas.bind("<Button-1>", lambda event, cv=canvas: self._clic_appareil(event, cv))
-        canvas.bind("<Button-3>", lambda event, cv=canvas: self._clic_droit_appareil(event, cv))
+        canvas.bind("<ButtonPress-3>", lambda event, cv=canvas: self._debut_glisser(event))
+        canvas.bind("<ButtonPress-2>", lambda event, cv=canvas: self._debut_glisser(event))
+        canvas.bind("<B3-Motion>", self._glisser_volet)
+        canvas.bind("<B2-Motion>", self._glisser_volet)
+        canvas.bind("<ButtonRelease-3>", lambda event, cv=canvas: self._fin_glisser(event, cv))
+        canvas.bind("<ButtonRelease-2>", lambda event, cv=canvas: self._fin_glisser(event, cv))
         self.panels_appareils.append(canvas)
 
     def _ajuster_hauteur_fenetre(self, _event=None):
@@ -1172,6 +1190,36 @@ class VoletMidi:
         if not ctrl:
             return
         self._selectionner_controle(canvas, ctrl.get("id"))
+
+    def _debut_glisser(self, event):
+        """Début d'un glisser (bouton droit ou milieu) pour déplacer le
+        volet sans bandeau Windows."""
+        self._glisser = (event.x_root, event.y_root,
+                         self.root.winfo_x(), self.root.winfo_y(), False, event.button)
+
+    def _glisser_volet(self, event):
+        g = self._glisser
+        if not g:
+            return
+        dx, dy = event.x_root - g[0], event.y_root - g[1]
+        if not g[4] and abs(dx) + abs(dy) < 4:
+            return
+        g[4] = True
+        self.root.geometry("+%d+%d" % (g[2] + dx, g[3] + dy))
+
+    def _fin_glisser(self, event, canvas: tk.Canvas):
+        """Fin de glisser : un simple clic droit ouvre le menu du contrôle
+        sous le curseur, ou le menu de la fenêtre sur une zone vide."""
+        g, self._glisser = self._glisser, None
+        if not g or g[4] or g[5] == 2:
+            return
+        if self._controle_sous(event, canvas):
+            self._clic_droit_appareil(event, canvas)
+        else:
+            try:
+                self._menu_volet.tk_popup(event.x_root, event.y_root)
+            finally:
+                self._menu_volet.grab_release()
 
     def _clic_droit_appareil(self, event, canvas: tk.Canvas):
         """Menu contextuel : mapper, couleur (pads), effacer."""
@@ -2549,7 +2597,8 @@ def _placer_volets(root, partage):
     for fen in partage.fenetres:
         ratio = max(0.5, float(fen.layout.get("aspect_ratio", 3.0)))
         # chrome = barre de titre + bordures (mesuré, dépend du système).
-        chrome = max(30, fen.fenetre.winfo_rooty() - fen.fenetre.winfo_y())
+        # Volets sans bandeau : aucun chrome Windows à déduire.
+        chrome = max(0, fen.fenetre.winfo_rooty() - fen.fenetre.winfo_y())
         h_hors = fen.hauteur_hors_photo()   # ≈ 0 : le volet EST la photo
         # Largeur maximale : la photo remplit toute la hauteur disponible
         # (les paramètres sont dans la fenêtre séparée, le volet reste
