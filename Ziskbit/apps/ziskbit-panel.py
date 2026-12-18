@@ -976,9 +976,10 @@ class PictosVifs:
         return img
 
     def fond_appareil(self, actif=False):
-        """Panneau M-Audio (4 knobs, 4 faders, 4 boutons) en filigrane
-        visible au fond de la carte MIDI : fond transparent. Les 4 boutons
-        s'allument en violet quand l'appareil est actif, s'éteignent sinon."""
+        """Panneau M-Audio photoréaliste (4 knobs, 4 faders, 4 boutons) au
+        fond de la carte MIDI : cadran argenté opaque, coins arrondis.
+        Les 4 boutons s'allument en violet quand l'appareil est actif,
+        s'éteignent en gris sombre sinon."""
         cache = getattr(self, "_cache_fond_appareil", None)
         if cache is None:
             cache = self._cache_fond_appareil = {}
@@ -999,7 +1000,7 @@ class PictosVifs:
         echelle = min(BW / src.width, BH / src.height)
         nw, nh = int(src.width * echelle), int(src.height * echelle)
         src = src.resize((nw, nh), Image.LANCZOS)
-        # masques couleur : boutons bleus, cadre de sélection vert (à gommer)
+        # masque couleur : boutons bleus, cadre de sélection vert (à neutraliser)
         r, g, b = src.split()
         bleus = ImageChops.subtract(
             b, ImageChops.lighter(r, g)).point(
@@ -1007,49 +1008,60 @@ class PictosVifs:
         verts = ImageChops.subtract(
             g, ImageChops.lighter(r, b)).point(
                 lambda v: 255 if v > 18 else 0)
-        gris = ImageOps.grayscale(src)
-        gris.paste(255, (0, 0), verts)
-        gris = ImageOps.autocontrast(gris, cutoff=1)
+        gris_gr = ImageOps.grayscale(src).point(lambda v: int(v * .9 + 24))
+        src = Image.composite(
+            Image.merge("RGB", (gris_gr, gris_gr, gris_gr)), src, verts)
         ox, oy = (BW - nw) // 2, (BH - nh) // 2
-        toile = Image.new("L", (BW, BH), 255)
-        toile.paste(gris, (ox, oy))
-        m_bleu = Image.new("L", (BW, BH), 0)
-        m_bleu.paste(bleus, (ox, oy))
-        # gomme fentes et curseurs noirs : les vrais faders violets
-        # dessinés par-dessus les remplacent
+        toile = Image.new("RGB", (BW, BH), (236, 237, 240))
+        toile.paste(src, (ox, oy))
+        bleus_t = Image.new("L", (BW, BH), 0)
+        bleus_t.paste(bleus, (ox, oy))
+        # fentes : cap des faders effacé -> fente sombre propre sur le cadran ;
+        # étendue mesurée par colonne (les caps sont à des hauteurs différentes)
         dessin = ImageDraw.Draw(toile)
-        for fx in (0.1966, 0.4012, 0.6105, 0.8183):
-            xc = ox + fx * nw
-            dessin.rectangle((xc - 46, oy + .3455 * nh - 6,
-                              xc + 46, oy + .7884 * nh + 6), fill=255)
+        gres = toile.convert("L")
+        pgr = gres.load()
+        for fx in (0.1968, 0.4000, 0.6097, 0.8194):
+            xc = ox + int(fx * nw)
+            ys = [yy for yy in range(oy + int(.28 * nh), oy + int(.84 * nh))
+                  if pgr[xc, yy] < 80]
+            if not ys:
+                continue
+            y0f, y1f = min(ys) - 4, max(ys) + 4
+            dessin.rectangle((xc - 20, y0f, xc + 20, y1f),
+                             fill=(203, 204, 206))
+            dessin.rectangle((xc - 9, y0f, xc + 9, y1f), fill=(54, 54, 58))
+            dessin.rectangle((xc - 4, y0f, xc + 4, y1f), fill=(26, 26, 28))
         # coupe net : éléments tronqués au bord droit et sous les boutons
         xmax = ox + (.418 * w - .035 * w) * echelle
         ymax = oy + (.575 * h - .175 * h) * echelle
-        dessin.rectangle((xmax, 0, BW, BH), fill=255)
-        dessin.rectangle((0, ymax, BW, BH), fill=255)
-        ImageDraw.Draw(m_bleu).rectangle((xmax, 0, BW, BH), fill=0)
-        ImageDraw.Draw(m_bleu).rectangle((0, ymax, BW, BH), fill=0)
+        dessin.rectangle((xmax, 0, BW, BH), fill=(212, 212, 210))
+        dessin.rectangle((0, ymax, BW, BH), fill=(212, 212, 210))
         violet = (155, 89, 182)
+        toile = toile.convert("RGBA")
         if actif:
-            # boutons allumés en violet + léger halo ; panneau bien visible
-            alpha = toile.point(lambda v: int((255 - v) * .85))
-            img = Image.merge("RGBA", (toile, toile, toile, alpha))
-            boutons = m_bleu.point(lambda v: int(v * .55))
+            # boutons allumés en violet + léger halo
             voile_b = Image.new("RGBA", (BW, BH), violet + (0,))
-            voile_b.putalpha(boutons)
-            img.alpha_composite(voile_b)
-            halo = m_bleu.filter(
-                ImageFilter.GaussianBlur(5)).point(lambda v: int(v * .16))
+            voile_b.putalpha(bleus_t.point(lambda v: int(v * .8)))
+            toile.alpha_composite(voile_b)
+            halo = bleus_t.filter(
+                ImageFilter.GaussianBlur(4)).point(lambda v: int(v * .25))
             voile_h = Image.new("RGBA", (BW, BH), violet + (0,))
             voile_h.putalpha(halo)
-            img.alpha_composite(voile_h)
+            toile.alpha_composite(voile_h)
         else:
-            # boutons éteints : assombris, panneau bien visible quand même
-            eteints = Image.composite(
-                toile.point(lambda v: int(v * .55)), toile, m_bleu)
-            alpha = eteints.point(lambda v: int((255 - v) * .8))
-            img = Image.merge("RGBA", (eteints, eteints, eteints, alpha))
-        img = img.resize((BW // 2, BH // 2), Image.LANCZOS)
+            # boutons éteints : gris sombre à la place du bleu
+            eteint = Image.new("RGBA", (BW, BH), (98, 100, 110, 255))
+            toile = Image.composite(
+                eteint, toile, bleus_t.point(lambda v: 255 if v > 60 else 0))
+        # opaque à l'intérieur de l'appareil, coins arrondis
+        masque = Image.new("L", (BW, BH), 0)
+        ImageDraw.Draw(masque).rounded_rectangle(
+            (ox, oy, ox + nw, oy + nh), 24, fill=255)
+        ImageDraw.Draw(masque).rectangle((xmax, 0, BW, BH), fill=0)
+        ImageDraw.Draw(masque).rectangle((0, ymax, BW, BH), fill=0)
+        toile.putalpha(masque)
+        img = toile.resize((BW // 2, BH // 2), Image.LANCZOS)
         cache[cle] = img
         return img
 
@@ -1986,6 +1998,7 @@ class Panneau:
             top = y + 142
             id_fond = arrondi(self.canvas, tx - 4, top, tx + 4, top + 117,
                               4, fill=BARRE_FOND, outline="")
+            self.canvas.itemconfigure(id_fond, state="hidden")
             id_fill = arrondi(self.canvas, tx - 3, top + 111, tx + 3,
                               top + 117, 3, fill=VIOLET, outline="")
             self.canvas.itemconfigure(id_fill, state="hidden")
@@ -1999,12 +2012,12 @@ class Panneau:
                                 "nom": id_nom, "pct": id_pct,
                                 "x": tx - 3, "y": top,
                                 "val": None, "nom_txt": "", "pct_txt": ""})
-        # Knobs 1 à 4 : anneaux violets posés sur les knobs du panneau photo
+        # Knobs 1 à 4 : anneaux violets centrés sur les knobs du panneau photo
         for i in range(4):
-            kx = x + (84, 142, 201, 261)[i]
-            id_img = self.canvas.create_image(kx, y + 83, image="")
+            kx = x + (84, 143, 203, 262)[i]
+            id_img = self.canvas.create_image(kx, y + 95, image="")
             id_nom = self.canvas.create_text(
-                kx, y + 110, text="", font=("Segoe UI", 7), fill=MUTED)
+                kx, y + 112, text="", font=("Segoe UI", 7), fill=MUTED)
             self.knobs.append({"img": id_img, "nom": id_nom,
                                "val": None, "image": None})
         self.id_midi_vide = self.canvas.create_text(
@@ -2482,8 +2495,8 @@ class Panneau:
                     hauteur = max(6, int(117 * valeur))
                     self.canvas.coords(
                         fader["fill"], *_points_arrondi(
-                            fader["x"], fader["y"] + 93 - hauteur,
-                            fader["x"] + 6, fader["y"] + 93,
+                            fader["x"], fader["y"] + 117 - hauteur,
+                            fader["x"] + 6, fader["y"] + 117,
                             min(3, hauteur / 2)))
                     self.canvas.itemconfigure(
                         fader["fill"], state="normal")
