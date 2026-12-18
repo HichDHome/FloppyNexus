@@ -41,6 +41,7 @@ except Exception:
             "stockage": "Gestion réseau — disque presque plein",
             "telephone": "Téléphone — reconnexion du disque T:",
             "photos": "Import des photos",
+            "videosdiscord": "Vidéos Discord — vidéo envoyée",
             "midi": "Contrôleurs MIDI — action lancée",
             "c411": "Surveillance C411",
             "nfc": "Serveur NFC",

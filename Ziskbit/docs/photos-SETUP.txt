@@ -63,21 +63,20 @@ IMPORTANT :
 - Les videos sont copiees, mais n'ont pas de miniature.
 - Pour ajouter un autre dossier source (OneDrive, etc.), modifier photos.json.
 
-EXPORT DES VIDEOS VERS LE SERVEUR :
+EXPORT DES VIDEOS VERS DISCORD :
 
    Chaque video importee est aussi copiee A PLAT (sans sous-dossiers)
    dans le dossier indique par "videos_export" de photos.json :
-      "videos_export": "\\\\SERVEUR\\P\\Captures\\vidéo smartphone"
+      "videos_export": "\\SERVEUR\P\Captures\vidéo smartphone"
 
-   Utilite : ce dossier est servi par le petit serveur de fichiers
-   (video-server-discord) via un tunnel HTTPS. Un lien direct vers un
-   .mp4 posté dans Discord s'y affiche avec un lecteur integre, sans
-   passer par la limite des 25 Mo d'upload de Discord.
+   Utilite : ce dossier est surveille par l'app « Videos Discord »
+   (videosdiscord_gui.py), qui envoie toute seule chaque nouvelle
+   video dans ton salon Discord via un webhook. La video s'y lit
+   avec un lecteur integre et reste hebergee par Discord.
 
-   - Mettre "" dans "videos_export" pour desactiver l'export.
-   - Si le serveur est eteint, l'import continue quand meme : la video
-     reste dans la phototheque et l'export raté est note dans
-     %TEMP%\photos.log ("export video impossible").
+   - Mettre "" dans "videos_export" pour desactiver la copie.
+   - Le dossier du serveur doit rester accessible pendant la copie ;
+     ensuite la video vit dans Discord, le PC peut s'eteindre.
    - La deduplication s'applique aussi a l'export : une video deja
      connue n'est jamais copiee une deuxieme fois.
 
