@@ -1602,6 +1602,7 @@ def boutons_panneau(deck: dict, profil: str, moteur=None) -> str:
     for indice in range(1, 5):
         cid = "bouton_bleu_%d" % indice
         allume = 0
+        titre = ""
         for identifiant in _APPAREILS:
             layout = layouts.get(identifiant) or {}
             if not any(c.get("id") == cid
@@ -1614,8 +1615,13 @@ def boutons_panneau(deck: dict, profil: str, moteur=None) -> str:
                 info = moteur.activite.get((identifiant, cid)) or {}
                 if time.time() - info.get("quand", 0.0) < 1.2:
                     allume = 1
+            titre = re.sub(r"[;|=]", " ", str(entry.get("titre") or "")).strip()
+            if not titre:
+                titre = str(entry.get("type") or "mappé")
+            if len(titre) > 13:
+                titre = titre[:12] + "…"
             break
-        parties.append("b%dv=%d" % (indice, allume))
+        parties.append("b%dt=%s;b%dv=%d" % (indice, titre, indice, allume))
     return ";" + ";".join(parties)
 
 
