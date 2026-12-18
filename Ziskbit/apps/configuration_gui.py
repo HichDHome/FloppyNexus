@@ -54,6 +54,10 @@ FICHIER_NOTIFS = DOSSIER_CONFIG / "notifications.json"
 FICHIER_CAMERA = DOSSIER_CONFIG / "camera-surveillance.json"
 FICHIER_BOITIER = DOSSIER_CONFIG / "lcd-soeyi.json"
 FICHIER_LAMPE = DOSSIER_CONFIG / "lampe.json"
+FICHIER_VIDEOS = DOSSIER_CONFIG / "videosdiscord.json"
+# Configs stockées à côté des scripts (partagées avec les services) :
+FICHIER_PHOTOS = Path(__file__).with_name("photos.json")
+FICHIER_AMBILIGHT = Path(__file__).with_name("ambilight.json")
 DOSSIER_RACINE = Path(__file__).resolve().parents[1]
 CHEMIN_JOURNAL = Path(os.environ.get("TEMP", "")) / "ziskbit-launcher.log"
 CHEMIN_TUTORIELS = DOSSIER_RACINE / "docs" / "TUTORIELS.md"
@@ -726,6 +730,71 @@ class Parametres:
         PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
         resultat.pack(side="left", padx=(12, 0))
 
+        # --- Ambilight : lampes qui suivent les couleurs de l'écran -------
+        tk.Label(carte.content, text="AMBILIGHT (LAMPES QUI SUIVENT L'ÉCRAN)",
+                 bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 9)).pack(
+            anchor="w", pady=(14, 0))
+        tk.Label(carte.content, text="Réglages du rendu (ambilight.json). Le placement des lampes "
+                                     "autour de l'écran et l'écran source se règlent dans le volet "
+                                     "Lumière ; s'applique au prochain démarrage de l'ambilight.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(2, 6))
+        amb = lire_json(FICHIER_AMBILIGHT)
+
+        def valeur_ambi(cle, defaut, mini, maxi):
+            try:
+                return max(mini, min(maxi, float(amb.get(cle, defaut))))
+            except (TypeError, ValueError):
+                return defaut
+
+        grille_ambi = tk.Frame(carte.content, bg=PANEL)
+        grille_ambi.pack(fill="x")
+        champs_ambi = {}
+        lignes_ambi = (
+            ("Luminosité des lampes (% du max)", "luminosite",
+             round(valeur_ambi("luminosite", 0.65, 0.05, 1.0) * 100)),
+            ("Lissage (0 = brut qui clignote, 1 = figé)", "lissage",
+             valeur_ambi("lissage", 0.30, 0.0, 0.95)),
+            ("Mesures par seconde", "fps",
+             int(valeur_ambi("fps", 12, 1, 30))),
+            ("Écran suivi (1 = principal)", "ecran",
+             int(valeur_ambi("ecran", 1, 1, 8))),
+        )
+        for rangee, (libelle, cle, valeur) in enumerate(lignes_ambi):
+            tk.Label(grille_ambi, text=libelle, bg=PANEL, fg=MUTED,
+                     font=("Segoe UI", 9)).grid(row=rangee, column=0, sticky="w", pady=1)
+            champ = ttk.Entry(grille_ambi, style="Champ.TEntry", width=7)
+            champ.grid(row=rangee, column=1, sticky="w", padx=(10, 0))
+            champ.insert(0, str(valeur))
+            champs_ambi[cle] = champ
+
+        rangee_ambi = tk.Frame(carte.content, bg=PANEL)
+        rangee_ambi.pack(anchor="w", pady=(10, 2))
+        resultat_ambi = tk.Label(rangee_ambi, text="", bg=PANEL, fg=ui_commun.VERT,
+                                 font=("Segoe UI", 9))
+
+        def appliquer_ambilight():
+            data = lire_json(FICHIER_AMBILIGHT)
+            try:
+                lum = int(champs_ambi["luminosite"].get())
+                lis = float(champs_ambi["lissage"].get())
+                fps = int(champs_ambi["fps"].get())
+                ecr = int(champs_ambi["ecran"].get())
+            except ValueError:
+                resultat_ambi.config(text="Valeurs invalides", fg=DANGER)
+                return
+            data["luminosite"] = max(0.05, min(1.0, lum / 100.0))
+            data["lissage"] = max(0.0, min(0.95, lis))
+            data["fps"] = max(1, min(30, fps))
+            data["ecran"] = max(1, min(8, ecr))
+            ok = ecrire_json(FICHIER_AMBILIGHT, data)
+            resultat_ambi.config(text="Enregistré — appliqué au prochain démarrage de l'ambilight"
+                                 if ok else "Échec de l'enregistrement",
+                                 fg=ui_commun.VERT if ok else DANGER)
+
+        PillButton(rangee_ambi, "Appliquer", appliquer_ambilight, "accent").pack(side="left")
+        resultat_ambi.pack(side="left", padx=(12, 0))
+
     # ------------------------------------------------------------------
     #  Page Caméra & surveillance
     # ------------------------------------------------------------------
@@ -1084,23 +1153,99 @@ class Parametres:
     def _page_media(self):
         hote, page = self._nouvelle_page()
         self._entete_categorie(page)
-        carte = _carte(page, "VIDÉOS DISCORD")
-        tk.Label(carte.content, text="Compression et envoi des vidéos vers Discord. "
-                                     "Le volet choisit les vidéos à traiter et suit leur progression.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
-                 justify="left").pack(anchor="w", pady=(4, 8))
-        PillButton(carte.content, "Ouvrir Vidéos Discord",
-                   self.ouvrir_videosdiscord, variant="accent").pack(anchor="w")
-
-        carte_photos = _carte(page, "IMPORT DES PHOTOS")
-        tk.Label(carte_photos.content, text="Importe les photos du téléphone "
-                                            "(dossier synchronisé par Syncthing), "
-                                            "triées et renommées à la date de prise de vue.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
-                 justify="left").pack(anchor="w", pady=(4, 8))
-        PillButton(carte_photos.content, "Lancer l'import des photos",
-                   self.lancer_photos, variant="accent").pack(anchor="w")
+        self._carte_videos(page)
+        self._carte_photos(page)
         return hote
+
+    def _carte_videos(self, parent):
+        """Réglages des vidéos Discord (videosdiscord.json, partagés avec le volet)."""
+        carte = _carte(parent, "VIDÉOS DISCORD")
+        tk.Label(carte.content, text="Compression des vidéos vers une taille adaptée à l'envoi "
+                                     "Discord. Réglages partagés avec le volet Vidéos Discord.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        config = lire_json(FICHIER_VIDEOS)
+        grille = tk.Frame(carte.content, bg=PANEL)
+        grille.pack(fill="x")
+        tk.Label(grille, text="Taille visée du fichier (Mo)", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=1)
+        champ_taille = ttk.Entry(grille, style="Champ.TEntry", width=7)
+        champ_taille.grid(row=0, column=1, sticky="w", padx=(10, 0))
+        champ_taille.insert(0, str(config.get("taille_mo", 25)))
+        tk.Label(grille, text="Dossier ouvert par défaut (vidéos du téléphone exportées)",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=1)
+        champ_dossier = ttk.Entry(grille, style="Champ.TEntry", width=48)
+        champ_dossier.grid(row=1, column=1, sticky="w", padx=(10, 0))
+        champ_dossier.insert(0, str(config.get("dossier", "")))
+
+        rangee_boutons = tk.Frame(carte.content, bg=PANEL)
+        rangee_boutons.pack(anchor="w", pady=(10, 2))
+        resultat = tk.Label(rangee_boutons, text="", bg=PANEL, fg=ui_commun.VERT,
+                            font=("Segoe UI", 9))
+
+        def appliquer():
+            try:
+                taille = int(champ_taille.get())
+            except ValueError:
+                resultat.config(text="Taille invalide : nombre entier attendu (Mo)", fg=DANGER)
+                return
+            data = lire_json(FICHIER_VIDEOS)
+            data["taille_mo"] = max(1, min(2000, taille))
+            data["dossier"] = champ_dossier.get().strip()
+            ok = ecrire_json(FICHIER_VIDEOS, data)
+            resultat.config(text="Enregistré" if ok else "Échec de l'enregistrement",
+                            fg=ui_commun.VERT if ok else DANGER)
+
+        PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
+        PillButton(rangee_boutons, "Ouvrir Vidéos Discord", self.ouvrir_videosdiscord,
+                   "quiet").pack(side="left", padx=(8, 0))
+        resultat.pack(side="left", padx=(12, 0))
+
+    def _carte_photos(self, parent):
+        """Réglages de l'import des photos (photos.json, partagé avec photos.py)."""
+        carte = _carte(parent, "IMPORT DES PHOTOS")
+        tk.Label(carte.content, text="Importe les photos du téléphone (dossier synchronisé par "
+                                     "Syncthing), triées et renommées à la date de prise de vue.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        config = lire_json(FICHIER_PHOTOS)
+        grille = tk.Frame(carte.content, bg=PANEL)
+        grille.pack(fill="x")
+        tk.Label(grille, text="Photothèque (destination)", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=1)
+        champ_destination = ttk.Entry(grille, style="Champ.TEntry", width=48)
+        champ_destination.grid(row=0, column=1, sticky="w", padx=(10, 0))
+        champ_destination.insert(0, str(config.get(
+            "destination", r"%USERPROFILE%\Pictures\Phototheque")))
+        tk.Label(grille, text="Export des vidéos vers le serveur (vide = désactivé)",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=1)
+        champ_videos = ttk.Entry(grille, style="Champ.TEntry", width=48)
+        champ_videos.grid(row=1, column=1, sticky="w", padx=(10, 0))
+        champ_videos.insert(0, str(config.get("videos_export", "")))
+        case_album = tk.BooleanVar(value=bool(config.get("open_album", True)))
+        ttk.Checkbutton(grille, text="Ouvrir la photothèque à la fin de l'import",
+                        variable=case_album).grid(row=2, column=0, columnspan=2,
+                                                  sticky="w", pady=(4, 0))
+
+        rangee_boutons = tk.Frame(carte.content, bg=PANEL)
+        rangee_boutons.pack(anchor="w", pady=(10, 2))
+        resultat = tk.Label(rangee_boutons, text="", bg=PANEL, fg=ui_commun.VERT,
+                            font=("Segoe UI", 9))
+
+        def appliquer():
+            data = lire_json(FICHIER_PHOTOS)
+            data["destination"] = champ_destination.get().strip()
+            data["videos_export"] = champ_videos.get().strip()
+            data["open_album"] = bool(case_album.get())
+            ok = ecrire_json(FICHIER_PHOTOS, data)
+            resultat.config(text="Enregistré — appliqué au prochain import" if ok
+                            else "Échec de l'enregistrement",
+                            fg=ui_commun.VERT if ok else DANGER)
+
+        PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
+        PillButton(rangee_boutons, "Lancer l'import", self.lancer_photos,
+                   "quiet").pack(side="left", padx=(8, 0))
+        resultat.pack(side="left", padx=(12, 0))
 
     def lancer_photos(self):
         script = Path(__file__).with_name("photos.py")
