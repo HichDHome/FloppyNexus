@@ -259,24 +259,39 @@ def boucle_mesures():
                 ETAT.c411_txt = champs.get("vitetxt") or None
         except (OSError, ValueError):
             pass          # on garde la dernière vitesse connue
+        time.sleep(2.0)
+
+
+def boucle_midi():
+    """MIDI temps réel : interroge midi-nexus (8416) toutes les 250 ms,
+    la même fréquence que le skin Rainmeter — les faders et knobs du
+    panneau suivent le contrôleur quasi instantanément."""
+    while True:
         try:
             champs = dict(p.split("=", 1)
-                          for p in _get_texte(URL_MIDI).strip().split(";")
+                          for p in _get_texte(URL_MIDI, timeout=1).strip().split(";")
                           if "=" in p)
             with ETAT.verrou:
                 ETAT.midi = champs
         except (OSError, ValueError):
             pass          # on garde le dernier état MIDI connu
-        time.sleep(2.0)
+        time.sleep(0.25)
 
 
 # --- Dessin -------------------------------------------------------------
 def arrondi(canvas, x1, y1, x2, y2, rayon, **kwargs):
     """Rectangle arrondi sur un Canvas (polygone lissé)."""
-    points = [x1 + rayon, y1, x2 - rayon, y1, x2, y1, x2, y1 + rayon,
-              x2, y2 - rayon, x2, y2, x2 - rayon, y2, x1 + rayon, y2,
-              x1, y2, x1, y2 - rayon, x1, y1 + rayon, x1, y1]
-    return canvas.create_polygon(points, smooth=True, **kwargs)
+    return canvas.create_polygon(
+        *_points_arrondi(x1, y1, x2, y2, rayon), smooth=True, **kwargs)
+
+
+def _points_arrondi(x1, y1, x2, y2, rayon):
+    """Points du polygone arrondi — séparé pour pouvoir déplacer un
+    polygone existant avec canvas.coords sans le recréer (faders MIDI)."""
+    rayon = max(0, min(rayon, (x2 - x1) / 2, (y2 - y1) / 2))
+    return (x1 + rayon, y1, x2 - rayon, y1, x2, y1, x2, y1 + rayon,
+            x2, y2 - rayon, x2, y2, x2 - rayon, y2, x1 + rayon, y2,
+            x1, y2, x1, y2 - rayon, x1, y1 + rayon, x1, y1)
 
 
 class Jauge:
@@ -546,6 +561,7 @@ class Panneau:
         self.ancrage = None
 
         self._place()
+        self._tick_midi_rapide()          # MIDI temps réel (10 Hz)
         if not self.essai_au_dessus:
             self._fond_bureau()
             racine.after(500, self._tick_demi)
@@ -703,20 +719,24 @@ class Panneau:
             x + 235, y + 18, "m-audio-trigger-finger-pro")
         self.ids_arturia = self._badge_arturia(
             x + 283, y + 18, "arturia-keylab-essential-49-mk4")
-        # Faders 1 à 4
+        # Faders 1 à 4 (remplissage créé une fois, déplacé en place)
         for i in range(4):
             fy = y + 116 + 34 * i
             id_fond = arrondi(self.canvas, x + 71, fy, x + 71 + 242,
                               fy + 12, 6, fill=BARRE_FOND, outline="")
+            id_fill = arrondi(self.canvas, x + 71, fy, x + 71 + 6,
+                              fy + 12, 3, fill=ACCENT, outline="")
+            self.canvas.itemconfigure(id_fill, state="hidden")
             id_nom = self.canvas.create_text(
                 x + 71, fy + 17, anchor="w", text="",
                 font=("Segoe UI", 8), fill=MUTED)
             id_pct = self.canvas.create_text(
                 x + 313, fy + 17, anchor="e", text="",
                 font=("Segoe UI", 8), fill=MUTED)
-            self.faders.append({"fond": id_fond, "fill": None,
+            self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
-                                "x": x + 71, "y": fy})
+                                "x": x + 71, "y": fy,
+                                "val": None, "nom_txt": "", "pct_txt": ""})
         # Knobs 1 à 4 (petits anneaux PIL antialiasés)
         for i in range(4):
             kx = x + 29 + 80 * i
@@ -884,81 +904,107 @@ class Panneau:
                        fill=couleur, width=trait * ech)
         return ImageTk.PhotoImage(img.resize((taille, taille), Image.LANCZOS))
 
+    def _tick_midi_rapide(self):
+        """Boucle UI du MIDI à 10 Hz : les faders et knobs suivent le
+        contrôleur en direct (données poussées à 4 Hz par boucle_midi)."""
+        self._maj_midi()
+        self.racine.after(100, self._tick_midi_rapide)
+
     def _maj_midi(self):
         with ETAT.verrou:
             m = dict(ETAT.midi)
-        # Sous-titre : banque · profil
+        if not m:
+            return
+        # Sous-titre : banque · profil (changé seulement si différent)
         banque, profil = m.get("banque", ""), m.get("profil", "")
-        if banque or profil:
-            self.canvas.itemconfigure(
-                self.id_midi_sub,
-                text=" · ".join(partie for partie in (banque, profil) if partie))
-        # Badges appareils
-        actif_m = m.get("maudio") == "1"
-        actif_a = m.get("arturia") == "1"
-        coul_m = VIOLET if actif_m else "#a8afc0"
-        fond_m = "#f0eefa" if actif_m else "#edeff4"
-        self.canvas.itemconfigure(self.ids_maudio[0], fill=fond_m)
-        for identifiant in self.ids_maudio[1:]:
-            self.canvas.itemconfigure(identifiant, fill=coul_m)
-        coul_a = VIOLET if actif_a else "#a8afc0"
-        fond_a = "#f0eefa" if actif_a else "#edeff4"
-        self.canvas.itemconfigure(self.ids_arturia[0], fill=fond_a)
-        self.canvas.itemconfigure(self.ids_arturia[1], outline=coul_a)
-        for identifiant in self.ids_arturia[2:]:
-            self.canvas.itemconfigure(identifiant, fill=coul_a)
-        # Faders et knobs
+        sous = " · ".join(partie for partie in (banque, profil) if partie) \
+            if (banque or profil) else "Volet MIDI : banques et profils"
+        if sous != getattr(self, "_midi_sub_txt", None):
+            self._midi_sub_txt = sous
+            self.canvas.itemconfigure(self.id_midi_sub, text=sous)
+        # Badges appareils (changés seulement si l'état change)
+        actif_m, actif_a = m.get("maudio") == "1", m.get("arturia") == "1"
+        if (actif_m, actif_a) != getattr(self, "_etat_badges", None):
+            self._etat_badges = (actif_m, actif_a)
+            coul_m = VIOLET if actif_m else "#a8afc0"
+            fond_m = "#f0eefa" if actif_m else "#edeff4"
+            self.canvas.itemconfigure(self.ids_maudio[0], fill=fond_m)
+            for identifiant in self.ids_maudio[1:]:
+                self.canvas.itemconfigure(identifiant, fill=coul_m)
+            coul_a = VIOLET if actif_a else "#a8afc0"
+            fond_a = "#f0eefa" if actif_a else "#edeff4"
+            self.canvas.itemconfigure(self.ids_arturia[0], fill=fond_a)
+            self.canvas.itemconfigure(self.ids_arturia[1], outline=coul_a)
+            for identifiant in self.ids_arturia[2:]:
+                self.canvas.itemconfigure(identifiant, fill=coul_a)
+        # Faders et knobs, mis à jour EN PLACE (coords, pas de recréation)
         vide = m.get("pn") == "1"
         faders_knobs = False
         for i in range(4):
             fader = self.faders[i]
             titre = m.get("f%dt" % (i + 1), "")
-            brut = m.get("f%dv" % (i + 1), "0")
             try:
-                valeur = max(0.0, min(1.0, float(brut)))
+                valeur = max(0.0, min(1.0, float(m.get("f%dv" % (i + 1), "0"))))
             except ValueError:
                 valeur = 0.0
             if titre and not vide:
                 faders_knobs = True
-                if fader["fill"] is not None:
-                    self.canvas.delete(fader["fill"])
-                fx, fy = fader["x"], fader["y"]
-                largeur = max(6, int(242 * valeur))
-                fader["fill"] = arrondi(
-                    self.canvas, int(fx), int(fy), int(fx) + largeur,
-                    int(fy) + 12, 6, fill=ACCENT, outline="")
-                self.canvas.itemconfigure(fader["nom"], text=titre)
-                self.canvas.itemconfigure(
-                    fader["pct"], text="%d%%" % round(valeur * 100))
+                if (fader["val"] is None
+                        or abs(valeur - fader["val"]) >= 0.004):
+                    fader["val"] = valeur
+                    largeur = max(6, int(242 * valeur))
+                    self.canvas.coords(
+                        fader["fill"], *_points_arrondi(
+                            fader["x"], fader["y"],
+                            fader["x"] + largeur, fader["y"] + 12,
+                            min(6, largeur / 2)))
+                    self.canvas.itemconfigure(
+                        fader["fill"], state="normal")
+                if titre != fader["nom_txt"]:
+                    fader["nom_txt"] = titre
+                    self.canvas.itemconfigure(fader["nom"], text=titre)
+                pct = "%d%%" % round(valeur * 100)
+                if pct != fader["pct_txt"]:
+                    fader["pct_txt"] = pct
+                    self.canvas.itemconfigure(fader["pct"], text=pct)
             else:
-                if fader["fill"] is not None:
-                    self.canvas.delete(fader["fill"])
-                    fader["fill"] = None
-                self.canvas.itemconfigure(fader["nom"], text="")
-                self.canvas.itemconfigure(fader["pct"], text="")
-            # Knob
+                if fader["val"] is not None:
+                    fader["val"] = None
+                    self.canvas.itemconfigure(
+                        fader["fill"], state="hidden")
+                if fader["nom_txt"]:
+                    fader["nom_txt"] = fader["pct_txt"] = ""
+                    self.canvas.itemconfigure(fader["nom"], text="")
+                    self.canvas.itemconfigure(fader["pct"], text="")
+            # Knob (petit anneau PIL, redessiné seulement si la valeur bouge)
             knob = self.knobs[i]
             ktitre = m.get("k%dt" % (i + 1), "")
-            kbrut = m.get("k%dv" % (i + 1), "0")
             try:
-                kvaleur = max(0.0, min(1.0, float(kbrut)))
+                kvaleur = max(0.0, min(1.0, float(m.get("k%dv" % (i + 1), "0"))))
             except ValueError:
                 kvaleur = 0.0
             if ktitre and not vide:
                 faders_knobs = True
-                self.canvas.itemconfigure(knob["nom"], text=ktitre)
+                if ktitre != knob.get("nom_txt"):
+                    knob["nom_txt"] = ktitre
+                    self.canvas.itemconfigure(knob["nom"], text=ktitre)
                 if (knob["val"] is None
                         or abs(kvaleur - knob["val"]) >= 0.02):
                     knob["image"] = self._rendre_anneau(36, kvaleur, VIOLET)
                     knob["val"] = kvaleur
                     self.canvas.itemconfigure(knob["img"], image=knob["image"])
             else:
-                self.canvas.itemconfigure(knob["nom"], text="")
-                self.canvas.itemconfigure(knob["img"], image="")
-                knob["val"] = None
-        self.canvas.itemconfigure(
-            self.id_midi_vide,
-            state=("normal" if (vide or not faders_knobs) else "hidden"))
+                if knob.get("nom_txt"):
+                    knob["nom_txt"] = ""
+                    self.canvas.itemconfigure(knob["nom"], text="")
+                    self.canvas.itemconfigure(knob["img"], image="")
+                    knob["val"] = None
+        vide_affiche = vide or not faders_knobs
+        if vide_affiche != getattr(self, "_midi_vide_affiche", None):
+            self._midi_vide_affiche = vide_affiche
+            self.canvas.itemconfigure(
+                self.id_midi_vide,
+                state=("normal" if vide_affiche else "hidden"))
 
     # --- position et couche ---
     def _place(self):
@@ -1056,7 +1102,6 @@ class Panneau:
         self._maj_disques()
         self._maj_c411()
         self._maj_net()
-        self._maj_midi()
         self.racine.after(1000, self._tick_seconde)
 
     def _tick_demi(self):
@@ -1116,6 +1161,7 @@ def main():
     if essai_au_dessus:
         racine.attributes("-topmost", True)
     threading.Thread(target=boucle_mesures, daemon=True).start()
+    threading.Thread(target=boucle_midi, daemon=True).start()
     racine.mainloop()
     journaliser("Panneau fermé.")
     return 0
