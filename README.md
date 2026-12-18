@@ -302,15 +302,16 @@ Trois **services locaux** alimentent les jauges du panneau (processus Python cac
 
 Réduire la consommation de RAM est un objectif de conception, pas un réglage : chaque poste a été repensé pour ne payer que ce qu'il utilise.
 
-| Poste | Avant | Aujourd'hui |
-|---|---|---|
-| Lanceur (résident, tray) | 80–170 Mo (PowerShell) | **~42 Mo** — `ziskbit-launcher.py`, bibliothèque standard, aucune dépendance chargée pour rien |
-| Services résidents | 4 interpréteurs ≈ 4 × 30 Mo | **1 processus supervisé** (`ziskbit-services.py`) pour stockage + NFC + MIDI + caméra |
-| Surveillance du téléphone | 80–120 Mo (watcher PowerShell permanent) | **5e thread** du processus fusionné — plus aucun processus séparé |
-| Vidéosurveillance inactive | ~195 Mo (OpenCV chargé en permanence) | **~92 Mo** — `cv2` est **déchargé à l'arrêt** et rechargé à la demande (la case du volet Configuration démarre/arrête en direct via le port 8420) |
-| Volets et interfaces | un interpréteur par fenêtre | ouvertes à la demande, fermées = mémoire rendue |
+| Poste | Avant | Aujourd'hui | Gain |
+|---|---|---|---|
+| Lanceur (résident, tray) | 80–170 Mo (PowerShell + WinForms) | **~42–45 Mo** — `ziskbit-launcher.py`, bibliothèque standard, aucune dépendance chargée pour rien | ÷2 à ÷4 |
+| Services résidents | 4-5 interpréteurs et scripts séparés ≈ 350–400 Mo | **1 processus supervisé** (`ziskbit-services.py`) pour stockage + NFC + MIDI + téléphone : **~92 Mo** sans la caméra | ÷4 |
+| Surveillance du téléphone | 80–120 Mo (watcher PowerShell permanent) | **5e thread** du processus fusionné (~25 Mo au total) | inclus ci-dessus |
+| Vidéosurveillance | ~150–170 Mo (OpenCV + YOLO chargés en permanence, même « arrêtée ») | **0 Mo au repos** — OpenCV n'est chargé que quand la surveillance tourne, et **déchargé à l'arrêt** (vérifié : 195 → 92 → 195 Mo sur deux cycles) | payé seulement quand utilisé |
+| Volets et interfaces | un interpréteur par fenêtre | ouverts à la demande, fermés = mémoire rendue | — |
+| VBScript (wscript) | quelques dizaines de Mo éparpillés | **0** — dernier retire en décembre 2026 | supprimé |
 
-À l'ouverture de session, l'ensemble résident (lanceur + services + écran du boîtier) se compte donc en **une centaine de Mo** au lieu de plusieurs centaines — et la surveillance caméra, le poste le plus lourd, ne paie OpenCV que quand elle est activée.
+**Bilan global, mesuré** : le noyau permanent (lanceur + services sans caméra + c411 + téléphone) tient en **~170 Mo** contre **~520-620 Mo** avant la refonte — **environ 3,5 fois moins**. Avec la caméra de surveillance active, l'ensemble monte à ~370 Mo : c'est le poste le plus lourd, mais il est désormais **choisi et réversible** (un bouton « Arrêter » restitue les ~170 Mo d'OpenCV à l'instant où on n'en a plus besoin). Les pistes pour aller encore plus loin sont regroupées dans [Pistes et idées d'améliorations à venir](#pistes-et-idées-daméliorations-à-venir), bloc « Encore moins glouton ».
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
 
@@ -600,6 +601,15 @@ Idées prospectives, aucune n'est engagée — elles servent de feuille de route
 - **Recherche / filtre global** : un champ de recherche dans les volets à listes longues (Tags NFC, Gestion réseau, Éclairage).
 - **Thème sombre** pour les volets tkinter, aligné sur les thèmes Rainmeter.
 - **Menu unifié** : regrouper volets, services et outils rapides dans un même panneau (aujourd'hui répartis entre le menu de l'icône, le skin et les cartes).
+
+**Encore moins glouton (RAM)** — la refonte a divisé l'empreinte du noyau par ~3,5 (voir [L'empreinte mémoire](#lempreinte-mémoire-poste-par-poste)) ; les pistes suivantes visent le reste :
+
+- **Caméra par plages horaires** : la surveillance du portail est le poste le plus lourd (~170 Mo avec OpenCV + YOLO). Un simple calendrier d'activation dans la config (ex. active la nuit, arrêtée le jour) rendrait cette mémoire la plupart du temps, sans rien perdre en sécurité la nuit.
+- **C411 sur le Python du système** : le service C411 embarque son propre interpréteur Python dédié (~35 Mo + duplication de l'exécutable). Le porter sur le Python 3.12 du système supprimerait cette duplication — au prix de perdre son isolation volontaire.
+- **Téléphone conditionnel** : la surveillance du téléphone (~25 Mo) tourne même quand aucun appareil n'est configuré ; la démarrer seulement si un appareil connu a déjà été appairé éviterait de la payer sur les installations sans téléphone.
+- **Audit Rainmeter** : le panneau vit en dehors de ce bilan (processus Rainmeter + plugins + WebParser). Un passage revu : fréquences de rafraîchissement des mesures, déchargement des plugins inactifs, allègement des mesures lancées toutes les secondes pour rien.
+- **Suppression du lanceur PowerShell de secours** : `ziskbit-launcher.ps1` (73 Ko, gardé en filet de sécurité) peut partir une fois le lanceur Python validé sur quelques semaines — plus de double code à maintenir, et un dépôt 100 % Python côté résident.
+- **Mesure intégrée** : un bouton « Mesurer » dans le volet Configuration (ou une carte du panneau) qui affiche l'empreinte poste par poste en direct — pour repérer une dérive au lieu de la découvrir des semaines plus tard.
 
 **Fiabilité des services**
 
