@@ -853,35 +853,173 @@ class Panneau:
                          FICHES_REVISION / "interface.py"))
 
     def _carte_outils(self):
-        """Outils rapides (comme le bas du skin Rainmeter) : une rangée
-        de tuiles discrètes, alignées à droite ; l'étiquette devient le
-        nom de l'outil au survol."""
+        """Outils rapides (les 9 du skin Rainmeter, moins le rechargement
+        du skin, obsolète) : pictos dessinés en PIL antialiasé ; au
+        survol, l'étiquette devient le nom de l'outil."""
         y = self.Y1 + 736          # 1092 : sous la carte Fiches-révision
         self.id_outils_titre = self.canvas.create_text(
             self.XR + 340, 1078, anchor="e", text="OUTILS RAPIDES",
             font=("Segoe UI Semibold", 8), fill=MUTED)
         outils = (
-            ("⚙", "configuration", "Configuration"),
-            ("✚", "setup", "Préparer les appareils"),
-            ("▤", "log", "Journal"),
-            ("?", "tutoriels", "Tutoriels"),
-            ("▣", "ziskbit", "Lanceur"),
-            ("❐", "captures", "Dossier des captures"),
+            (self._dess_engrenage, "configuration", "Configuration"),
+            (self._dess_plus, "setup", "Préparer les appareils"),
+            (self._dess_page, "log", "Journal du lanceur"),
+            (self._dess_livre, "tutoriels", "Tutoriels"),
+            (self._dess_segments, "ecran-boitier", "Écran du boîtier"),
+            (self._dess_oeil, "videosurveillance", "Vidéosurveillance"),
+            (self._dess_image, "captures", "Dossier des captures"),
+            (self._dess_lecture, "videosdiscord", "Vidéos Discord"),
+            (self._dess_disquette, "lanceur", "Lanceur"),
         )
-        x = LARGEUR - 28 - (6 * 44 + 5 * 12)
-        for glyphe, module, astuce in outils:
-            ids = self._tuile(x, y, glyphe, ACCENT, "#e8ecfd", taille=44,
-                              police=15,
-                              action=lambda m=module: self._lancer_module(m))
-            for identifiant in ids:
-                self.canvas.tag_bind(identifiant, "<Enter>",
-                                     lambda e, t=astuce: self.canvas.itemconfigure(
-                                         self.id_outils_titre, text=t))
-                self.canvas.tag_bind(identifiant, "<Leave>",
-                                     lambda e: self.canvas.itemconfigure(
-                                         self.id_outils_titre,
-                                         text="OUTILS RAPIDES"))
-            x += 44 + 12
+        taille, ecart = 32, 6
+        x = self.XR + 340 - (len(outils) * taille
+                             + (len(outils) - 1) * ecart)
+        for dessinateur, module, astuce in outils:
+            identifiant = self._icone_pil(x, y, taille, dessinateur,
+                                          action=lambda m=module:
+                                              self._lancer_module(m))
+            self.canvas.tag_bind(identifiant, "<Enter>",
+                                 lambda e, t=astuce: self.canvas.itemconfigure(
+                                     self.id_outils_titre, text=t))
+            self.canvas.tag_bind(identifiant, "<Leave>",
+                                 lambda e: self.canvas.itemconfigure(
+                                     self.id_outils_titre,
+                                     text="OUTILS RAPIDES"))
+            x += taille + ecart
+
+    # --- pictos PIL des outils rapides (dessinés 4x, réduits LANCZOS) ---
+    FOND_TUILE = (232, 236, 253, 255)      # #e8ecfd
+    ENCRE = (88, 104, 245, 255)            # ACCENT
+
+    def _icone_pil(self, x, y, taille, dessinateur, action=None):
+        """Tuile PIL antialiasée : fond arrondi + picto dessiné."""
+        ech = 4
+        cote = taille * ech
+        img = Image.new("RGBA", (cote, cote), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((0, 0, cote - 1, cote - 1), cote // 4,
+                            fill=self.FOND_TUILE)
+        dessinateur(d, cote)
+        photo = ImageTk.PhotoImage(img.resize((taille, taille), Image.LANCZOS))
+        if not hasattr(self, "_icones_pil"):
+            self._icones_pil = []
+        self._icones_pil.append(photo)   # anti-GC
+        identifiant = self.canvas.create_image(x + taille // 2,
+                                               y + taille // 2, image=photo)
+        if action:
+            self._cible((identifiant,), action)
+        return identifiant
+
+    def _dess_engrenage(self, d, s):
+        """Engrenage : 8 dents + corps + perçage."""
+        import math as _m
+        cx = cy = s / 2
+        r_dents, r_corps, r_trou = s * .32, s * .24, s * .10
+        for i in range(8):
+            a = _m.radians(i * 45)
+            rm = (r_dents + r_corps) / 2
+            tx, ty = cx + rm * _m.cos(a), cy + rm * _m.sin(a)
+            large, haut = s * .15, s * .11
+            ca, sa = _m.cos(a), _m.sin(a)
+            points = []
+            for (dx, dy) in ((-large / 2, -haut / 2), (large / 2, -haut / 2),
+                             (large / 2, haut / 2), (-large / 2, haut / 2)):
+                points.append((tx + dx * ca - dy * sa,
+                               ty + dx * sa + dy * ca))
+            d.polygon(points, fill=self.ENCRE)
+        d.ellipse((cx - r_corps, cy - r_corps, cx + r_corps, cy + r_corps),
+                  fill=self.ENCRE)
+        d.ellipse((cx - r_trou, cy - r_trou, cx + r_trou, cy + r_trou),
+                  fill=self.FOND_TUILE)
+
+    def _dess_plus(self, d, s):
+        """Croix épaisse à bouts arrondis (ajouter / préparer)."""
+        e, l = s * .18, s * .58
+        c = s / 2
+        d.rounded_rectangle((c - l / 2, c - e / 2, c + l / 2, c + e / 2),
+                            e / 2, fill=self.ENCRE)
+        d.rounded_rectangle((c - e / 2, c - l / 2, c + e / 2, c + l / 2),
+                            e / 2, fill=self.ENCRE)
+
+    def _dess_page(self, d, s):
+        """Page de journal : bloc texte + lignes en creux."""
+        d.rounded_rectangle((s * .26, s * .14, s * .74, s * .86), s * .06,
+                            fill=self.ENCRE)
+        for i, (x1, x2) in enumerate(((.34, .66), (.34, .66),
+                                      (.34, .56))):
+            ly = s * (.34 + .16 * i)
+            d.rounded_rectangle((s * x1, ly, s * x2, ly + s * .05),
+                                s * .025, fill=self.FOND_TUILE)
+
+    def _dess_livre(self, d, s):
+        """Livre ouvert : deux pages séparées par la reliure."""
+        d.rounded_rectangle((s * .16, s * .20, s * .485, s * .80), s * .05,
+                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .515, s * .20, s * .84, s * .80), s * .05,
+                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .25, s * .32, s * .41, s * .36), s * .02,
+                            fill=self.FOND_TUILE)
+        d.rounded_rectangle((s * .59, s * .32, s * .75, s * .36), s * .02,
+                            fill=self.FOND_TUILE)
+
+    def _dess_segments(self, d, s):
+        """Écran à 7 segments affichant 8 8 (écran du boîtier)."""
+        d.rounded_rectangle((s * .12, s * .26, s * .88, s * .74), s * .07,
+                            fill=self.ENCRE)
+        e = s * .035
+        for dx in (.38, .62):
+            x1, x2 = s * (dx - .10), s * (dx + .10)
+            y1, ym, y2 = s * .34, s * .48, s * .62
+            for yy in (y1, ym, y2):
+                d.rounded_rectangle((x1, yy - e / 2, x2, yy + e / 2),
+                                    e / 2, fill=self.FOND_TUILE)
+            for xx in (x1, x2):
+                d.rounded_rectangle((xx - e / 2, y1, xx + e / 2, ym),
+                                    e / 2, fill=self.FOND_TUILE)
+                d.rounded_rectangle((xx - e / 2, ym, xx + e / 2, y2),
+                                    e / 2, fill=self.FOND_TUILE)
+
+    def _dess_oeil(self, d, s):
+        """Œil (vidéosurveillance)."""
+        d.ellipse((s * .14, s * .32, s * .86, s * .68),
+                  outline=self.ENCRE, width=int(s * .06))
+        r = s * .10
+        d.ellipse((s / 2 - r, s / 2 - r, s / 2 + r, s / 2 + r),
+                  fill=self.ENCRE)
+
+    def _dess_image(self, d, s):
+        """Photo : cadre + soleil + montagne en creux."""
+        d.rounded_rectangle((s * .16, s * .20, s * .84, s * .80), s * .07,
+                            fill=self.ENCRE)
+        r = s * .07
+        d.ellipse((s * .28 - r, s * .34 - r, s * .28 + r, s * .34 + r),
+                  fill=self.FOND_TUILE)
+        d.polygon(((s * .24, s * .72), (s * .44, s * .48),
+                   (s * .60, s * .72)), fill=self.FOND_TUILE)
+        d.polygon(((s * .50, s * .72), (s * .64, s * .56),
+                   (s * .78, s * .72)), fill=self.FOND_TUILE)
+
+    def _dess_lecture(self, d, s):
+        """Bouton lecture (vidéos Discord)."""
+        d.rounded_rectangle((s * .18, s * .18, s * .82, s * .82), s * .12,
+                            fill=self.ENCRE)
+        d.polygon(((s * .42, s * .34), (s * .42, s * .66),
+                   (s * .70, s * .50)), fill=self.FOND_TUILE)
+
+    def _dess_disquette(self, d, s):
+        """Disquette (lanceur)."""
+        d.rounded_rectangle((s * .16, s * .16, s * .84, s * .84), s * .06,
+                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .36, s * .16, s * .68, s * .38), 0,
+                            fill=self.FOND_TUILE)
+        d.rounded_rectangle((s * .58, s * .20, s * .63, s * .34), 0,
+                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .28, s * .50, s * .72, s * .84), s * .02,
+                            fill=self.FOND_TUILE)
+        d.rounded_rectangle((s * .33, s * .58, s * .67, s * .61), s * .015,
+                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .33, s * .65, s * .67, s * .68), s * .015,
+                            fill=self.ENCRE)
 
     def _lire_version(self):
         """Version et date affichées en bas à droite : lues dans les
