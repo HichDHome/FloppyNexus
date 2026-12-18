@@ -60,7 +60,9 @@ def texte_fluide(label, marge=36):
         except Exception:
             pass
     try:
-        label.master.bind("<Configure>", adapte)
+        # add="+" : plusieurs labels partagent le même conteneur — sans ça,
+        # chaque bind remplace le précédent et une seule note s'adapte.
+        label.master.bind("<Configure>", adapte, add="+")
         label.after_idle(adapte)
     except Exception:
         pass
