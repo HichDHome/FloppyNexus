@@ -36,6 +36,7 @@ DOSSIER = Path(__file__).resolve().parent
 CHEMIN_SERVICE = DOSSIER / "midi-nexus.py"
 URL_ETAT = "http://127.0.0.1:8416/etat"
 FICHIER_LEARN = Path(os.environ.get("TEMP", os.path.expanduser("~"))) / "ziskbit_midi_learn.json"
+FICHIER_GEOMETRIE = DOSSIER / "volets-geometrie.json"
 
 BG = "#eff1f7"
 PANEL = "#ffffff"
@@ -200,10 +201,31 @@ class EtatPartage:
         """Identifiants des contrôleurs, dans l'ordre des layouts chargés."""
         return list(charger_layouts().keys())
 
+    def geometries_sauvegardees(self):
+        """Positions et tailles des volets mémorisées à la fermeture."""
+        try:
+            donnees = json.loads(FICHIER_GEOMETRIE.read_text(encoding="utf-8"))
+            return donnees if isinstance(donnees, dict) else {}
+        except Exception:
+            return {}
+
+    def sauvegarder_geometrie(self, fen):
+        """Mémorise la position et la taille du volet avant de le fermer,
+        pour les retrouver à la réouverture."""
+        try:
+            geometries = self.geometries_sauvegardees()
+            geometries[fen.identifiant] = fen.fenetre.winfo_geometry()
+            FICHIER_GEOMETRIE.write_text(
+                json.dumps(geometries, ensure_ascii=False, indent=2),
+                encoding="utf-8")
+        except Exception:
+            pass
+
     def fermer_volet(self, fen):
         """Ferme UN SEUL volet (le sien et ses Paramètres), sans toucher
         aux autres contrôleurs. Le processus ne s'arrête que quand le
         dernier volet est fermé."""
+        self.sauvegarder_geometrie(fen)
         if fen in self.fenetres:
             self.fenetres.remove(fen)
         try:
@@ -219,6 +241,7 @@ class EtatPartage:
 
     def fermer_tout(self):
         for fen in self.fenetres:
+            self.sauvegarder_geometrie(fen)
             try:
                 fen.deck = midi_nexus.charger_deck()
             except Exception:
@@ -2598,6 +2621,17 @@ def main():
                          lambda f=fen: partage.fermer_volet(f))
     maitre.update_idletasks()
     _placer_volets(maitre, partage)
+    # Retrouver la position et la taille mémorisées à la dernière fermeture
+    # de chaque volet (la disposition automatique ne s'applique qu'aux
+    # contrôleurs jamais fermés).
+    geometries = partage.geometries_sauvegardees()
+    for fen in partage.fenetres:
+        geo = geometries.get(fen.identifiant)
+        if geo:
+            try:
+                fen.fenetre.geometry(geo)
+            except Exception:
+                pass
     # La première fenêtre pilote le service et la boucle de rafraîchissement
     # (replanifiée sur la maître, voir _poll).
     premier = partage.fenetres[0]
