@@ -230,7 +230,7 @@ class VoletMidi:
         nom = self.layout.get("name") or identifiant_appareil
         root.title(f"Ziskbit · MIDI — {nom}")
         root.configure(bg=BG)
-        root.minsize(760, 620)
+        root.minsize(560, 480)
         _iconer(root, "ziskbit-midi.ico", "Ziskbit.MIDI")
 
         parent = interface.volet_defilant(root)
@@ -300,20 +300,24 @@ class VoletMidi:
         self.statut = tk.Label(c, text="Vérification du service...", bg=PANEL, fg=MUTED,
                                font=("Segoe UI", 9), anchor="w", justify="left")
         self.statut.pack(anchor="w", pady=(4, 8))
+        interface.texte_fluide(self.statut)
         boutons = tk.Frame(c, bg=PANEL)
-        boutons.pack(anchor="w")
+        boutons.pack(anchor="w", fill="x")
+        ajouter_bouton = interface.rangee_fluide(boutons)
         self.bouton_service = PillButton(boutons, "Arrêter le service", self._basculer_service, "quiet")
-        self.bouton_service.pack(side="left", padx=(0, 8))
+        ajouter_bouton(self.bouton_service)
         self.bouton_actualiser = PillButton(boutons, "Actualiser le matériel", self._actualiser_materiel, "quiet")
-        self.bouton_actualiser.pack(side="left", padx=(0, 8))
+        ajouter_bouton(self.bouton_actualiser)
         self.bouton_guide = PillButton(boutons, "Guide", self._ouvrir_guide, "quiet")
-        self.bouton_guide.pack(side="left", padx=(0, 8))
+        ajouter_bouton(self.bouton_guide)
         self.bouton_pastilles = PillButton(boutons, "Pastilles…", self._fenetre_pastilles, "quiet")
-        self.bouton_pastilles.pack(side="left", padx=(0, 8))
+        ajouter_bouton(self.bouton_pastilles)
         self.bouton_learn = PillButton(boutons, "Apprendre un contrôle (MIDI Learn)", self._basculer_learn, "accent")
-        self.bouton_learn.pack(side="left")
-        tk.Label(c, text="Appuie sur le pad ou le fader à assigner : il est capté au vol, puis tu choisis son action.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(6, 0))
+        ajouter_bouton(self.bouton_learn)
+        note_learn = tk.Label(c, text="Appuie sur le pad ou le fader à assigner : il est capté au vol, puis tu choisis son action.",
+                              bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
+        note_learn.pack(anchor="w", pady=(6, 0))
+        interface.texte_fluide(note_learn)
 
     def _bande_controles(self, parent):
         bande = RoundedPanel(parent)
@@ -328,9 +332,11 @@ class VoletMidi:
             bouton = PillButton(ligne, f"Banque {b}", lambda bb=b: self._choisir_banque(bb), "quiet", width=92)
             bouton.pack(side="left", padx=3)
             self.boutons_banques[b] = bouton
-        tk.Label(c, text="Le profil des fenêtres (OBS, DAW...) reste automatique : dès qu'une application "
-                         "connue est au premier plan, ses mappings passent devant la banque.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(6, 0))
+        note_profils = tk.Label(c, text="Le profil des fenêtres (OBS, DAW...) reste automatique : dès qu'une application "
+                                        "connue est au premier plan, ses mappings passent devant la banque.",
+                                bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
+        note_profils.pack(anchor="w", pady=(6, 0))
+        interface.texte_fluide(note_profils)
         ligne_sortie = tk.Frame(c, bg=PANEL)
         ligne_sortie.pack(anchor="w", pady=(8, 0))
         tk.Label(ligne_sortie, text="Sortie MIDI (FL Studio, DAW…) :", bg=PANEL, fg=TEXT,
@@ -338,9 +344,11 @@ class VoletMidi:
         self.combo_sortie = ttk.Combobox(ligne_sortie, state="readonly", width=36)
         self.combo_sortie.pack(side="left")
         self.combo_sortie.bind("<<ComboboxSelected>>", self._choisir_sortie)
-        tk.Label(c, text="Choisis un port virtuel loopMIDI : tous les messages du contrôleur y sont retransmis, "
-                         "et FL Studio continue de tout recevoir en parallèle des mappings Ziskbit.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
+        note_sortie = tk.Label(c, text="Choisis un port virtuel loopMIDI : tous les messages du contrôleur y sont retransmis, "
+                                       "et FL Studio continue de tout recevoir en parallèle des mappings Ziskbit.",
+                               bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
+        note_sortie.pack(anchor="w", pady=(4, 0))
+        interface.texte_fluide(note_sortie)
         ligne_port = tk.Frame(c, bg=PANEL)
         ligne_port.pack(anchor="w", pady=(8, 0))
         tk.Label(ligne_port, text="Port MIDI de ce contrôleur :", bg=PANEL, fg=TEXT,
@@ -348,10 +356,13 @@ class VoletMidi:
         self.combo_port = ttk.Combobox(ligne_port, state="readonly", width=36)
         self.combo_port.pack(side="left")
         self.combo_port.bind("<<ComboboxSelected>>", self._choisir_port_appareil)
-        tk.Label(c, text="Laisse « automatique » : Ziskbit reconnaît seul les ports du matériel. "
-                         "Si ton contrôleur arrive par un port inattendu (ex : interface audio, "
-                         "MIDI Control Center d'Arturia), sélectionne-le ici.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 0))
+        note_port = tk.Label(c, text="Laisse « automatique » : Ziskbit reconnaît seul les ports du matériel. "
+                                     "Si ton contrôleur arrive par un port inattendu (ex : interface audio, "
+                                     "MIDI Control Center d'Arturia), sélectionne-le ici.",
+                             bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
+        note_port.pack(anchor="w", pady=(4, 0))
+        interface.texte_fluide(note_port)
+
     def _volet_appareil(self, parent, identifiant, layout):
         nom = layout.get("name") or identifiant
         panneau = RoundedPanel(parent)
@@ -997,9 +1008,11 @@ class VoletMidi:
         self.combo_vue = ttk.Combobox(ligne_vue, textvariable=self.vue_var, state="readonly", width=32)
         self.combo_vue.pack(side="left")
         self.combo_vue.bind("<<ComboboxSelected>>", lambda _e: self._maj_tout())
-        tk.Label(c, text="Un profil ne s'active que lorsque cette application est au premier plan ; "
-                         "une banque (A/B) est active en permanence.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
+        note_vues = tk.Label(c, text="Un profil ne s'active que lorsque cette application est au premier plan ; "
+                                     "une banque (A/B) est active en permanence.",
+                             bg=PANEL, fg=MUTED, font=("Segoe UI", 8))
+        note_vues.pack(anchor="w")
+        interface.texte_fluide(note_vues)
 
         grille = tk.Frame(c, bg=PANEL)
         grille.pack(fill="x", pady=(8, 0))
@@ -1048,8 +1061,9 @@ class VoletMidi:
         self.bouton_suggestions = PillButton(ligne_detail, "Suggestions…", self._choisir_suggestions, "quiet", height=30)
         self.bouton_suggestions.grid(row=0, column=1, padx=(6, 0))
 
-        self.aide_type = tk.Label(c, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=860, justify="left")
+        self.aide_type = tk.Label(c, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), justify="left")
         self.aide_type.pack(anchor="w", pady=(6, 2))
+        interface.texte_fluide(self.aide_type, marge=40)
 
         # --- options avancées, repliées par défaut ------------------------
         self.bascule_options = tk.Label(c, text="▸  Plus d'options", bg=PANEL, fg=TEXT,
@@ -2336,9 +2350,16 @@ def main():
     root = tk.Tk()
     partage = EtatPartage()
     geometries, hauteur = _geometries_volets(root)
+    # Responsive : jamais plus large/haut que l'écran actuel, et chaque
+    # fenêtre reste entièrement visible (pas de débordement à droite).
+    ecran_w = root.winfo_screenwidth()
+    ecran_h = root.winfo_screenheight()
+    hauteur = min(hauteur, ecran_h - 20)
     x = 10
     for indice, identifiant in enumerate(partage.deck_layouts()):
         largeur = geometries.get(identifiant, min(1320, max(980, root.winfo_screenwidth() // 2 - 40)))
+        largeur = max(560, min(largeur, ecran_w - 20))
+        x = max(5, min(x, ecran_w - largeur - 5))
         if indice == 0:
             fenetre = root
             root.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
