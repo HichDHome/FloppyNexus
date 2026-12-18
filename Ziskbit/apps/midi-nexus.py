@@ -51,6 +51,11 @@ SEUIL_GIGUE_CC = 6
 # des encodeurs fatigués ne déclenchent plus rien, un vrai geste si.
 SEJOUR_EVEIL_CC = 2.0
 SEUIL_REVEIL_CC = 16
+# Les faders (vraies languettes physiques, ex Trigger Finger Pro) ne giguent
+# pas : seuils quasi nuls pour ne jamais gêner leur course. Les extrêmes
+# (0 et 127) passent en plus toujours, quel que soit le contrôle.
+SEUIL_GIGUE_FADER = 1
+SEUIL_REVEIL_FADER = 2
 
 try:
     import mido
@@ -1113,6 +1118,14 @@ class MoteurMidi:
     def __init__(self):
         self.layouts = charger_layouts()
         self.signatures = signatures_par_appareil(self.layouts)
+        # (identifiant_appareil, control_id) -> genre (« fader », « knob »…),
+        # pour adapter la zone morte au type de contrôle.
+        self.kinds = {}
+        for ident, layout in self.layouts.items():
+            for ctrl in layout.get("controls", []):
+                cid = ctrl.get("id")
+                if cid:
+                    self.kinds[(ident, cid)] = str(ctrl.get("kind", "")).lower()
         self.deck = charger_deck()
         self.ports = {}
         self.derniere_valeur_cc = {}
@@ -1278,14 +1291,23 @@ class MoteurMidi:
         if msg.type == "control_change":
             cle = (port, signature)
             maintenant = time.monotonic()
+            if self.kinds.get((identifiant, control_id)) == "fader":
+                # Un vrai fader ne gigue pas : zone morte quasi nulle pour
+                # préserver sa course complète (haut et bas atteignables).
+                seuil_gigue, seuil_reveil = SEUIL_GIGUE_FADER, SEUIL_REVEIL_FADER
+            else:
+                seuil_gigue, seuil_reveil = SEUIL_GIGUE_CC, SEUIL_REVEIL_CC
             eveille = maintenant - self.derniere_valeur_cc_quand.get(cle, 0.0) < SEJOUR_EVEIL_CC
-            seuil = SEUIL_GIGUE_CC if eveille else SEUIL_REVEIL_CC
+            seuil = seuil_gigue if eveille else seuil_reveil
             avant = self.derniere_valeur_cc.get(cle)
-            if avant is not None and abs(msg.value - avant) < seuil:
+            if (avant is not None and abs(msg.value - avant) < seuil
+                    and msg.value not in (0, 127)):
                 # Gigue / dérive de potentiomètre usé : variation trop faible
                 # par rapport à la dernière valeur émise, on ne bouge rien
                 # (ni activité, ni actions continues) mais le message reste
-                # dans le journal de diagnostic.
+                # dans le journal de diagnostic. Les extrêmes (0 et 127)
+                # passent toujours : le haut et le bas de course doivent
+                # rester atteignables malgré la zone morte.
                 return
             self.derniere_valeur_cc[cle] = msg.value
             self.derniere_valeur_cc_quand[cle] = maintenant
