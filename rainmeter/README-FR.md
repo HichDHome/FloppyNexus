@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.34
+
+- **Bouton « Vidéos Discord »** dans les outils rapides (nouvelle rangée) : ouvre la fenêtre qui partage les vidéos du téléphone via une adresse HTTPS — le lien d'une vidéo collé dans Discord s'y lit avec un lecteur intégré, sans la limite des 25 Mo. L'info-bulle du bouton résume le principe ; un bouton **« Comment ça marche ? »** dans la fenêtre explique le chemin complet (Syncthing → import photos → dossier du serveur → tunnel → lien Discord).
+
 ## Nouveautés v1.16.33
 
 - **Panneau plus réactif** : le rythme du skin passe de 1 à 4 mises à jour par seconde (Update=250). Les faders MIDI réagissent en ~0,25 s au lieu d'une seconde, la carte C411 et le stockage rafraîchissent toutes les ~4 s au lieu de 15 s, CPU/GPU/RAM toutes les 0,75 s. Coût CPU mesuré : négligeable (< 0,1 %).

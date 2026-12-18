@@ -1,5 +1,23 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Vidéos du téléphone dans Discord
+
+Nouvelle app « Ziskbit · Vidéos Discord » : une petite fenêtre partage le
+dossier des vidéos du téléphone (exporté par l'import `photos.py`, champ
+`videos_export`) via un tunnel HTTPS Cloudflare. Le lien d'une vidéo collé
+dans Discord s'y lit avec un lecteur intégré — sans la limite des 25 Mo.
+
+- `videosdiscord_gui.py` + `videosdiscord-serveur.py` : fenêtre unique
+  (Démarrer/Arrêter, adresse publique, « Copier le lien » par vidéo,
+  téléchargement de cloudflared au premier lancement, guide
+  « Comment ça marche ? »). Config locale `videosdiscord.json`
+  (hors dépôt, créée au premier lancement).
+- Panneau Rainmeter v1.16.34 : bouton « Vidéos Discord » dans les
+  outils rapides, avec info-bulle résumant le principe ; action
+  `videosdiscord` dans `Launch.py`, disquette dédiée.
+- Le dossier servi est un chemin générique (`\\SERVEUR\P\...`) :
+  adapte-le dans `videosdiscord.json` après le premier lancement.
+
 ## 18 décembre 2026 — Documentation : vidéosurveillance, écran du boîtier, services
 
 Le README décrivait mal trois pans entiers du projet ; ils ont désormais
