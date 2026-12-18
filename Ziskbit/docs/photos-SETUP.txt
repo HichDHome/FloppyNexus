@@ -62,3 +62,22 @@ IMPORTANT :
 - Les photos HEIC sont acceptees ; les miniatures de l'album sont en JPEG.
 - Les videos sont copiees, mais n'ont pas de miniature.
 - Pour ajouter un autre dossier source (OneDrive, etc.), modifier photos.json.
+
+EXPORT DES VIDEOS VERS LE SERVEUR :
+
+   Chaque video importee est aussi copiee A PLAT (sans sous-dossiers)
+   dans le dossier indique par "videos_export" de photos.json :
+      "videos_export": "\\\\HICHEM\\P\\Captures\\vidéo smartphone"
+
+   Utilite : ce dossier est servi par le petit serveur de fichiers
+   (video-server-discord) via un tunnel HTTPS. Un lien direct vers un
+   .mp4 posté dans Discord s'y affiche avec un lecteur integre, sans
+   passer par la limite des 25 Mo d'upload de Discord.
+
+   - Mettre "" dans "videos_export" pour desactiver l'export.
+   - Si le serveur est eteint, l'import continue quand meme : la video
+     reste dans la phototheque et l'export raté est note dans
+     %TEMP%\photos.log ("export video impossible").
+   - La deduplication s'applique aussi a l'export : une video deja
+     connue n'est jamais copiee une deuxieme fois.
+

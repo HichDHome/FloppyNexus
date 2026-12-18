@@ -11,6 +11,7 @@
     }
   ],
   "destination": "%USERPROFILE%\\Pictures\\Phototheque",
+  "videos_export": "\\\\HICHEM\\P\\Captures\\vidéo smartphone",
   "open_album": true,
   "webdav_ajoute": true
 }

@@ -58,6 +58,9 @@ DEFAULT_CONFIG_DATA = {
         {"path": r"T:\Pictures\Screenshots", "subfolder": "Captures"},
     ],
     "destination": r"%USERPROFILE%\Pictures\Phototheque",
+    # Export des videos vers un dossier du serveur ("" pour desactiver).
+    # Chaque video importee est aussi copiee a plat dans ce dossier.
+    "videos_export": "",
     "open_album": True,
 }
 
@@ -168,6 +171,7 @@ def load_config(path: Path) -> dict:
             sources.append(chemin_etendu(source))
     data["sources"] = sources
     data["destination"] = chemin_etendu(data.get("destination", ""))
+    data["videos_export"] = chemin_etendu(data.get("videos_export", "") or "")
     return data
 
 
@@ -494,6 +498,7 @@ def info_source(source) -> tuple[Path, str]:
 
 def run_import(config: dict, gui: bool = True) -> int:
     destination = Path(config.get("destination", ""))
+    videos_export = str(config.get("videos_export", "") or "")
     extensions = IMAGE_EXTS | VIDEO_EXTS
     open_album = bool(config.get("open_album", True))
 
@@ -594,6 +599,18 @@ def run_import(config: dict, gui: bool = True) -> int:
                         thumb_path = destination / ".thumbs" / f"{digest}.jpg"
                         if not thumb_path.exists():
                             make_thumbnail(target, thumb_path)
+                    elif videos_export:
+                        # Export video vers le dossier du serveur (a plat).
+                        # En cas d'echec (serveur eteint, partage absent),
+                        # l'import continue : la video reste dans la phototheque.
+                        try:
+                            export_dir = Path(videos_export)
+                            export_dir.mkdir(parents=True, exist_ok=True)
+                            export_target = unique_target(export_dir, path.name)
+                            shutil.copy2(path, export_target)
+                            log(f"    video exportee vers {export_target}")
+                        except OSError as exc:
+                            log(f"  ! export video impossible vers {videos_export} : {exc}")
 
                     dest_rel = str(target.relative_to(destination))
                     known_hashes[digest] = dest_rel
