@@ -769,11 +769,18 @@ def details_recherche(result_id: str) -> dict:
     except Exception as exc:
         return {"ok": False, "message": f"Détails indisponibles : {exc}"}
     desc = str(data.get("description") or "")
+    # Affiche : 1re image absolue de la description, hors portraits d'acteurs
+    # (/face/) et drapeaux (flagcdn). Ça couvre l'affiche TMDB des films/séries
+    # et les pochettes des albums (Qobuz, Discogs…).
+    images = re.findall(r'<img[^>]+src="([^"]+)"', desc)
     affiche = ""
-    for source in re.findall(r'src="(https://image\.tmdb\.org[^"]+)"', desc):
-        if "/face/" not in source:  # les portraits d'acteurs ne font pas l'affiche
-            affiche = source
-            break
+    for source in images:
+        if not source.startswith("http"):
+            continue  # /uploads/… : captures du téléverseur (tracklist…)
+        if "/face/" in source or "flagcdn" in source:
+            continue
+        affiche = source
+        break
     texte = re.sub(r"<br\s*/?>", "\n", desc)
     texte = re.sub(r"<[^>]+>", " ", texte)
     texte = re.sub(r"[ \t]+", " ", texte)
