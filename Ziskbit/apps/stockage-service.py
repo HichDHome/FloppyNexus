@@ -532,10 +532,18 @@ class ServiceHandler(BaseHTTPRequestHandler):
         if path == "/":
             self._send(200, PAGE_ADMIN.encode("utf-8"), "text/html; charset=utf-8")
         elif path == "/donnees":
+            # Seuil relu à chaque demande : le réglage « Alerte disque »
+            # dans Paramètres → Réseau s'applique sans redémarrage
+            # (simple lecture d'un petit JSON local).
+            try:
+                seuil_alerte = charger_config().get(
+                    "seuil_alerte", self.config.get("seuil_alerte", SEUIL_DEFAUT))
+            except Exception:
+                seuil_alerte = self.config.get("seuil_alerte", SEUIL_DEFAUT)
             resultats = mesures(self.config["disques"])
             self._json(
                 200,
-                {"ok": True, "disques": resultats, "slots": SLOTS_SKIN, "seuil": self.config.get("seuil_alerte", SEUIL_DEFAUT)},
+                {"ok": True, "disques": resultats, "slots": SLOTS_SKIN, "seuil": seuil_alerte},
             )
         elif path == "/stockage":
             self._send(

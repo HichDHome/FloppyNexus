@@ -59,8 +59,14 @@ CONFIG_DEFAUT = {
     # Taille minimale des boîtes détectées (en % de la hauteur de l'image) :
     # élimine les fausses détections minuscules au loin (rue, artefacts).
     "taille_personne_min": 8,
-    "taille_animal_min": 5,
     "taille_vehicule_min": 15,
+    # Reconnaissance des animaux : activation, taille minimale des boîtes
+    # (en % de la hauteur de l'image), classement d'espèce (2e modèle) et
+    # passe araignée. Tout est réglable depuis Paramètres → Caméra.
+    "animaux_actif": True,
+    "taille_animal_min": 5,
+    "animaux_especes": True,
+    "animaux_araignees": True,
 }
 
 # Groupes d'objets COCO qui déclenchent l'enregistrement.
@@ -461,6 +467,10 @@ class Surveillant:
 
         reseau = self.charger_modele()
         confiance_min = float(config.get("confiance_detection", 0.45))
+        # Options de reconnaissance des animaux (Paramètres → Caméra).
+        animaux_actif = bool(config.get("animaux_actif", True))
+        animaux_araignees = animaux_especes and bool(
+            config.get("animaux_araignees", True))
         sensibilite = max(1, min(20, int(config.get("sensibilite", 6))))
         ratio_mouvement = 0.002 + (sensibilite - 1) * 0.004
         avance = max(0, int(config.get("avance_secondes", 3)))
@@ -490,7 +500,13 @@ class Surveillant:
         derniere_purge = time.time()
 
         # 2e étage : précision d'espèce (oiseaux, araignées, races).
-        cls_reseau, etiquettes = self.charger_classificateur()
+        # Charge le classificateur seulement si la reconnaissance d'espèce
+        # est demandée (économie de mémoire et de CPU sinon).
+        animaux_especes = bool(config.get("animaux_especes", True))
+        if animaux_especes:
+            cls_reseau, etiquettes = self.charger_classificateur()
+        else:
+            cls_reseau, etiquettes = None, None
         self.etiquettes = etiquettes
         if cls_reseau is not None:
             journaliser("Classificateur d'espèce chargé (oiseaux, araignées, races)")
@@ -563,7 +579,8 @@ class Surveillant:
                         hauteur_pct = h / 416.0 * 100
                         if identifiant in PERSONNE and hauteur_pct >= tailles_min["presence"]:
                             groupes.add("presence")
-                        elif identifiant in ANIMAUX and hauteur_pct >= tailles_min["animaux"]:
+                        elif identifiant in ANIMAUX and animaux_actif \
+                                and hauteur_pct >= tailles_min["animaux"]:
                             groupes.add("animaux")
                             if meilleur_animal is None or confiance > meilleur_animal[0]:
                                 meilleur_animal = (confiance, identifiant, cx, cy, l, h)
@@ -575,8 +592,10 @@ class Surveillant:
 
                     # Passe « araignée » : gros plan de mouvement sans aucun
                     # objet connu (les araignées ne sont pas dans le modèle
-                    # YOLO ; le classificateur, lui, les connaît).
-                    if cls_reseau is not None and not groupes and seuillee is not None:
+                    # YOLO ; le classificateur, lui, les connaît). Coupable
+                    # par l'option « espèces » et l'option « araignées ».
+                    if (cls_reseau is not None and animaux_araignees
+                            and not groupes and seuillee is not None):
                         zone = self.plus_grosse_zone_mouvement(seuillee, image)
                         if zone is not None:
                             etiquette, proba = self.preciser(cls_reseau, image, zone)
@@ -588,7 +607,8 @@ class Surveillant:
 
                     # Précision d'espèce : le classificateur regarde la
                     # plus grosse détection d'animal de près.
-                    if cls_reseau is not None and "animaux" in groupes and meilleur_animal:
+                    if (cls_reseau is not None and animaux_especes
+                            and "animaux" in groupes and meilleur_animal):
                         _conf, _gid, cx, cy, l, h = meilleur_animal
                         l_img, h_img = image.shape[1], image.shape[0]
                         zone = ((cx - l / 2) * l_img / 416.0 - l * l_img / 416.0 * 0.25,
