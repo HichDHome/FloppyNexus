@@ -1,5 +1,24 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Documentation : vidéosurveillance, écran du boîtier, services
+
+Le README décrivait mal trois pans entiers du projet ; ils ont désormais
+leur place :
+
+- **Vidéosurveillance** (nouvelle section) : `camera-surveillance.py` —
+  détection YOLOv8n sur CPU (personne / animal / véhicule arrêté),
+  pré-filtre par différence d'images, mémoire d'attente des clips,
+  purge automatique, réglages du volet Configuration, identifiants
+  RTSP chiffrés (DPAPI).
+- **Écran du boîtier** (section étendue) : remplacement de l'application
+  MARS GAMING par `lcd-soeyi.py` (USB HID, LibreHardwareMonitor +
+  nvidia-smi), zones de l'écran, outil de réglage `ecran-boitier_gui.py`,
+  tâche constructeur à laisser désactivée.
+- **Services** : `ziskbit-services.py` (le superviseur qui fusionne
+  stockage + NFC + MIDI + caméra dans un processus), `notifications.py`
+  et `surcouche.py` apparaissent dans la structure du dépôt, ainsi que
+  `migration_appdata.py` et `nfc-playnite-export.ps1` côté développement.
+
 ## 18 décembre 2026 — Un seul processus pour quatre services (RAM)
 
 `ziskbit-services.py` fusionne les quatre services Python (Gestion réseau,

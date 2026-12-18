@@ -16,13 +16,14 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 6. [Le téléphone comme disque réseau](#le-téléphone-comme-disque-réseau)
 7. [Le volet MIDI : contrôleurs en lanceurs physiques](#le-volet-midi--contrôleurs-en-lanceurs-physiques)
 8. [Panneau Rainmeter et applications de bureau](#panneau-rainmeter-et-applications-de-bureau)
-9. [Les volets en images](#les-volets-en-images)
-10. [Configuration et journaux](#configuration-et-journaux)
-11. [Sécurité et vie privée](#sécurité-et-vie-privée)
-12. [Dépannage](#dépannage)
-13. [Structure du dépôt](#structure-du-dépôt)
-14. [Pistes et idées d'améliorations à venir](#pistes-et-idées-daméliorations-à-venir)
-15. [Journal des changements](CHANGEMENTS.md)
+9. [Vidéosurveillance : la caméra du portail](#vidéosurveillance--la-caméra-du-portail)
+10. [Les volets en images](#les-volets-en-images)
+11. [Configuration et journaux](#configuration-et-journaux)
+12. [Sécurité et vie privée](#sécurité-et-vie-privée)
+13. [Dépannage](#dépannage)
+14. [Structure du dépôt](#structure-du-dépôt)
+15. [Pistes et idées d'améliorations à venir](#pistes-et-idées-daméliorations-à-venir)
+16. [Journal des changements](CHANGEMENTS.md)
 
 ---
 
@@ -282,7 +283,7 @@ Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni 
 | Surveillance C411 | `c411_gui.py` | Surveillances (titres à télécharger tout seuls), rangement dans tes catégories qBittorrent, vitesse qBittorrent en direct (Ko/s, Mo/s, Go/s) |
 | Gestion réseau | `stockage_gui.py` | Disques réseau et locaux : ajout/ordre/suppression, double-clic → Explorateur, ⏏ déconnexion, 🔗 montage d'une lettre, 🔍 plus gros dossiers, ⚡ réveil serveur (Wake-on-LAN), panneau santé |
 | Configuration | `configuration_gui.py` | Réglages transverses : météo du skin (code postal → commune), adresse MAC du réveil serveur (Wake-on-LAN), **bulles de notification activables/désactivables par service** (lanceur, gestion réseau, téléphone, photos, MIDI, C411, NFC — avec bulle de test), **surveillance caméra IP** (activation, flux, dossiers, sensibilité, conservation, démarrage auto) |
-| Surveillance caméra | `camera-surveillance.py` (service caché) | Enregistre des clips quand la caméra du portail voit une **personne**, un **animal** (dossier séparé `animaux`) ou un **véhicule arrêté** — une voiture qui passe ne déclenche rien ; réglages dans le volet Configuration |
+| Surveillance caméra | `camera-surveillance.py` (service caché) | Enregistre des clips quand la caméra du portail voit une **personne**, un **animal** (dossier séparé `animaux`) ou un **véhicule arrêté** — une voiture qui passe ne déclenche rien ; tout est détaillé dans [Vidéosurveillance](#vidéosurveillance--la-caméra-du-portail) |
 | MIDI | `midi_gui.py` | Contrôleurs MIDI en lanceurs physiques — réplique photo-réaliste, actions, banques, couleurs : tout est détaillé dans [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) |
 
 Trois **services locaux** alimentent les jauges du panneau (processus Python cachés, écoutant uniquement sur `127.0.0.1`) :
@@ -291,7 +292,32 @@ Trois **services locaux** alimentent les jauges du panneau (processus Python cac
 - **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI ; voit [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) pour les actions, banques, profils et la surcouche visuelle.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `lance-silencieux.exe` + `stockage-service.py` (raccourci créé dans `shell:startup` par l'installeur, option « Démarrage automatique ») : le service — et donc l'écran du boîtier — se lance à l'ouverture de la session. Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**. Il pilote aussi l'**écran du boîtier** (module `lcd-soeyi.py` : températures CPU/GPU et fréquence CPU écrites une fois par seconde en USB HID, en remplacement de l'application MARS GAMING — tutoriel 15), réglable dans l'outil **Écran du boîtier** (`ecran-boitier_gui.py` : contenu de chaque zone, test « 88 », marche/arrêt, état en direct).
 
+**Un seul processus pour les services** (`ziskbit-services.py`) : stockage (8415), NFC (48721), MIDI (8416) et la surveillance caméra tournent désormais dans **un même processus supervisé** au lieu de quatre interpréteurs Python séparés — environ **4 × 30 Mo de RAM économisés** pour le même travail. Chaque service garde son port, son serveur HTTP et son journal ; le superviseur **relance automatiquement un service qui crashe** (5 essais consécutifs), jamais un service arrêté proprement. Le Lanceur démarre le serveur NFC à travers lui ; à la main : `pythonw ziskbit-services.py` (les quatre) ou `pythonw ziskbit-services.py nfc midi` (un sous-ensemble). Le service C411 reste volontairement autonome : il exige le Python embarqué de son installation.
+
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
+
+---
+
+## Vidéosurveillance : la caméra du portail
+
+La caméra IP du portail n'est pas qu'un flux à regarder : **`camera-surveillance.py`** la surveille en continu et **enregistre des clips MP4 quand quelque chose d'important se passe**. Un petit modèle de détection d'objets (**YOLOv8n**, format ONNX, exécuté sur le CPU via `cv2.dnn` — aucun GPU requis) classe ce qu'il voit :
+
+- **une personne** devant le portail → clip immédiat (dossier principal) ;
+- **un animal** (chien, chat, oiseau…) → clip immédiat, rangé dans un dossier séparé `animaux` ;
+- **un véhicule** uniquement s'il **s'arrête** (présent en continu au moins 6 s) — celui qui passe ne déclenche rien.
+
+Pour rester léger (quelques % de CPU en veille) :
+
+- une **différence d'images** sert de pré-filtre : le modèle ne tourne que quand la scène bouge — sauf pendant un enregistrement, pour ne pas perdre une personne restée immobile ;
+- la **sensibilité** (1 à 20) et la **taille minimale des boîtes détectées** éliminent les déclenchements au loin (rue, artefacts).
+
+Chaque clip démarre avec **quelques secondes d'avance** (mémoire d'attente) et se termine quelques secondes après la dernière détection. Les clips anciens sont **purgés automatiquement** (âge et taille totale maximum : 7 jours / 2 Go par défaut). Emplacement par défaut : `%LOCALAPPDATA%\Ziskbit\camera`.
+
+**Réglages** : tout est dans le volet **Configuration**, panneau « Surveillance caméra IP » — activation, URL du flux RTSP, dossier des clips, sensibilité, seuil d'arrêt des véhicules, durée d'enregistrement après détection, conservation (jours et taille), case **Démarrage automatique** (raccourci dans `shell:startup`). Si le flux est protégé par un mot de passe, les identifiants s'enregistrent une fois pour toutes avec `apps\enregistrer-identifiants-camera.ps1` : **chiffrés pour le compte Windows** (DPAPI), jamais en clair dans les fichiers.
+
+**Regarder** : la disquette `CAM IP`, la carte **Caméra** du panneau ou le menu de l'icône ouvrent le flux RTSP dans VLC ; les clips se consultent dans le dossier `camera` (une galerie intégrée au volet est prévue, cf. Pistes).
+
+Journal : `%TEMP%\ziskbit-camera-surveillance.log`.
 
 ---
 
@@ -365,8 +391,9 @@ Chaque application de bureau ouvre un **volet** : une fenêtre tkinter dans le s
 
 ![Volet Écran du boîtier](docs/captures-volets/ecran-boitier.png)
 
-1. État de la connexion USB HID.
-2. Contenu de chaque zone (températures, horloge…).
+Ziskbit **remplace l'application MARS GAMING** (LCD-CS.exe) pour piloter l'écran segmenté du boîtier (module Soeyi/U600, USB HID) : un thread écrit **une fois par seconde** les températures CPU et GPU, la fréquence du processeur et les puissances — mesures issues de LibreHardwareMonitor (WMI, comme pour le skin) et de nvidia-smi, **sans aucune dépendance** (accès USB direct). Zones de l'écran (étiquettes en verre fixes) : température CPU (2 chiffres du haut), fréquence CPU (4 chiffres bas-gauche), température GPU (2 chiffres bas-droite).
+
+Le volet permet de choisir ce qu'affiche chaque zone, d'activer ou couper l'écran, de lancer le **test « 88 »** (toutes les zones allumées) et de suivre l'état en direct ; les réglages (`%LOCALAPPDATA%\Ziskbit\lcd-soeyi.json`) sont appliqués par le service **en une seconde**, sans redémarrage. Pour que l'écran reste à Ziskbit, la tâche planifiée du constructeur (`SoeyiAutomaticStartTask`, qui relance LCD-CS.exe) doit rester désactivée : deux contrôleurs écriraient leurs trames en concurrence. Protocole rétro-ingénieré d'après le projet libre « u600-case-display » (MIT).
 
 ### Climat (Daikin Onecta) — `scripts/dashboard/`
 
@@ -481,6 +508,9 @@ Ziskbit/                                        # Le programme installé dans C:
 │   ├── lance-silencieux.exe + stockage-service.py                  # Démarrage auto du service gestion réseau
 │   ├── telephone-disque.ps1 / telephone_gui.py  # Téléphone en disque réseau (T:)
 │   ├── nfc-serveur.py / nfc-generateur.py     # Tags NFC & QR codes
+│   ├── ziskbit-services.py                    # Superviseur : stockage+NFC+MIDI+caméra dans un processus
+│   ├── notifications.py                       # Ballons Windows partagés (anti-saturation)
+│   ├── surcouche.py                           # Pastille flottante des actions MIDI
 │   ├── ecrans.ps1 / ecrans/*.xml                 # Bascule tous les écrans ↔ WQHD
 │   ├── musique.ps1                               # Jukebox WMP
 │   ├── GameRoulette.ps1 / PsychoData.ps1
@@ -517,6 +547,7 @@ docs/                                          # Journal de développement (dép
 - **Conventions** : pas de dépendance obligatoire hors Python/PowerShell standards ; chaque module gère sa propre config (JSON) et son journal (`%TEMP%`) ; les chemins utilisateur passent par les variables d'environnement.
 - **Historique** : `devlog.txt`, `Devlog_v2.md` et `Devlog_v3.md` retracent les évolutions (ambilight, OpenRGB, surveillance C411, panneau Rainmeter, Gestion réseau…) ; `scripts/dashboard/journal-validations.md` consigne les validations manuelles (caméra, éclairage, climat).
 - Les fonctions pures de `cours.py` (`construire_phases`, `chercher_favori`) et de `photos.py` (`parse_date_text`, `date_from_filename`) sont testables telles quelles — les premiers tests unitaires sont les bienvenus.
+- **Compatibilité et lectures tierces** : `migration_appdata.py` importe au premier lancement les données de l'ancien nom du projet (`%LOCALAPPDATA%\FloppyNexus` → `Ziskbit`, une seule fois, l'ancien dossier reste en place) ; `nfc-playnite-export.ps1` lit la base Playnite (LiteDB x86, via la DLL embarquée de Playnite, en lecture seule) pour alimenter « Choisir un jeu dans les bibliothèques… ».
 
 ### Reconstruire les exécutables
 
