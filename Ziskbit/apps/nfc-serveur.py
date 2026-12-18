@@ -350,6 +350,83 @@ def qr_svg(texte: str) -> str | None:
         return None
 
 
+def page_lancement(message: str, ok: bool = True,
+                   nom_jaquette: str | None = None, token: str = "") -> bytes:
+    """Page affichee sur le telephone apres un scan, avec la jaquette du jeu."""
+    couleur = "#1e5a3c" if ok else "#7a3040"
+    icone = "&#9989;" if ok else "&#9940;"
+    image = ""
+    if nom_jaquette:
+        src = f"/jaquette/{quote(nom_jaquette)}?t={quote(token)}"
+        image = (f'<img src="{src}" alt="" '
+                 'style="max-width:240px;max-height:340px;border-radius:12px;'
+                 'margin-bottom:10px;box-shadow:0 4px 18px rgba(0,0,0,.5)">')
+    return f"""<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ziskbit NFC</title></head>
+<body style="background:#1f1f1f;color:#eee;font-family:sans-serif;
+             display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0">
+<div style="text-align:center;padding:20px">
+  {image}
+  <div style="font-size:64px">{icone}</div>
+  <p style="font-size:20px;color:{couleur}">{message}</p>
+</div></body></html>""".encode("utf-8")
+
+
+# Jaquettes deja ratees dans cette session du serveur : on ne retente pas
+# a chaque scan (jeu absent de Steam, pas d'Internet...).
+_JAQUETTES_RATEES: set[str] = set()
+
+
+def chemin_jaquette(nom: str) -> Path | None:
+    """Chemin de la jaquette d'une action, si le fichier existe deja."""
+    dossier = DOSSIER / "disquettes" / nom
+    for fichier in ("jaquette.png", "jaquette.jpg"):
+        if (dossier / fichier).is_file():
+            return dossier / fichier
+    return None
+
+
+def assurer_jaquette(nom: str, action: dict) -> Path | None:
+    """Jaquette de l'action, telechargee a la demande si absente.
+
+    Sources : appid Steam direct, sinon recherche du nom sur la boutique
+    Steam (couvre les jeux GOG/Epic/Amazon passes par Playnite).
+    Best effort : renvoie None sans jamais bloquer la page si le
+    telechargement echoue ; les programmes et liens hors jeux n'ont
+    pas de jaquette.
+    """
+    chemin = chemin_jaquette(nom)
+    if chemin is not None:
+        return chemin
+    if nom in _JAQUETTES_RATEES or not isinstance(action, dict):
+        return None
+    type_action = str(action.get("type", "script")).lower()
+    appid = ""
+    nom_jeu = ""
+    if type_action == "steam":
+        appid = str(action.get("appid", "")).strip()
+        nom_jeu = nom.replace("-", " ")
+    elif type_action == "xbox":
+        nom_jeu = str(action.get("name", "")).strip() or nom.replace("-", " ")
+    elif type_action == "url" and str(action.get("url", "")).startswith("playnite://"):
+        nom_jeu = nom.replace("-", " ")
+    else:
+        return None  # programmes, scripts et liens hors jeux
+    try:
+        if str(DOSSIER) not in sys.path:
+            sys.path.insert(0, str(DOSSIER))
+        import nfc_biblio
+        chemin = nfc_biblio.telecharger_jaquette(nom, nom_jeu=nom_jeu, appid=appid)
+    except Exception as exc:
+        log(f"Jaquette '{nom}' impossible : {exc}")
+        chemin = None
+    if chemin is None:
+        _JAQUETTES_RATEES.add(nom)
+    return chemin
+
+
 def page_ecriture(config: dict, ip: str) -> bytes:
     """Page d'ecriture d'une puce NFC depuis le telephone (protegee par token).
 
@@ -574,6 +651,21 @@ class RequeteHandler(BaseHTTPRequestHandler):
             self._repondre(200, page_ecriture(self.config, ip_serveur(self.config)))
             return
 
+        if url.path.startswith("/jaquette/"):
+            nom = url.path[len("/jaquette/"):].strip("/")
+            if "/" in nom or not nom or nom not in self.config["actions"]:
+                self._repondre(404, page("Jaquette inconnue.", ok=False))
+                return
+            chemin = assurer_jaquette(nom, self.config["actions"][nom])
+            if chemin is None:
+                self._repondre(404, page("Pas de jaquette pour cette action.", ok=False))
+                return
+            try:
+                self._repondre_image(200, chemin)
+            except OSError:
+                pass  # telephone parti avant la fin de l'image : sans gravite
+            return
+
         correspondance = url.path.startswith("/launch/")
         if correspondance:
             nom = url.path[len("/launch/"):].strip("/")
@@ -585,6 +677,10 @@ class RequeteHandler(BaseHTTPRequestHandler):
                 self._repondre(404, page(f"Action inconnue : {nom}", ok=False))
                 return
             ok, message = lancer_action(nom, self.config["actions"])
+            nom_jaquette = None
+            if ok:
+                chemin = assurer_jaquette(nom, self.config["actions"][nom])
+                nom_jaquette = nom if chemin is not None else None
             try:
                 import notifications
                 notifications.notifier(
@@ -594,7 +690,9 @@ class RequeteHandler(BaseHTTPRequestHandler):
                     erreur=not ok, service="nfc")
             except Exception:
                 pass
-            self._repondre(200 if ok else 500, page(message, ok=ok))
+            self._repondre(200 if ok else 500,
+                           page_lancement(message, ok=ok, nom_jaquette=nom_jaquette,
+                                          token=self.config["token"]))
             return
 
         self._repondre(404, page("URL inconnue.", ok=False))
@@ -611,6 +709,16 @@ class RequeteHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(corps)))
         self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corps)
+
+    def _repondre_image(self, code: int, chemin: Path) -> None:
+        corps = chemin.read_bytes()
+        self.send_response(code)
+        self.send_header("Content-Type",
+                         "image/png" if chemin.suffix == ".png" else "image/jpeg")
+        self.send_header("Content-Length", str(len(corps)))
+        self.send_header("Cache-Control", "max-age=86400")
         self.end_headers()
         self.wfile.write(corps)
 
