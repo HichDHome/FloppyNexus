@@ -1516,30 +1516,20 @@ class Parametres:
             "https://github.com/HichDHome/Ziskbit"))
 
     def _lire_version(self):
-        """Version et date, lues dans les [Variables] du skin déployé
-        (même source que le panneau), avec repli sur le dépôt."""
-        candidats = [
-            Path.home() / "Documents" / "Rainmeter" / "Skins" / "ZiskbitPanel"
-            / "ZiskbitPanel.ini",
-            DOSSIER_RACINE / "rainmeter" / "ZiskbitPanel.ini",
-        ]
-        for ini in candidats:
-            try:
-                brut = ini.read_bytes().decode("utf-16-le")
-            except (OSError, UnicodeDecodeError):
-                continue
+        """Version et date, lues dans apps/version.txt (même source que
+        le panneau de bureau)."""
+        try:
             variables = {}
-            dans_variables = False
-            for ligne in brut.splitlines():
-                ligne = ligne.strip()
-                if ligne.startswith("["):
-                    dans_variables = (ligne.lower() == "[variables]")
-                    continue
-                if dans_variables and "=" in ligne:
+            for ligne in (Path(__file__).resolve().parent / "version.txt").read_text(
+                    encoding="utf-8").splitlines():
+                if "=" in ligne:
                     cle, valeur = ligne.split("=", 1)
                     variables[cle.strip()] = valeur.strip()
             if variables.get("Version"):
-                return variables.get("Version", ""), variables.get("DateMaj", "")
+                return (variables.get("Version", ""),
+                        variables.get("DateMAJ", variables.get("DateMaj", "")))
+        except OSError:
+            pass
         return "", ""
 
     def ouvrir_journal(self):

@@ -86,7 +86,7 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 1. **Clique sur le contrôle** à assigner dans la réplique (un pad, un fader, un knob, un bouton de transport…), avec le **clic gauche** ou le **clic droit → « Mapper ce contrôle… »**. Il est entouré de turquoise et l'éditeur **Action du contrôle** se remplit en bas.
 2. Remplis **l'Action** : la liste propose des actions toutes prêtes, en clair (« OBS — Changer de scène », « OBS — Enregistrer : démarrer / arrêter », « Lumière — Allumer / éteindre »…). Une ligne = une action complète, pas besoin de configurer deux choses.
 3. Si l'action a besoin d'une précision, une seule ligne **Précision** apparaît — et pour OBS, c'est une **liste remplie en direct depuis ton OBS** (scènes ou sources audio) : choisis dans la liste, c'est tout. Le bouton **↻** relit la liste si tu viens de créer une scène. Le bouton **Choisir…** ne sert plus que pour Voicemeter (choix multiple de faders) et Parcourir… (programmes, fichiers .cfg).
-4. Le **nom affiché s'écrit tout seul** si tu le laisses vide (badge Rainmeter aussi). Nom, badge, couleur du contrôle, on/off et connexion OBS sont sous **« Plus d'options »**.
+4. Le **nom affiché s'écrit tout seul** si tu le laisses vide (aussi sur le panneau de bureau). Nom, badge, couleur du contrôle, on/off et connexion OBS sont sous **« Plus d'options »**.
 5. Clique **Enregistrer** (vert). Utilise **Tester** (bleu) pour essayer sans enregistrer, **Effacer le mapping** (rouge) pour retirer l'action.
 
 ![Éditeur d'action rempli pour un raccourci clavier](midi-guide/captures/editeur-keylab.png)
@@ -119,7 +119,7 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 2. L'action se déclenche (programme lancé, touches envoyées…).
 3. Une **pastille** apparaît brièvement en bas au centre de l'écran : un **badge circulaire coloré selon le type d'action** (🎚️ Voicemeter, 💡 lampe, 🎥 OBS, 🎮 disquette, ⌨️ raccourci…), le nom de l'action, et pour les knobs/faders un **anneau de progression animé autour du badge avec le pourcentage** (0-127 → 0-100 %). Elle apparaît en fondu et s'efface seule après ~1,4 s — même avec les volets fermés.
 4. Une **notification Windows** confirme le lancement.
-5. Le **journal en direct** trace la ligne, et le panneau Rainmeter affiche le badge.
+5. Le **journal en direct** trace la ligne, et le panneau de bureau affiche le badge.
 
 ### Le contrôle continu et la zone morte
 
@@ -182,7 +182,7 @@ Chaque contrôle peut avoir **4 actions différentes**, une par banque :
 
 1. Clique **Banque A**, **B**, **C** ou **D** en haut du volet.
 2. Assigne les actions de cette banque (même procédure que la section 4).
-3. Change de banque quand tu veux depuis le volet : les mappings actifs deviennent ceux de la banque choisie instantanément (le service suit en continu), et le panneau Rainmeter affiche la banque active.
+3. Change de banque quand tu veux depuis le volet : les mappings actifs deviennent ceux de la banque choisie instantanément (le service suit en continu), et le panneau de bureau affiche la banque active.
 
 Exemple classique : banque A = lanceurs de programmes, banque B = raccourcis OBS, banque C = raccourcis FL Studio, banque D = libre.
 

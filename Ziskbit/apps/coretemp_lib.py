@@ -3,11 +3,11 @@
 
 Core Temp (l'application de bureau) expose ses mesures dans le mapping
 Windows « CoreTempMappingObjectEx » : c'est la même interface que lisent
-ses plugins (Rainmeter…). Lecture en Python pur (ctypes), sans élévation,
+ses plugins de bureau. Lecture en Python pur (ctypes), sans élévation,
 en °C. Renvoie None si Core Temp n'est pas installé ou n'est pas lancé.
 
 Structure « CoreTempSharedDataEx » (version 2), d'après l'interface publique
-utilisée par les outils tiers (Rainmeter, Telegraf…).
+utilisée par les outils tiers (Telegraf…).
 """
 
 import ctypes

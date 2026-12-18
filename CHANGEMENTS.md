@@ -1,5 +1,24 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Nettoyage : skin Rainmeter, installeur et updater supprimés
+
+- **Skin Rainmeter supprimé du projet** (dossier `rainmeter/`) : le panneau
+  tkinter `apps/ziskbit-panel.py` est l'unique widget de bureau.
+- **Installeur NSIS supprimé** (dossier `installateur/`) et **chaîne de
+  mise à jour supprimée** (`Mettre-a-jour-les-applications.cmd` et
+  `mettre-a-jour-apps.ps1`) : installation désormais par copie du dossier
+  dans `C:\Ziskbit`.
+- **Logique préservée et déplacée dans `apps/`** : `launch.py` (dispatcher
+  des 21 actions du panneau), `midi-appareil.ps1` (bascule appareil MIDI),
+  `Camera.ps1` (lecteur caméra), `meteo/` (icônes) et `qr-apps/` (QR codes
+  Android). La version affichée est lue dans la nouvelle
+  `apps/version.txt` (panneau et Paramètres).
+- **Nettoyage** : commentaires et libellés réécrits (« panneau de bureau »),
+  `__pycache__` et artefacts supprimés, `ambilight.json` de dev ignoré par
+  Git. Les endpoints HTTP `/rainmeter` (format d'échange interne) sont
+  conservés.
+
+
 ## 18 décembre 2026 — LibreHardwareMonitor abandonné : Core Temp + nvidia-smi + WMI natif
 
 - **Plus aucune dépendance à LibreHardwareMonitor** dans le code Python :

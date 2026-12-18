@@ -1,27 +1,20 @@
 # -*- coding: utf-8 -*-
 """Ziskbit Panel — widget d'en-tête posé au fond du bureau (jalon 2).
 
-Remplace progressivement le panneau Rainmeter : mêmes dimensions (760 px
-de large, ~1160 px de haut), même palette que les volets tkinter, posé au
-fond du bureau (HWND_BOTTOM, sous toutes les fenêtres), cliquable, sans
-barre des tâches ni alt-tab.
+Panneau tkinter autonome (760 px de large), même palette que les volets
+tkinter, posé au fond du bureau (HWND_BOTTOM, sous toutes les fenêtres),
+cliquable, sans barre des tâches ni alt-tab.
 
-Jalon 2 — en-tête :
+Contenu :
   - horloge + date ;
-  - météo locale animée (icônes du skin, service 8415) ;
+  - météo locale animée (icônes embarquées apps/meteo, service 8415) ;
   - trois jauges CPU / RAM / GPU (psutil + 8415/systeme) avec températures ;
-  - les 5 pastilles d'état des services (8420/sante).
-
-Jalon 3 — cartes (grille 2 colonnes, comme le skin) :
-  - Éclairage, Climat, Caméra, Lanceur, C411 (vitesse live), MIDI
+  - les 5 pastilles d'état des services (8420/sante) ;
+  - cartes : Éclairage, Climat, Caméra, Lanceur, C411 (vitesse live), MIDI
     (banque/profil, badges M-Audio et Arturia, 4 faders, 4 knobs) ;
   - Gestion réseau : 4 disques (8415/stockage, cliquables) + débit réseau ;
   - Fiches-révision (interface.py et glossaire_gui.py).
-  Les actions réutilisent le lanceur existant : lance-silencieux.exe +
-  Launch.py du skin, exactement comme Rainmeter les appelait.
-
-Rainmeter reste en place tant que ce panneau n'atteint pas la parité :
-bascule et retour arrière en une minute.
+  Les actions passent par apps/launch.py (dispatcher) via lance-silencieux.exe.
 
 Journal : %TEMP%\\ziskbit-panel.log. Réglages (position) :
 %LOCALAPPDATA%\\Ziskbit\\ziskbit-panel.json.
@@ -69,19 +62,8 @@ DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskb
 FICHIER_CONFIG = DOSSIER_CONFIG / "ziskbit-panel.json"
 FICHIER_LOG = Path(os.environ.get("TEMP", str(DOSSIER_CONFIG))) / "ziskbit-panel.log"
 def _trouver_icones():
-    """Premier dossier d'icônes météo disponible : copie embarquée à côté
-    de l'application, puis dépôt (en développement), puis skin Rainmeter
-    vivant (secours)."""
-    ici = Path(__file__).resolve()
-    candidats = [
-        ici.parent / "meteo",
-        ici.parents[2] / "rainmeter" / "Meteo",
-        Path.home() / "Documents" / "Rainmeter" / "Skins" / "ZiskbitPanel" / "Meteo",
-    ]
-    for candidat in candidats:
-        if (candidat / "clear").is_dir():
-            return candidat
-    return candidats[-1]
+    """Dossier d'icônes météo embarqué à côté de l'application."""
+    return Path(__file__).resolve().parent / "meteo"
 
 
 DOSSIER_ICONES = _trouver_icones()
@@ -93,11 +75,11 @@ URL_STOCKAGE = "http://127.0.0.1:8415/stockage"
 URL_C411 = "http://127.0.0.1:8412/rainmeter"
 URL_MIDI = "http://127.0.0.1:8416/rainmeter"
 
-# Actions des cartes : exactement comme Rainmeter les appelait.
+# Actions des cartes : dispatcher apps/launch.py via lance-silencieux.exe.
 LANCEUR = r"C:\Ziskbit\lanceur\lance-silencieux.exe"
-DOSSIER_SKIN = Path.home() / "Documents" / "Rainmeter" / "Skins" / "ZiskbitPanel"
-CHEMIN_LAUNCH = DOSSIER_SKIN / "Launch.py"
-CHEMIN_MIDI_PS1 = DOSSIER_SKIN / "MidiAppareil.ps1"
+DOSSIER_APPS = Path(__file__).resolve().parent
+CHEMIN_LAUNCH = DOSSIER_APPS / "launch.py"
+CHEMIN_MIDI_PS1 = DOSSIER_APPS / "midi-appareil.ps1"
 FICHES_REVISION = Path.home() / "fiches-revision"
 
 TEAL = "#219991"
@@ -322,7 +304,7 @@ def boucle_mesures():
 
 def boucle_midi():
     """MIDI temps réel : interroge midi-nexus (8416) toutes les 250 ms,
-    la même fréquence que le skin Rainmeter — les faders et knobs du
+    la fréquence de référence du panneau — les faders et knobs du
     panneau suivent le contrôleur quasi instantanément."""
     while True:
         try:
@@ -2403,33 +2385,18 @@ class Panneau:
                   fill=fond)
 
     def _lire_version(self):
-        """Version et date affichées en bas à droite : lues dans les
-        [Variables] du skin déployé (source unique, mise à jour par le
-        même bump que Rainmeter). Repli : l'ini du dépôt, puis « — »."""
-        candidats = [
-            DOSSIER_SKIN / "ZiskbitPanel.ini",
-            Path(__file__).parents[2] / "rainmeter" / "ZiskbitPanel.ini",
-        ]
-        for ini in candidats:
-            try:
-                brut = ini.read_bytes().decode("utf-16-le")
-            except (OSError, UnicodeDecodeError):
-                continue
+        """Version et date affichées en bas à droite, lues dans
+        apps/version.txt (source unique)."""
+        try:
             vars_txt = {}
-            dans_variables = False
-            for ligne in brut.splitlines():
-                ligne = ligne.strip()
-                if ligne.startswith("["):
-                    dans_variables = (ligne.lower() == "[variables]")
-                    continue
-                if dans_variables and "=" in ligne:
+            for ligne in (DOSSIER_APPS / "version.txt").read_text(
+                    encoding="utf-8").splitlines():
+                if "=" in ligne:
                     cle, valeur = ligne.split("=", 1)
                     vars_txt[cle.strip()] = valeur.strip()
-            version = vars_txt.get("Version", "")
-            datemaj = vars_txt.get("DateMAJ", "")
-            if version or datemaj:
-                return version, datemaj
-        return "", ""
+            return vars_txt.get("Version", ""), vars_txt.get("DateMAJ", "")
+        except OSError:
+            return "", ""
 
     # --- actions des cartes ---
     def _ouvrir_parametres(self):

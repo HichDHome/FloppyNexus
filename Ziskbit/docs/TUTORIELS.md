@@ -1,7 +1,7 @@
 # Tutoriels Ziskbit
 
 Guides pas à pas pour configurer chaque module comme tu le souhaites.
-Les chemins supposent l'installation par le setup (`C:\Ziskbit`, Python embarqué `C:\Ziskbit\runtime\Python\python.exe`) — sinon, remplace par ton Python habituel.
+Les chemins supposent une installation par copie dans `C:\Ziskbit` — utilise ton Python 3.12 habituel (installé avec « Add to PATH »).
 
 **Sommaire**
 
@@ -11,18 +11,21 @@ Les chemins supposent l'installation par le setup (`C:\Ziskbit`, Python embarqu�
 4. [RVB du PC / OpenRGB](#4-rvb-du-pc--openrgb)
 5. [Climat Daikin Onecta](#5-climat-daikin-onecta)
 6. [Surveillance C411 (qBittorrent)](#6-surveillance-c411)
-7. [Panneau Rainmeter](#7-panneau-rainmeter)
+7. [Panneau de bureau](#7-panneau-de-bureau)
 8. [Gestion réseau (disques, WOL, santé)](#8-gestion-réseau)
 9. [Volet Configuration (météo, réveil serveur)](#9-volet-configuration)
 10. [Caméra IP](#10-caméra-ip)
 11. [Lanceur, générateur, NFC et QR codes](#11-lanceur-générateur-nfc-et-qr-codes)
-12. [Dépannage général](#12-dépannage-général)
+12. [Contrôleurs MIDI](#12-contrôleurs-midi)
+13. [Dépannage général](#13-dépannage-général)
+14. [Températures CPU/GPU](#14-températures-cpugpu-dans-le-panneau-de-bureau)
+15. [Écran du boîtier](#15-écran-du-boîtier-remplace-lapplication-mars-gaming)
 
 ---
 
 ## 1. Téléphone : WebDAV Server + Syncthing
 
-C'est le point de friction du projet : deux applications à installer sur Android. Une fois configurées, tout est automatique (disque `T:`, import photos). Les QR codes pour les installer sont dans `installateur/qr-apps/` (et copiés vers `C:\Ziskbit\qr-apps` par le setup).
+C'est le point de friction du projet : deux applications à installer sur Android. Une fois configurées, tout est automatique (disque `T:`, import photos). Les QR codes pour les installer sont dans `Ziskbit\apps\qr-apps/`.
 
 ### 1.0 Le plus simple : l'Assistant téléphone (2 min)
 
@@ -72,7 +75,7 @@ Le script sait retrouver le téléphone tout seul, mais une IP fixe rend tout pl
    - Nomme-le `PhoneSync`, coche **Envoyer uniquement** (le téléphone ne reçoit rien), partage-le avec le PC.
 5. **Accepter sur le PC** : une notification dans l'interface web → **Ajouter** → chemin : `C:\Users\<toi>\Pictures\PhoneSync`. Les photos arrivent en Wi-Fi dès que le téléphone est chez toi.
 6. **Import dans la Photothèque** :
-   - **Manuel** : bouton **⇪ Photos** (carte Gestion réseau du skin) — trie par année/mois et ouvre l'album HTML.
+   - **Manuel** : bouton **⇪ Photos** (carte Gestion réseau du panneau) — trie par année/mois et ouvre l'album HTML.
    - **Automatique** : dès que ≥ 3 nouvelles photos sont synchronisées, la surveillance du Lanceur lance l'import et te prévient par ballon. Désactivable avec `"import_auto": false` dans `telephone.json`.
 7. **Dossiers de photos** (optionnel) — `C:\Ziskbit\apps\photos.json` :
 
@@ -109,8 +112,8 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
 2. **Associer tinytuya** (une fois) :
 
    ```
-   C:\Ziskbit\runtime\Python\python.exe -m pip install tinytuya
-   C:\Ziskbit\runtime\Python\python.exe -m tinytuya wizard
+   python -m pip install tinytuya
+   python -m tinytuya wizard
    ```
 
    L'assistant crée `%USERPROFILE%\tuya\devices.json` (id + clé locale de chaque lampe).
@@ -126,7 +129,7 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
 
 ## 3. Ambilight
 
-1. Prérequis : `pip install mss` (fait par le setup, section Éclairage) + lampes configurées (section 2).
+1. Prérequis : `pip install mss` + lampes configurées (section 2).
 2. Ouvre le panneau **Éclairage** → section **AMBILIGHT** :
    - bouton **▶ Ambilight / ■ Arrêter** ;
    - une liste par lampe : **Gauche / Droite / Tout l'écran** (mémoïsé dans `ambilight.json`) ;
@@ -156,7 +159,7 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
    Reference ID: xxxx
    ```
 
-3. Ouvre le panneau **Climat** (carte du skin ou menu de l'icône) → première connexion OAuth → autorise.
+3. Ouvre le panneau **Climat** (carte du panneau ou menu de l'icône) → première connexion OAuth → autorise.
 4. Les horaires cloud ONECTA se lisent/modifient dans le panneau (confirmation avant chaque écriture).
 
 ## 6. Surveillance C411
@@ -166,22 +169,24 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
    - fichier `.env` à côté du moteur, **ou**
    - tableau de bord web → **Réglages** (champs `C411_*`, `QBIT_*`, `REGEX_EXCLUSION`, `C411_CATEGORIES`).
 3. **Principe** : seuls les **filtres** que tu crées téléchargent — rien d'autre ne passe jamais. Un filtre = nom/titre, saison, catégorie C411 (menus et sous-catégories : Films & Vidéos · Série TV, · Animation Série, · Documentaire…, Ebook, Musique, Jeu Vidéo…) et la catégorie qBittorrent de destination.
-4. Fenêtre **Surveillance C411** (carte du skin) : état du moteur, ratio, dernier passage, gestion des surveillances ; la vitesse en direct est aussi sur le skin (↓/↑).
+4. Fenêtre **Surveillance C411** (carte du panneau) : état du moteur, ratio, dernier passage, gestion des surveillances ; la vitesse en direct est aussi sur le panneau (↓/↑).
 5. Anti-doublons : les éléments déjà téléchargés sont marqués (ratio/tags qBittorrent) et ignorés au passage suivant.
 
-## 7. Panneau Rainmeter
+## 7. Panneau de bureau
 
-1. **Installer** : double-clic sur `Ziskbit-Panel.rmskin` → **Installer**. Mise à jour : retélécharge/reconstruis (`python construire-rmskin.py`) puis réinstalle — Rainmeter remplace l'ancien.
-2. Alternative script : `Mettre-a-jour-les-applications.cmd` (avec `mettre-a-jour-apps.ps1` à côté — les deux existent à la racine du dépôt **et dans `Ziskbit/`**, donc ta copie habituelle du dossier `Ziskbit` les livre dans `C:\Ziskbit`) met à jour le skin dans `Documents\Rainmeter\Skins\ZiskbitPanel`, les applications de `C:\Ziskbit`, et rafraîchit Rainmeter.
-3. **Positionnement** : glisse le panneau où tu veux (bord magnétique actif) ; clic droit → Settings pour l'opacité, « Keep on screen », « On desktop ».
-4. **Lanceur** : ses options sont les **4 icônes de la carte Lanceur** du panneau (générateur ▶, NFC ◉, icône de lancement ▣, journal ▤). L'ancien panneau séparé « FloppyNexus » a été supprimé (1.16.5) ; l'icône en zone de notification garde le menu complet.
-5. Jauges Gestion réseau : **double-clic** ouvre le disque dans l'Explorateur ; point vert/rouge = disponibilité ; jauge rouge au-delà du **seuil 95 %**.
+Le panneau de bureau est un widget tkinter (`apps\ziskbit-panel.py`) posé au fond de l'écran : horloge, météo animée, jauges CPU/RAM/GPU avec températures, cartes d'accès rapide.
+
+1. **Lancer** : menu de l'icône du Lanceur → **Panneau du bureau**, ou `pythonw apps\ziskbit-panel.py`. Si le widget tourne déjà, il vient au premier plan quelques secondes puis retourne au fond de l'écran.
+2. **Positionnement** : glisse-le à la souris où tu veux ; sa position est mémorisée (`%LOCALAPPDATA%\Ziskbit\ziskbit-panel.json`).
+3. **Lanceur** : ses options sont les **4 icônes de la carte Lanceur** du panneau (générateur ▶, NFC ◉, icône de lancement ▣, journal ▤). L'icône en zone de notification garde le menu complet.
+4. Jauges Gestion réseau : **double-clic** ouvre le disque dans l'Explorateur ; point vert/rouge = disponibilité ; jauge rouge au-delà du **seuil 95 %**.
+5. Journal : `%TEMP%\ziskbit-panel.log`. La version affichée est lue dans `apps\version.txt`.
 
 ## 8. Gestion réseau
 
-Ouvre l'application : carte **Gestion réseau** du skin (ou `stockage_gui.py`).
+Ouvre l'application : carte **Gestion réseau** du panneau (ou `stockage_gui.py`).
 
-1. **Ajouter un disque** : nom + chemin (`\\SERVEUR\j`, `\\SERVEUR\p`, `C:\`, un autre partage…). Les **4 premiers** apparaissent sur le skin, dans l'ordre (▲▼).
+1. **Ajouter un disque** : nom + chemin (`\\SERVEUR\j`, `\\SERVEUR\p`, `C:\`, un autre partage…). Les **4 premiers** apparaissent sur le panneau, dans l'ordre (▲▼).
 2. **Par disque** : double-clic → Explorateur ; **⏏** déconnecte le partage ; **🔗** monte une lettre de lecteur persistante (ex. `T:`) ; **🔍** liste les **20 plus gros** dossiers/fichiers (top 20).
 3. **⚡ Réveil serveur** : Wake-on-LAN. Une fois : tape l'adresse MAC du serveur (PC serveur → `ipconfig /all` → « Adresse physique »), elle est mémorisée dans `stockage.json`. Le serveur doit avoir WOL activé dans son BIOS + Windows (gestionnaire de périphériques → carte réseau → « Autoriser ce périphérique à réveiller l'ordinateur »).
 4. **Panneau SANTÉ** : état en direct du serveur SERVEUR (SMB) et des services C411 (8412), stockage (8415), NFC (48721) — vert/rouge, rafraîchi toutes les 10 s.
@@ -190,15 +195,15 @@ Ouvre l'application : carte **Gestion réseau** du skin (ou `stockage_gui.py`).
 
 ## 9. Volet Configuration
 
-Ouvre le volet : bouton **⚙ Configuration** du panneau Rainmeter (rangée « Outils rapides »), menu de l'icône du Lanceur → **Configuration**, ou `configuration_gui.py`.
+Ouvre le volet : bouton **⚙ Configuration** du panneau de bureau (rangée « Outils rapides »), menu de l'icône du Lanceur → **Configuration**, ou `configuration_gui.py`.
 
-1. **Météo du skin** : entre ton **code postal** → **Rechercher** → double-clic sur ta commune → **Enregistrer cette commune**. La température et le picto (soleil, pluie, neige…) apparaissent à côté de la date du panneau sous 10 minutes (service stockage démarré requis). Config dans `%LOCALAPPDATA%\Ziskbit\meteo.json`.
+1. **Météo du panneau** : entre ton **code postal** → **Rechercher** → double-clic sur ta commune → **Enregistrer cette commune**. La température et le picto (soleil, pluie, neige…) apparaissent à côté de la date du panneau sous 10 minutes (service stockage démarré requis). Config dans `%LOCALAPPDATA%\Ziskbit\meteo.json`.
 2. **Réveil serveur (Wake-on-LAN)** : tape l'**adresse MAC** du PC serveur (sur le serveur : `ipconfig /all` → « Adresse physique ») → **Enregistrer**. Le bouton **⚡ Réveil serveur** du volet Gestion réseau n'en demandera plus. **⚡ Tester le réveil** envoie tout de suite le paquet magique. Le serveur doit avoir WOL activé dans son BIOS + Windows (gestionnaire de périphériques → carte réseau → « Autoriser ce périphérique à réveiller l'ordinateur »).
 
 ## 10. Caméra IP
 
 1. La caméra doit avoir un **flux RTSP** local (URL du type `rtsp://192.168.1.XXX:554/11` — voir la doc de la caméra).
-2. **Identifiants** : l'app « Préparer les appareils » (bouton du skin) enregistre l'URL et les identifiants dans le **coffre Windows** (`cmdkey`), jamais en clair dans les fichiers.
+2. **Identifiants** : l'app « Préparer les appareils » (bouton du panneau) enregistre l'URL et les identifiants dans le **coffre Windows** (`cmdkey`), jamais en clair dans les fichiers.
 3. La disquette **Cam IP** (ou la carte du panneau) lit le flux dans **VLC**.
 4. Config : `nfc.json` / config caméra locale (`HasApp`, `StreamUrl`).
 
@@ -221,7 +226,7 @@ La détection utilise un petit modèle YOLO (`apps\modeles\yolov8n.onnx`) sur le
 
 **Fichiers** : config `%LOCALAPPDATA%\Ziskbit\camera-surveillance.json`, clips dans `%LOCALAPPDATA%\Ziskbit\camera` (personnes et véhicules) et `camera\animaux`, journal `%TEMP%\ziskbit-camera-surveillance.log`.
 
-**Remarque** : les bibliothèques `opencv-python` et `numpy` sont nécessaires (section optionnelle de l'installeur, ou `pip install -r apps\requirements-camerasurveillance.txt`).
+**Remarque** : les bibliothèques `opencv-python` et `numpy` sont nécessaires (`pip install -r apps\requirements-camerasurveillance.txt`).
 
 ## 11. Lanceur, générateur, NFC et QR codes
 
@@ -247,19 +252,19 @@ Ziskbit transforme tes pads, faders et knobs en lanceurs physiques. Tout se règ
 4. **Banques** : 4 banques (A à D) par contrôleur, commutables d'un clic — 4 jeux d'actions complets.
 5. **Profils automatiques** : crée un profil (ex : `obs64`, `fl64`) dans le menu « Modifier » du volet : ses mappings prennent le dessus dès que cette application est au premier plan, et la banque reprend la main sinon.
 6. **Couleurs des pads** : dans l'éditeur d'action, « Couleur du contrôle » propose une palette façon matériel (pads RVB) ou une couleur libre — elle est reproduite sur le dessin du contrôleur. Pour changer la couleur **du matériel lui-même** (Trigger Finger Pro), ça se règle sur le contrôleur en mode **Pad** (couleur « on »/« off » par banque) — voir [`docs/materiel/MIDI-MATERIEL.md`](../../docs/materiel/MIDI-MATERIEL.md).
-7. **Panneau Rainmeter** : une ligne affiche la banque active et le dernier déclenchement ; le volet garde un journal en direct.
+7. **Panneau de bureau** : une ligne affiche la banque active et le dernier déclenchement ; le volet garde un journal en direct.
 
 Les mappings sont enregistrés dans `%LOCALAPPDATA%\Ziskbit\midi-deck.json`. Un ancien `C:\Ziskbit\midi-deck.json` est repris automatiquement. Les touches du clavier maître ne déclenchent jamais d'action : seul les pads, faders et knobs (sur front montant) le peuvent.
 
 ## 13. Dépannage général
 
-- **« Ce module n'est pas présent dans cette installation »** (Configuration, Préparer les appareils…) : le skin est récent mais `C:\Ziskbit\apps` est ancien. Lance `Mettre-a-jour-les-applications.cmd` à la racine du dépôt (double-clic) — il télécharge la dernière version des applications et les recopie dans l'installation, sans réinstaller. Relance le Lanceur (menu → **Redémarrer**) ensuite.
+- **« Ce module n'est pas présent dans cette installation »** (Configuration, Préparer les appareils…) : le panneau est récent mais `C:\Ziskbit\apps` est ancien. Recopie la dernière version du dépôt dans `C:\Ziskbit`, puis relance le Lanceur (menu → **Redémarrer**).
 - **« Erreur système 67 »** en connectant le téléphone : le nom de partage SMB de l'application Android ne correspond pas à celui configuré côté PC. Ouvre l'application SMB du téléphone, note le nom exact du partage, et corrige-le dans l'Assistant téléphone (QR codes / configuration).
 
 | Problème | Où regarder |
 |---|---|
 | Un panneau GUI ne s'ouvre pas | Journal du Lanceur (`%TEMP%\ziskbit-launcher.log`) ou menu → « Ouvrir le journal » |
-| Jauges du skin à zéro | Service correspondant lancé ? (c411 : 8412, stockage : 8415) — `/status` dans le navigateur |
+| Jauges du panneau à zéro | Service correspondant lancé ? (c411 : 8412, stockage : 8415) — `/status` dans le navigateur |
 | Ambilight ne bouge pas | Lampes allumées, bon écran choisi, `pip install mss`, journal console `python ambilight.py` |
 | PC RVB noir | Serveur SDK OpenRGB démarré (port 6742) ? OpenRGB en admin ? |
 | Fan/header ARGB du PC ne change jamais de couleur | Section 4 point 8 : bug OpenRGB #5031 (Gigabyte B850M / ITE 5711) — teste le mode Static dans OpenRGB ; si aucune réaction, aucun logiciel ne peut piloter cette sortie pour l'instant |
@@ -267,32 +272,27 @@ Les mappings sont enregistrés dans `%LOCALAPPDATA%\Ziskbit\midi-deck.json`. Un 
 | Une lampe répond en retard dans le volet | Firmware de la lampe lent (mesurer avec `python lampe.py status`) : le volet **désactive le fondu automatiquement** au-delà de 0,8 s de réponse ; si ça persiste, vérifier le Wi-Fi 2,4 GHz et une mise à jour du firmware de la lampe |
 | Téléphone / `T:` | Section 1.4 ci-dessus |
 | Erreur « Pillow n'est pas installé » | `python -m pip install pillow pillow-heif` |
-| Réinstaller proprement le skin | `Mettre-a-jour-les-applications.cmd` (ou le `.rmskin`) — l'ancien `Mettre-a-jour-le-skin.vbs` n'existe plus |
+| Le panneau de bureau ne se lance pas | `pythonw apps\ziskbit-panel.py` ; journal `%TEMP%\ziskbit-panel.log` |
 
 Journaux : `%TEMP%\ziskbit-launcher.log`, `%TEMP%\ziskbit-c411-service.log`, `%TEMP%\ziskbit-stockage-service.log`, `%TEMP%\ziskbit-telephone.log`, `%TEMP%\nfc.log`.
 
-## 14. Températures CPU/GPU dans le panneau Rainmeter
+## 14. Températures CPU/GPU dans le panneau de bureau
 
-Le panneau affiche en haut, à côté de CPU et RAM : l'**utilisation GPU** (native Windows, fonctionne sans rien installer) et les **températures CPU et GPU**. Windows ne donne pas les températures sans un outil dédié : installe **LibreHardwareMonitor** (gratuit et open source).
+Le panneau affiche en haut, à côté de CPU et RAM : l'**utilisation GPU**, les **températures CPU et GPU**, les fréquences et les puissances. **LibreHardwareMonitor est abandonné** : plus rien à installer.
 
-1. Télécharge LibreHardwareMonitor sur `https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases` (zip portable, pas d'installation) — **prends la 0.9.4** (`LibreHardwareMonitor-net472.zip`) : à partir de la 0.9.5 l'outil ne publie plus ses capteurs en WMI et le service ne peut plus les lire.
-2. Dézippe où tu veux (par exemple `C:\Outils\LibreHardwareMonitor`) et lance `LibreHardwareMonitor.exe` — accepte la demande admin.
-3. C'est tout : dans les 30 secondes, le panneau affiche `CPU 45°C · GPU 38°C`. Sans l'outil, il affiche `CPU — · GPU —`.
-4. Pour un lancement automatique réduit : dans LibreHardwareMonitor, Options → **Start minimized** ; la machine Ziskbit utilise déjà une tâche planifiée « Ziskbit - LibreHardwareMonitor » (au logon, en admin) qui le lance toute seule.
+- **CPU** : **Core Temp** doit être installé et tourner — la température, la fréquence et la puissance sont lues dans sa mémoire partagée (`CoreTempMappingObjectEx`, via `apps\coretemp_lib.py`) ;
+- **GPU (cartes NVIDIA)** : `nvidia-smi` (inclus avec les pilotes NVIDIA) ;
+- **usage CPU, RAM et réseau** : WMI Windows natif.
 
-Le service Gestion réseau (port 8415) interroge LibreHardwareMonitor toutes les 30 s (`/systeme`) et le skin lit cette valeur. OpenHardwareMonitor (ancêtre) est aussi reconnu. Si LibreHardwareMonitor a été fermé, le service le **relance tout seul** via la tâche planifiée (au plus une fois toutes les 10 minutes) : les températures reviennent sous ~15 secondes.
-
-**Cartes NVIDIA** : sans LibreHardwareMonitor, le service lit quand même l'utilisation et la température du GPU via `nvidia-smi` (inclus avec les pilotes NVIDIA). Le CPU, lui, a toujours besoin de LibreHardwareMonitor (ou des zones ACPI, accessibles seulement en admin).
+Le service Gestion réseau (port 8415) rassemble ces valeurs (`/systeme`) et le panneau de bureau les affiche.
 
 ## 15. Écran du boîtier (remplace l'application MARS GAMING)
 
 L'écran segmenté du boîtier (étiquettes en verre : température CPU en haut, fréquence CPU en 4 chiffres, température GPU en bas à droite) est piloté **directement par Ziskbit** : plus besoin de l'application MARS GAMING (`LCD-CS.exe`). Le service Gestion réseau fait tourner en lui-même un petit module (`apps\lcd-soeyi.py`) qui écrit une fois par seconde les vraies valeurs sur l'écran, via l'USB (module Soeyi, VID 0x5131 / PID 0x2007) :
 
-- **Températures CPU et GPU** : LibreHardwareMonitor (tutoriel 14) et `nvidia-smi` pour le GPU ;
-- **Fréquence CPU (MHz)** : capteurs d'horloge de LibreHardwareMonitor ;
-- **Puissances CPU et GPU (W)** : envoyées aussi (usage futur de l'écran).
-
-Si LibreHardwareMonitor n'est pas lancé, le service le **relance tout seul** (tâche planifiée « Ziskbit - LibreHardwareMonitor »), comme pour le panneau.
+- **Températures CPU et GPU** : Core Temp (tutoriel 14, via `apps\coretemp_lib.py`) pour le CPU et `nvidia-smi` pour le GPU ;
+- **Fréquence CPU (MHz)** : Core Temp ;
+- **Puissances CPU et GPU (W)** : Core Temp / `nvidia-smi` (envoyées aussi, usage futur de l'écran).
 
 **Important — ne pas relancer l'application MARS GAMING** : si `LCD-CS.exe` tourne en même temps, les deux logiciels écrivent leurs trames en concurrence et l'écran clignote entre les deux. Son démarrage automatique est la tâche planifiée **« SoeyiAutomaticStartTask »** (lancée à l'ouverture de session, en admin) : désactive-la une fois pour toutes avec une invite admin dans PowerShell :
 
@@ -302,6 +302,6 @@ Disable-ScheduledTask -TaskName 'SoeyiAutomaticStartTask'
 
 L'application MARS GAMING peut rester installée (Ziskbit ne l'utilise plus du tout) ; tu peux aussi la désinstaller. Journal du module : `%TEMP%\ziskbit-lcd-soeyi.log`. Test manuel possible : `python apps\lcd-soeyi.py` depuis `C:\Ziskbit` (Ctrl+C pour arrêter).
 
-**L'écran s'allume tout seul à l'ouverture de la session** : le service Gestion réseau (qui le pilote) est lancé par le raccourci « Ziskbit - Gestion reseau » de `shell:startup`, créé par l'installeur avec l'option « Démarrage automatique avec Windows ». Si l'écran reste éteint au démarrage, vérifie que ce raccourci existe (`Win+R` → `shell:startup`) ; pour un essai immédiat, double-clique `apps\lance-silencieux.exe + stockage-service.py` (il ne fait rien si le service tourne déjà).
+**L'écran s'allume tout seul à l'ouverture de la session** : le service Gestion réseau (qui le pilote) est lancé par un raccourci de `shell:startup` vers `lance-silencieux.exe` + `stockage-service.py` (à créer : `Win+R` → `shell:startup`). Si l'écran reste éteint au démarrage, vérifie que ce raccourci existe ; pour un essai immédiat, double-clique `apps\lance-silencieux.exe + stockage-service.py` (il ne fait rien si le service tourne déjà).
 
 **Pour régler l'écran**, ouvre l'outil **Écran du boîtier** (`apps\ecran-boitier_gui.py`) : il montre l'état de la connexion en direct et permet de choisir ce qu'affiche chaque zone — températures CPU/GPU, utilisation CPU/GPU/RAM, fréquence CPU/GPU, puissances, RAM utilisée, **ventilateurs (RPM)**, **débit réseau ↓/↑** et **heure (HH:MM)** —, d'activer ou couper l'écran et de lancer un **test « 88 »** de toutes les zones. Les changements s'appliquent tout seuls en une seconde (réglages dans `%LOCALAPPDATA%\Ziskbit\lcd-soeyi.json`, aucun redémarrage nécessaire).

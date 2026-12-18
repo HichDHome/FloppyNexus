@@ -83,7 +83,7 @@ IMPORT DES PHOTOS DEPUIS LE PANNEAU
 ------------------------------------------------------------
 
 Plus besoin de la cle USB « Photos » pour lancer l'import :
-- Carte « Gestion reseau » du panneau Rainmeter -> bouton « Photos »
+- Carte « Gestion reseau » du panneau de bureau -> bouton « Photos »
 - Ou application « Gestion reseau » -> bouton « ⇪ Photos »
 Le script importe les nouvelles photos (Syncthing), les range
 par annee/mois et ouvre l'album HTML, comme la disquette.

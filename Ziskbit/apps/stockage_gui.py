@@ -2,7 +2,7 @@
 """Interface locale « Gestion réseau » de Ziskbit : disques surveillés par le skin.
 
 Permet d'ajouter, renommer, réordonner et supprimer les disques (partages réseau
-du PC serveur ou disques locaux comme C:\\) affichés sur le panneau Rainmeter,
+du PC serveur ou disques locaux comme C:\\) affichés sur le panneau de bureau,
 avec l'usage en direct. Le voisin stockage-service.py reste la source unique :
 la GUI lui parle via son API quand il tourne, et écrit sinon sa configuration.
 """
@@ -134,7 +134,7 @@ class GestionReseau:
         entete.pack(fill="x", padx=18, pady=(18, 8))
         tk.Label(entete.content, text="Gestion réseau", bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 17)).pack(anchor="w")
-        tk.Label(entete.content, text="Disques surveillés par le panneau Rainmeter — partages réseau (\\\\SERVEUR\\j) ou disques locaux (C:\\). Les 4 premiers apparaissent sur le skin.",
+        tk.Label(entete.content, text="Disques surveillés par le panneau de bureau — partages réseau (\\\\SERVEUR\\j) ou disques locaux (C:\\). Les 4 premiers apparaissent sur le panneau.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=640, justify="left").pack(anchor="w", pady=(2, 8))
         boutons = tk.Frame(entete.content, bg=PANEL)
         boutons.pack(anchor="w")

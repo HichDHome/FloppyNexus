@@ -3,13 +3,13 @@
 
 Petit serveur HTTP local (aucune dépendance, bibliothèque standard seule) qui
 surveille les disques configurés (partages réseau ou disques locaux) et
-alimente le panneau Rainmeter. La gestion des disques se fait dans stockage_gui.py. Il n'a aucun lien avec le service C411 : il
+alimente le panneau de bureau tkinter. La gestion des disques se fait dans stockage_gui.py. Il n'a aucun lien avec le service C411 : il
 tourne seul, sur son propre port.
 
 Points d'accès (127.0.0.1 uniquement) :
     GET  /            → page d'information (la gestion se fait dans stockage_gui.py)
     GET  /donnees     → JSON : disques configurés + valeurs en direct
-    GET  /stockage    → format Rainmeter : n=..;d1nom=..;d1txt=..;d1calc=..;d1rouge=..;d1ok=..;d1ko=..;d1chemin=..;…
+    GET  /stockage    → format texte à champs : n=..;d1nom=..;d1txt=..;d1calc=..;d1rouge=..;d1ok=..;d1ko=..;d1chemin=..;…
     GET  /status      → JSON d'état
     POST /api/disques → enregistre la liste des disques (JSON) et l'applique à chaud
     POST /arret       → arrête le service
@@ -331,7 +331,7 @@ def mesures(disques: list) -> list:
 
 
 def corps_stockage(disques: list, seuil: int = SEUIL_DEFAUT) -> bytes:
-    """Format Rainmeter, 7 champs par slot : d1nom;d1txt;d1calc;d1rouge;d1ok;d1ko;d1chemin."""
+    """Format texte, 7 champs par slot : d1nom;d1txt;d1calc;d1rouge;d1ok;d1ko;d1chemin."""
     resultats = mesures(disques)
     morceaux = [f"n={min(len(resultats), SLOTS_SKIN)}"]
     for i in range(SLOTS_SKIN):
@@ -357,7 +357,7 @@ PAGE_ADMIN = """<!doctype html>
 <body style="font-family:'Segoe UI',sans-serif;background:#f8faff;color:#1c2438;padding:40px">
 <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #dde4f0;border-radius:16px;padding:28px">
 <h1 style="font-size:20px">Gestion réseau</h1>
-<p style="color:#7c86a2;font-size:13px">Ce service alimente les jauges de disques du panneau Rainmeter.
+<p style="color:#7c86a2;font-size:13px">Ce service alimente les jauges de disques du panneau de bureau.
 Pour ajouter, renommer, réordonner ou supprimer des disques, ouvre l'application
 <strong>Gestion réseau</strong> de Ziskbit (carte du panneau ou <code>stockage_gui.py</code>).</p>
 </div></body></html>
