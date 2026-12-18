@@ -543,46 +543,87 @@ class VoletMidi:
         W, H = image.size
         layout = charger_layouts().get(identifiant) or {}
         px = image.load()
-        for ctrl in layout.get("controls", []):
-            if ctrl.get("kind") != "fader" or str(ctrl.get("group", "")).startswith("wheels"):
-                continue
-            r = ctrl.get("rect") or {}
-            x0 = max(3, int(r.get("x", 0) * W))
-            x1 = min(W - 4, int((r.get("x", 0) + r.get("w", 0)) * W))
-            y0 = max(0, int(r.get("y", 0) * H) - 1)
-            # +5 : emporte les petites graduations sous la piste (TFP) sans
-            # toucher aux éléments plus bas (boutons, touches du clavier...).
-            y1 = min(H - 1, int((r.get("y", 0) + r.get("h", 0)) * H) + 5)
-            # Zone d'effacement volontairement étroite : au-delà, la photo
-            # contient des lignes structurelles (couture du panneau à gauche
-            # du fader 1, liseré du bloc CONTROL BANK à droite du fader 4)
-            # qu'il faut préserver.
-            gd = max(0, x0 - 2)
-            dd = min(W, x1 + 3)
-            for yy in range(y0, y1 + 1):
-                echantillons_g = [px[max(0, x0 - 6 + i), yy] for i in range(4)]
-                echantillons_d = [px[min(W - 1, x1 + 3 + i), yy] for i in range(4)]
-                # Médiane des 4 canaux R,V,B séparément : un pixel isolé
-                # (poussière, liseré) ne fausse pas la couleur de référence.
-                gauche = tuple(int(statistics.median(c[i] for c in echantillons_g)) for i in range(3))
-                droite = tuple(int(statistics.median(c[i] for c in echantillons_d)) for i in range(3))
-                lum_g = sum(gauche) // 3
-                lum_d = sum(droite) // 3
-                for xx in range(gd, dd):
-                    if abs(lum_g - lum_d) > 20:
-                        # Un des deux côtés touche un élément sombre : on
-                        # s'appuie sur l'autre seul au lieu d'interpoler vers
-                        # une couleur fausse.
-                        c = gauche if lum_g >= lum_d else droite
-                        px[xx, yy] = (c[0], c[1], c[2], 255)
-                        continue
-                    t = (xx - gd) / max(1, dd - gd)
-                    px[xx, yy] = (
-                        int(gauche[0] * (1 - t) + droite[0] * t),
-                        int(gauche[1] * (1 - t) + droite[1] * t),
-                        int(gauche[2] * (1 - t) + droite[2] * t),
-                        255,
-                    )
+        controles_faders = [
+            c for c in layout.get("controls", [])
+            if c.get("kind") == "fader"
+            and not str(c.get("group", "")).startswith("wheels")
+        ]
+        if controles_faders and "m-audio" not in str(identifiant):
+            # Arturia : les curseurs d'origine de la photo sont bien plus
+            # larges que la piste (rect du layout) — un effacement étroit
+            # en dégradé horizontal laisse des halos blancs et des traces
+            # floues (« pixelisé »). On efface large (curseurs compris) et
+            # on remplit d'une couleur de panneau UNIE, échantillonnée sur
+            # le bandeau net juste au-dessus des faders. Les pistes et les
+            # curseurs animés sont redessinés par-dessus par le volet.
+            rects = []
+            for ctrl in controles_faders:
+                r = ctrl.get("rect") or {}
+                rects.append((
+                    max(3, int(r.get("x", 0) * W)),
+                    max(0, int(r.get("y", 0) * H) - 1),
+                    min(W - 4, int((r.get("x", 0) + r.get("w", 0)) * W)),
+                    min(H - 1, int((r.get("y", 0) + r.get("h", 0)) * H) + 5),
+                ))
+            gauche_zone = min(r[0] for r in rects)
+            droite_zone = max(r[2] for r in rects)
+            haut_zone = min(r[1] for r in rects)
+            echantillons = [
+                px[xx, yy]
+                for yy in range(max(0, haut_zone - 16), max(1, haut_zone - 4))
+                for xx in range(gauche_zone, droite_zone, 3)
+            ]
+            if echantillons:
+                fond = tuple(int(statistics.median(c[i] for c in echantillons))
+                             for i in range(3)) + (255,)
+            else:
+                fond = (238, 238, 236, 255)
+            for (x0, y0, x1, y1) in rects:
+                larg = x1 - x0
+                gd = max(0, x0 - int(larg * 0.55))
+                dd = min(W, x1 + int(larg * 0.55))
+                for yy in range(y0, y1 + 1):
+                    for xx in range(gd, dd):
+                        px[xx, yy] = fond
+        else:
+            for ctrl in controles_faders:
+                r = ctrl.get("rect") or {}
+                x0 = max(3, int(r.get("x", 0) * W))
+                x1 = min(W - 4, int((r.get("x", 0) + r.get("w", 0)) * W))
+                y0 = max(0, int(r.get("y", 0) * H) - 1)
+                # +5 : emporte les petites graduations sous la piste (TFP) sans
+                # toucher aux éléments plus bas (boutons, touches du clavier...).
+                y1 = min(H - 1, int((r.get("y", 0) + r.get("h", 0)) * H) + 5)
+                # Zone d'effacement volontairement étroite : au-delà, la photo
+                # contient des lignes structurelles (couture du panneau à gauche
+                # du fader 1, liseré du bloc CONTROL BANK à droite du fader 4)
+                # qu'il faut préserver.
+                gd = max(0, x0 - 2)
+                dd = min(W, x1 + 3)
+                for yy in range(y0, y1 + 1):
+                    echantillons_g = [px[max(0, x0 - 6 + i), yy] for i in range(4)]
+                    echantillons_d = [px[min(W - 1, x1 + 3 + i), yy] for i in range(4)]
+                    # Médiane des 4 canaux R,V,B séparément : un pixel isolé
+                    # (poussière, liseré) ne fausse pas la couleur de référence.
+                    gauche = tuple(int(statistics.median(c[i] for c in echantillons_g)) for i in range(3))
+                    droite = tuple(int(statistics.median(c[i] for c in echantillons_d)) for i in range(3))
+                    lum_g = sum(gauche) // 3
+                    lum_d = sum(droite) // 3
+                    for xx in range(gd, dd):
+                        if abs(lum_g - lum_d) > 20:
+                            # Un des deux côtés touche un élément sombre : on
+                            # s'appuie sur l'autre seul au lieu d'interpoler vers
+                            # une couleur fausse.
+                            c = gauche if lum_g >= lum_d else droite
+                            px[xx, yy] = (c[0], c[1], c[2], 255)
+                            continue
+                        t = (xx - gd) / max(1, dd - gd)
+                        px[xx, yy] = (
+                            int(gauche[0] * (1 - t) + droite[0] * t),
+                            int(gauche[1] * (1 - t) + droite[1] * t),
+                            int(gauche[2] * (1 - t) + droite[2] * t),
+                            255,
+                        )
         cache[identifiant] = image
         return image
 

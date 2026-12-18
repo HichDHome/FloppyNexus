@@ -1,0 +1,11 @@
+QR codes des applications Android utiles a Ziskbit.
+Scanne-les avec l'appareil photo du telephone pour ouvrir le Play Store / la page de telechargement.
+
+  webdav-server.png -> recherche « WebDAV Server » (Play Store) : sert le stockage du telephone
+                       en disque reseau (T:). SMB ne peut pas fonctionner : Windows n'accede au SMB
+                       qu'au port 445, qu'Android ne peut pas ouvrir sans root. Le WebDAV, si.
+                       Apres installation : demarre le serveur et note le port affiche (souvent 8080).
+  syncthing.png   -> Syncthing : synchronise les photos du telephone vers le PC (import automatique).
+  nfc-tools.png   -> NFC Tools : ecrit les URLs dans les tags NFC (lanceur sans fil).
+
+Voir le tutoriel complet : docs/TUTORIELS.md (section Telephone).
