@@ -162,11 +162,19 @@ automatiquement :
       Playnite GOG/Epic/Amazon...) ;
     - au premier scan des actions plus anciennes (rattrapage automatique,
       une seule fois).
-Elle est conservee dans disquettes/<nom>/jaquette.png (renommage et
-suppression la suivent comme le reste). Sources : jaquette Steam de
-l'appid, sinon recherche du nom sur la boutique Steam ; les programmes
-et liens hors jeux n'ont pas de jaquette, la page reste alors celle
-d'origine. Sans Internet, tout marche pareil, juste sans l'image.
+Le volet "Tags NFC et QR codes" gere aussi les jaquettes : chaque carte
+affiche la jaquette de l'action et un bouton "Jaquette" avec trois
+choix :
+    - Generer automatiquement : jaquette Steam de l'appid, sinon
+      recherche du nom sur la boutique Steam ;
+    - Choisir une image... : n'importe quelle image du PC (redimensionnee
+      en 600x900 max) ;
+    - Supprimer la jaquette.
+La jaquette est conservee dans disquettes/<nom>/jaquette.png (renommage
+et suppression la suivent comme le reste). Les programmes et liens hors
+jeux n'ont pas de jaquette automatique : le bouton "Choisir une image..."
+permet d'en mettre une quand meme. Sans Internet, tout marche pareil,
+juste sans l'image.
 
 A LA MAIN DANS nfc.json
 -----------------------
