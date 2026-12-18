@@ -141,14 +141,37 @@ ARBRE_SECOURS = {
 }
 
 
+def lire_prefs() -> dict:
+    """Préférences de la fenêtre (mode étendu…), dans %LOCALAPPDATA%\\Ziskbit\\c411-gui.json."""
+    try:
+        return json.loads((APPDATA / "Ziskbit" / "c411-gui.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+def ecrire_prefs(prefs: dict) -> None:
+    try:
+        (APPDATA / "Ziskbit").mkdir(parents=True, exist_ok=True)
+        (APPDATA / "Ziskbit" / "c411-gui.json").write_text(
+            json.dumps(prefs, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass
+
+
 class SurveillanceC411:
     def __init__(self, root: tk.Tk):
         self.root = root
         root.title("Ziskbit · Surveillance C411")
         _iconer(root, "ziskbit-c411.ico", "Ziskbit.C411")
         root.configure(bg=BG)
-        root.geometry("780x1020")
-        root.minsize(460, 380)
+
+        # Affichage : écran large (WQHD et plus) → mode étendu par défaut,
+        # sinon mode compact. Le bouton en titre bascule (et mémorise).
+        self.largeur_ecran = root.winfo_screenwidth()
+        self.hauteur_ecran = root.winfo_screenheight()
+        self.wqhd = self.largeur_ecran >= 2400 and self.hauteur_ecran >= 1300
+        prefs = lire_prefs()
+        self.etendu = bool(prefs.get("etendu", self.wqhd))
 
         cfg = lire_config()
         self.base = f"http://127.0.0.1:{int(cfg.get('port') or 8412)}"
@@ -163,6 +186,25 @@ class SurveillanceC411:
         self.poll_etat()
         self.poll_torrents()
 
+    def _appliquer_taille(self):
+        if self.etendu:
+            largeur = max(1320, min(self.largeur_ecran - 60, 1500))
+            hauteur = min(self.hauteur_ecran - 90, 1360)
+        else:
+            largeur = 780
+            hauteur = min(1020, self.hauteur_ecran - 90)
+        x = max(0, (self.largeur_ecran - largeur) // 2)
+        y = max(0, (self.hauteur_ecran - hauteur) // 2 - 20)
+        self.root.minsize(460, 380)
+        self.root.geometry(f"{largeur}x{hauteur}+{x}+{y}")
+
+    def _basculer_affichage(self):
+        self.etendu = not self.etendu
+        prefs = lire_prefs()
+        prefs["etendu"] = self.etendu
+        ecrire_prefs(prefs)
+        self._construire()
+
     def _style(self):
         style = ttk.Style(self.root)
         try:
@@ -175,6 +217,10 @@ class SurveillanceC411:
                         foreground=TEXT, arrowcolor=TEXT)
 
     def _construire(self):
+        for enfant in self.root.winfo_children():
+            enfant.destroy()
+        self._appliquer_taille()
+
         titre = tk.Frame(self.root, bg=BG)
         titre.pack(fill="x", padx=24, pady=(20, 8))
 
@@ -182,9 +228,25 @@ class SurveillanceC411:
         tk.Label(titre, text="Ziskbit / C411", bg=BG, fg=TEXT,
                  font=("Segoe UI Semibold", 18)).pack(side="left")
         tk.Label(titre, text="SURVEILLANCE LOCALE", bg=BG, fg=MUTED,
-                 font=("Consolas", 8, "bold")).pack(side="right")
+                 font=("Consolas", 8, "bold")).pack(side="right", padx=(0, 14))
+        PillButton(titre, "Mode étendu" if not self.etendu else "Mode compact",
+                   self._basculer_affichage, width=120, height=30).pack(side="right")
 
-        etat = RoundedPanel(parent, pad=16)
+        if self.etendu:
+            # Deux colonnes côte à côte : tout est visible au démarrage.
+            colonne_g = tk.Frame(parent, bg=BG)
+            colonne_g.pack(side="left", fill="both", expand=True)
+            colonne_d = tk.Frame(parent, bg=BG)
+            colonne_d.pack(side="left", fill="both", expand=True)
+            parent_etat = colonne_g
+            self._construire_recherche(colonne_d)
+            self._construire_telechargements(colonne_d)
+        else:
+            parent_etat = parent
+            self._construire_recherche(parent)
+            self._construire_telechargements(parent)
+
+        etat = RoundedPanel(parent_etat, pad=16)
         etat.pack(fill="x", padx=24, pady=6)
         ligne = etat.content
         self.etat_var = tk.StringVar(value="Connexion…")
@@ -201,10 +263,10 @@ class SurveillanceC411:
                      font=("Segoe UI Semibold", 13)).pack(anchor="w")
 
         self.statut_var = tk.StringVar(value="")
-        tk.Label(parent, textvariable=self.statut_var, bg=BG, fg=MUTED,
+        tk.Label(parent_etat, textvariable=self.statut_var, bg=BG, fg=MUTED,
                  font=("Segoe UI", 9), wraplength=640, justify="left").pack(fill="x", padx=28)
 
-        panneau = RoundedPanel(parent, pad=16)
+        panneau = RoundedPanel(parent_etat, pad=16)
         panneau.pack(fill="x", padx=24, pady=(6, 20))
         contenu = panneau.content
 
@@ -280,7 +342,8 @@ class SurveillanceC411:
         cadre = tk.Frame(contenu, bg=PANEL)
         cadre.pack(fill="both", expand=True, pady=(8, 0))
         colonnes = ("titre", "taille", "seeders", "freeleech", "statut")
-        self.resultats = ttk.Treeview(cadre, columns=colonnes, show="headings", height=6)
+        self.resultats = ttk.Treeview(cadre, columns=colonnes, show="headings",
+                                      height=10 if self.etendu else 6)
         largeurs = {"titre": 280, "taille": 70, "seeders": 60, "freeleech": 60, "statut": 90}
         titres = {"titre": "Titre", "taille": "Taille", "seeders": "Seeders",
                   "freeleech": "Freeleech", "statut": "Statut"}
@@ -445,7 +508,8 @@ class SurveillanceC411:
         cadre = tk.Frame(contenu, bg=PANEL)
         cadre.pack(fill="both", expand=True, pady=(6, 0))
         colonnes = ("nom", "categorie", "taille", "prog", "vitesse", "ratio", "etat")
-        self.tableau = ttk.Treeview(cadre, columns=colonnes, show="headings", height=8)
+        self.tableau = ttk.Treeview(cadre, columns=colonnes, show="headings",
+                                    height=15 if self.etendu else 8)
         largeurs = {"nom": 250, "categorie": 120, "taille": 60, "prog": 70,
                     "vitesse": 75, "ratio": 45, "etat": 100}
         titres = {"nom": "Nom", "categorie": "Catégorie", "taille": "Taille", "prog": "Progression",
