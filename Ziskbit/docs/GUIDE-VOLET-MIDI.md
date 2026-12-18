@@ -123,7 +123,7 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 
 ### Le contrôle continu et la zone morte
 
-Les knobs et faders pilotent leurs cibles **en continu** (tu tournes, le volume suit). Les potentiomètres usés qui « dérivent » tout seuls sont filtrés par une **zone morte** : une variation de moins de 6 points par rapport à la dernière valeur émise est ignorée, et un pot au repos doit dériver d'au moins 16 points d'un coup pour se « réveiller ». Une vraie rotation passe toujours ; la gigue et la lente dérive, jamais.
+Les knobs et faders pilotent leurs cibles **en continu** (tu tournes, le volume suit). Les potentiomètres usés qui « dérivent » tout seuls sont filtrés par une **zone morte** : une variation de moins de 10 points par rapport à la dernière valeur émise est ignorée, et un pot au repos depuis 4 secondes doit dériver d'au moins 24 points d'un coup pour se « réveiller ». Une vraie rotation passe toujours ; la gigue et la lente dérive, jamais. Les deux butées restent par ailleurs **toujours atteignables** : une valeur de 0 ou 127 passe la zone morte même en pleine gigue (knob à fond en bas = lumière à 0, à fond en haut = 127).
 
 ---
 
