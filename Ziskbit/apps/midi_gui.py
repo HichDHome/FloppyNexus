@@ -237,14 +237,18 @@ class VoletMidi:
         root.minsize(360, int(360 / _ratio) + 110)
         _iconer(root, "ziskbit-midi.ico", "Ziskbit.MIDI")
 
-        parent = interface.volet_defilant(root)
-        self.corps = parent          # frame de contenu (mesures responsive)
+        # Le volet EST la photo : le canvas est posé directement sur la
+        # fenêtre — ni scrollbar, ni frame, aucune bordure autour.
+        parent = root
+        self.corps = parent          # racine (compat mesures responsive)
         self.fenetre = root          # Toplevel/racine de CE volet
         self._construire(parent)
 
         # Fenêtre Paramètres séparée : banques, sortie, port, éditeur de
-        # mapping. Le volet garde le contrôleur et le journal, lisibles en
-        # grand ; les réglages ne sont plus écrasés sous la photo.
+        # mapping, journal. Construite MASQUÉE : les panneaux arrondis y
+        # mesurent leur contenu seulement une fois affichés — on les
+        # rafraîchit donc au premier affichage (voir _raffraichir_panneaux).
+        self._panneaux_parametres = []
         self.fenetre_parametres = tk.Toplevel(root)
         self.fenetre_parametres.title(f"Ziskbit · MIDI — Paramètres — {nom}")
         self.fenetre_parametres.configure(bg=BG)
@@ -254,22 +258,52 @@ class VoletMidi:
         self.fenetre_parametres.protocol(
             "WM_DELETE_WINDOW", self.fenetre_parametres.withdraw)
         self._construire_parametres(interface.volet_defilant(self.fenetre_parametres))
+        # Construits masqués, les RoundedPanel restent à leur hauteur de
+        # création : au premier mapage (et à chaque réouverture), on
+        # redéclenche leur mesure pour qu'ils épousent leur contenu.
+        self._collecter_panneaux_parametres()
+        self.fenetre_parametres.bind("<Map>", self._raffraichir_panneaux_parametres)
+
+    def _collecter_panneaux_parametres(self):
+        """Repère tous les RoundedPanel de la fenêtre Paramètres (construits
+        masqués, ils ne se mesurent pas seuls tant qu'ils ne sont pas vus)."""
+        self._panneaux_parametres = []
+        pile = list(self.fenetre_parametres.winfo_children())
+        while pile:
+            w = pile.pop()
+            if isinstance(w, RoundedPanel):
+                self._panneaux_parametres.append(w)
+            pile.extend(w.winfo_children())
+
+    def _raffraichir_panneaux_parametres(self, _event=None):
+        """Redéclenche la mesure de chaque panneau : hauteur du canvas = la
+        hauteur réelle de son contenu (sinon il reste collé à sa hauteur de
+        création, ~40 px, et l'éditeur paraît tronqué/vide)."""
+        def ajuste():
+            for panneau in self._panneaux_parametres:
+                try:
+                    panneau._content_resize()
+                except Exception:
+                    pass
+        self.fenetre_parametres.after_idle(ajuste)
 
     def ouvrir_parametres(self):
         """Affiche (et positionne) la fenêtre Paramètres à côté du volet."""
         fen = self.fenetre_parametres
         if fen.state() == "withdrawn" or not fen.winfo_ismapped():
-            fen.geometry("860x980")
+            h = min(1260, fen.winfo_screenheight() - 90)
+            fen.geometry(f"860x{h}")
             try:
                 x = self.root.winfo_x() + self.root.winfo_width() + 20
                 y = max(10, self.root.winfo_y())
                 ecran_w = fen.winfo_screenwidth()
                 x = max(5, min(x, ecran_w - 880))
-                fen.geometry(f"860x980+{x}+{y}")
+                fen.geometry(f"860x{h}+{x}+{y}")
             except Exception:
                 pass
         fen.deiconify()
         fen.lift()
+        self._raffraichir_panneaux_parametres()
         try:
             fen.focus_set()
         except Exception:
@@ -423,8 +457,9 @@ class VoletMidi:
 
     def _volet_appareil(self, parent, identifiant, layout):
         """Le contrôleur, SANS panneau ni marge : le canvas occupe toute la
-        fenêtre, la photo toute la largeur."""
-        hauteur_legende = 46
+        fenêtre, la photo toute la largeur, jusqu'au dernier pixel (aucune
+        bande sous la photo : les libellés sont posés sur l'image)."""
+        hauteur_legende = 0
         ratio = float(layout.get("aspect_ratio", 3.0))
         canvas = tk.Canvas(parent, bg=BG, bd=0, highlightthickness=0, height=200)
         canvas.pack(fill="both", expand=True)
@@ -2466,9 +2501,9 @@ def _placer_volets(root, partage):
     for m in mesures:
         fen, ratio, h_hors, _plafond, largeur, chrome = m
         largeur = int(max(520, largeur))
-        # La fenêtre = la photo (largeur / ratio) + bande de légende (46 px)
-        # + barre de titre, +4 px de sécurité d'arrondi.
-        hauteur = int(min(dispo_h, largeur / ratio + 46 + chrome + 4))
+        # La fenêtre = la photo (largeur / ratio) + barre de titre,
+        # +4 px de sécurité d'arrondi.
+        hauteur = int(min(dispo_h, largeur / ratio + chrome + 4))
         x = max(5, min(x, ecran_w - largeur - 5))
         fen.fenetre.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
         x += largeur + ecart
