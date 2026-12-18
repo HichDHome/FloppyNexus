@@ -230,7 +230,11 @@ class VoletMidi:
         nom = self.layout.get("name") or identifiant_appareil
         root.title(f"Ziskbit · MIDI — {nom}")
         root.configure(bg=BG)
-        root.minsize(560, 480)
+        # Minsize adaptée au ratio : le verrou de ratio (_ajuster_hauteur_fenetre)
+        # doit toujours pouvoir atteindre sa cible, sinon le gestionnaire de
+        # fenêtres la borne et la correction boucle sur elle-même.
+        _ratio = max(0.5, float(self.layout.get("aspect_ratio", 3.0)))
+        root.minsize(360, int(360 / _ratio) + 110)
         _iconer(root, "ziskbit-midi.ico", "Ziskbit.MIDI")
 
         parent = interface.volet_defilant(root)
@@ -272,12 +276,10 @@ class VoletMidi:
             pass
 
     def hauteur_hors_photo(self) -> int:
-        """Hauteur de tout le contenu SAUF la zone photo (entête, réglages,
-        éditeur, journal) — mesurée pour dimensionner la fenêtre au démarrage."""
-        total = self.corps.winfo_reqheight()
-        if self.panels_appareils:
-            total -= int(self.panels_appareils[0].cget("height"))
-        return max(300, total)
+        """Hauteur du contenu SAUF la photo — 0 : le volet principal ne
+        contient plus que le canvas (la bande de légende est dessinée
+        DANS le canvas, la fenêtre Paramètres porte tout le reste)."""
+        return 0
 
     # Délégation de l'état partagé ------------------------------------------
 
@@ -327,16 +329,22 @@ class VoletMidi:
     # ------------------------------------------------------------------
 
     def _construire(self, parent):
-        """Volet principal : contrôleur + journal. Les réglages (banques,
-        sortie, port, éditeur) vivent dans la fenêtre Paramètres séparée."""
-        self._entete(parent)
+        """Volet principal = STRICTEMENT la photo du matériel.
+
+        Aucun panneau, aucune marge : la fenêtre fait la taille de l'image,
+        redimensionnable en respectant son ratio (_ajuster_hauteur_fenetre).
+        Statut, boutons, réglages et journal vivent dans la fenêtre
+        Paramètres."""
         self._volet_appareil(parent, self.identifiant, self.layout)
-        self._journal_panel(parent)
+        self.root.bind("<Configure>", self._ajuster_hauteur_fenetre)
 
     def _construire_parametres(self, parent):
-        """Fenêtre Paramètres : banques, sortie MIDI, port, éditeur d'action."""
+        """Fenêtre Paramètres : statut, boutons, banques, sortie, port,
+        éditeur d'action et journal en direct."""
+        self._entete(parent)
         self._bande_controles(parent)
         self._editeur(parent)
+        self._journal_panel(parent)
 
     def _entete(self, parent):
         entete = RoundedPanel(parent)
@@ -414,18 +422,12 @@ class VoletMidi:
         interface.texte_fluide(note_port)
 
     def _volet_appareil(self, parent, identifiant, layout):
-        nom = layout.get("name") or identifiant
-        panneau = RoundedPanel(parent)
-        panneau.pack(fill="x", padx=18, pady=8)
-        c = panneau.content
-        tk.Label(c, text=nom, bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(anchor="w")
-        tk.Label(c, text="Clic gauche : éditer un contrôle · Clic droit : menu (mapper, couleur, effacer).",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w")
-
+        """Le contrôleur, SANS panneau ni marge : le canvas occupe toute la
+        fenêtre, la photo toute la largeur."""
         hauteur_legende = 46
         ratio = float(layout.get("aspect_ratio", 3.0))
-        canvas = tk.Canvas(c, bg=PANEL, bd=0, highlightthickness=0, height=200)
-        canvas.pack(fill="x", pady=(6, 0))
+        canvas = tk.Canvas(parent, bg=BG, bd=0, highlightthickness=0, height=200)
+        canvas.pack(fill="both", expand=True)
         canvas.hauteur_legende = hauteur_legende
         canvas.identifiant = identifiant
         canvas.ratio = ratio
@@ -434,6 +436,26 @@ class VoletMidi:
         canvas.bind("<Button-1>", lambda event, cv=canvas: self._clic_appareil(event, cv))
         canvas.bind("<Button-3>", lambda event, cv=canvas: self._clic_droit_appareil(event, cv))
         self.panels_appareils.append(canvas)
+
+    def _ajuster_hauteur_fenetre(self, _event=None):
+        """Verrou de ratio : la fenêtre suit la forme du matériel.
+
+        Hauteur de la fenêtre = photo (largeur / ratio) + bande de légende +
+        barre de titre. Appelé au redimensionnement et après chaque redessin ;
+        se corrige en silence si l'utilisateur a forcé une autre hauteur.
+        """
+        try:
+            if not self.panels_appareils or not self.root.winfo_ismapped():
+                return
+            cv = self.panels_appareils[0]
+            chrome = max(0, self.root.winfo_rooty() - self.root.winfo_y())
+            cible = int(cv.cget("height")) + chrome
+            if cible < 120:
+                return
+            if abs(self.root.winfo_height() - cible) > 2:
+                self.root.geometry("%dx%d" % (self.root.winfo_width(), cible))
+        except Exception:
+            pass
 
     def _polygone_arrondi(self, canvas, x1, y1, x2, y2, rayon):
         return canvas.create_polygon(_round_points(x1, y1, x2, y2, max(2, rayon)),
@@ -454,6 +476,9 @@ class VoletMidi:
             self._dessiner_appareil_photo(canvas, layout, photo)
         else:
             self._dessiner_appareil_vectoriel(canvas)
+        # La hauteur de la fenêtre suit la nouvelle taille du canvas
+        # (verrou de ratio, voir _ajuster_hauteur_fenetre).
+        self.root.after_idle(self._ajuster_hauteur_fenetre)
 
     def _photo_base(self, identifiant, chemin):
         """Photo de référence dont les pistes de faders sont effacées : le fond
@@ -541,7 +566,7 @@ class VoletMidi:
         if abs(int(canvas.cget("height")) - hauteur) > 2:
             canvas.configure(height=hauteur)
             return
-        marge = 10
+        marge = 0          # strictement le hardware : la photo borde la fenêtre
         largeur_utile = largeur - 2 * marge
         est_tfp = "m-audio" in str(canvas.identifiant)
         couleurs_appareil = self.deck["appareils"].get(canvas.identifiant, {}).get("couleurs", {})
@@ -551,12 +576,12 @@ class VoletMidi:
         if photo_tk is None:
             self._dessiner_appareil_vectoriel(canvas)
             return
-        canvas.create_image(marge, 6, anchor="nw", image=photo_tk)
+        canvas.create_image(marge, 0, anchor="nw", image=photo_tk)
 
         def geom(ctrl):
             rect = ctrl.get("rect") or {}
             x = marge + float(rect.get("x", 0)) * largeur_utile
-            y = 6 + float(rect.get("y", 0)) * h_controles
+            y = float(rect.get("y", 0)) * h_controles
             w = max(5, float(rect.get("w", 0.05)) * largeur_utile)
             h = max(5, float(rect.get("h", 0.05)) * h_controles)
             return x, y, w, h
@@ -2389,20 +2414,23 @@ def _placer_volets(root, partage):
     dispo_w = ecran_w - 20 - (n - 1) * ecart
 
     mesures = []
+    root.update()   # mappe les fenêtres (hors écran) pour mesurer la barre de titre
     for fen in partage.fenetres:
         ratio = max(0.5, float(fen.layout.get("aspect_ratio", 3.0)))
-        h_hors = fen.hauteur_hors_photo()   # mesuré, mise en page réelle
+        # chrome = barre de titre + bordures (mesuré, dépend du système).
+        chrome = max(30, fen.fenetre.winfo_rooty() - fen.fenetre.winfo_y())
+        h_hors = fen.hauteur_hors_photo()   # ≈ 0 : le volet EST la photo
         # Largeur maximale : la photo remplit toute la hauteur disponible
         # (les paramètres sont dans la fenêtre séparée, le volet reste
         # dominé par le contrôleur, comme voulu).
-        plafond = max(520, (dispo_h - h_hors) * ratio)
-        mesures.append([fen, ratio, h_hors, plafond])
+        plafond = max(520, (dispo_h - chrome - h_hors - 50) * ratio)
+        mesures.append([fen, ratio, h_hors, plafond, 0, chrome])
 
     # Répartition au prorata des ratios, bornée par le plafond de chacun ;
     # le surplus non consommé est redistribué (2 passes suffisent).
     somme_ratios = sum(m[1] for m in mesures) or 1.0
     for m in mesures:
-        m.append(min(m[3], dispo_w * m[1] / somme_ratios))
+        m[4] = min(m[3], dispo_w * m[1] / somme_ratios)
     for _passe in range(2):
         reste = dispo_w - sum(m[4] for m in mesures)
         ouverts = [m for m in mesures if m[4] < m[3] - 1]
@@ -2418,12 +2446,13 @@ def _placer_volets(root, partage):
     for _passe in range(3):
         x_prov = 10
         for m in mesures:
-            m[0].fenetre.geometry("%dx%d+%d+10" % (int(m[4]), dispo_h, x_prov))
+            # hors écran : mesure sans clignotement à l'écran
+            m[0].fenetre.geometry("%dx%d+%d+3000" % (int(m[4]), dispo_h, x_prov))
             x_prov += int(m[4]) + ecart
         root.update_idletasks()
         for m in mesures:
             m[2] = m[0].hauteur_hors_photo()
-            m[3] = max(520, (dispo_h - m[2]) * m[1])
+            m[3] = max(520, (dispo_h - m[5] - m[2] - 50) * m[1])
             if m[4] > m[3]:
                 surplus = m[4] - m[3]
                 m[4] = m[3]
@@ -2435,11 +2464,11 @@ def _placer_volets(root, partage):
 
     x = 10
     for m in mesures:
-        fen, ratio, h_hors, _plafond, largeur = m
+        fen, ratio, h_hors, _plafond, largeur, chrome = m
         largeur = int(max(520, largeur))
-        # +24 px : marge de sécurité sur le réenroulement final des textes
-        # et l'arrondi du calcul de hauteur de photo.
-        hauteur = int(min(dispo_h, h_hors + largeur / ratio + 24))
+        # La fenêtre = la photo (largeur / ratio) + bande de légende (46 px)
+        # + barre de titre, +4 px de sécurité d'arrondi.
+        hauteur = int(min(dispo_h, largeur / ratio + 46 + chrome + 4))
         x = max(5, min(x, ecran_w - largeur - 5))
         fen.fenetre.geometry("%dx%d+%d+10" % (largeur, hauteur, x))
         x += largeur + ecart
