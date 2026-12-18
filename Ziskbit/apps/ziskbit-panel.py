@@ -1,0 +1,425 @@
+# -*- coding: utf-8 -*-
+"""Ziskbit Panel — widget d'en-tête posé au fond du bureau (jalon 2).
+
+Remplace progressivement le panneau Rainmeter : même largeur (760 px),
+même palette que les volets tkinter, posé au fond du bureau (HWND_BOTTOM,
+sous toutes les fenêtres), cliquable, sans barre des tâches ni alt-tab.
+
+Jalon 2 — en-tête uniquement :
+  - horloge + date ;
+  - météo locale animée (icônes du skin, service 8415) ;
+  - trois jauges CPU / RAM / GPU (psutil + 8415/systeme) avec températures ;
+  - les 5 pastilles d'état des services (8420/sante).
+
+Les cartes (disques, éclairage, climat, caméra, C411, MIDI) viendront au
+jalon 3, dans ce même fichier. Rainmeter reste en place tant que ce
+panneau n'atteint pas la parité : bascule et retour arrière en une minute.
+
+Journal : %TEMP%\\ziskbit-panel.log. Réglages (position) :
+%LOCALAPPDATA%\\Ziskbit\\ziskbit-panel.json.
+"""
+
+import ctypes
+import json
+import os
+import sys
+import threading
+import time
+import traceback
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+import psutil
+import tkinter as tk
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+# --- Palette : identique aux volets (configuration_gui.py) --------------
+BG = "#eff1f7"
+PANEL = "#ffffff"
+TEXT = "#202943"
+MUTED = "#78829a"
+ACCENT = "#5868f5"
+DANGER = "#d65e7c"
+LINE = "#e1e5ef"
+VERT = "#2e9e6b"
+
+# Couleur-clé : rendue totalement transparente et cliquable à travers.
+TRANSPARENCE = "#010203"
+
+LARGEUR = 760
+HAUTEUR = 340
+
+DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
+FICHIER_CONFIG = DOSSIER_CONFIG / "ziskbit-panel.json"
+FICHIER_LOG = Path(os.environ.get("TEMP", str(DOSSIER_CONFIG))) / "ziskbit-panel.log"
+DOSSIER_ICONES = Path(__file__).with_name("..") / ".." / "rainmeter" / "Meteo"
+
+URL_SYSTEME = "http://127.0.0.1:8415/systeme"
+URL_SANTE = "http://127.0.0.1:8420/sante"
+URL_METEO = "http://127.0.0.1:8415/meteo"
+
+JOURS_FR = ("lundi", "mardi", "mercredi", "jeudi", "vendredi",
+            "samedi", "dimanche")
+MOIS_FR = ("janvier", "fevrier", "mars", "avril", "mai", "juin",
+           "juillet", "aout", "septembre", "octobre", "novembre", "decembre")
+
+PASTILLES = ("lanceur", "reseau", "midi", "nfc", "c411")
+NOMS_PASTILLES = {"lanceur": "Lanceur", "reseau": "Réseau", "midi": "MIDI",
+                  "nfc": "NFC", "c411": "C411"}
+
+
+def journaliser(message):
+    try:
+        with open(FICHIER_LOG, "a", encoding="utf-8") as flux:
+            flux.write(time.strftime("%d/%m/%Y %H:%M:%S  ") + str(message) + "\n")
+    except OSError:
+        pass
+
+
+def _get_json(url, timeout=2):
+    with urllib.request.urlopen(url, timeout=timeout) as reponse:
+        return json.loads(reponse.read().decode("utf-8"))
+
+
+def _get_texte(url, timeout=2):
+    with urllib.request.urlopen(url, timeout=timeout) as reponse:
+        return reponse.read().decode("utf-8")
+
+
+# --- État partagé (thread de mesures -> interface) ----------------------
+class Etat:
+    def __init__(self):
+        self.verrou = threading.Lock()
+        self.cpu = 0.0
+        self.ram = 0
+        self.gpu = None          # None = indisponible
+        self.temp_cpu = None
+        self.temp_gpu = None
+        self.sante = {}          # nom -> bool
+        self.meteo_txt = None
+        self.meteo_cond = None
+
+
+ETAT = Etat()
+
+
+def boucle_mesures():
+    """Rafraîchit l'état partagé ; ne touche jamais à tkinter."""
+    psutil.cpu_percent(interval=None)          # amorçage
+    while True:
+        with ETAT.verrou:
+            ETAT.cpu = psutil.cpu_percent(interval=None)
+            ETAT.ram = psutil.virtual_memory().percent
+        try:
+            champs = dict(p.split("=", 1)
+                          for p in _get_texte(URL_SYSTEME).strip().split(";") if "=" in p)
+            with ETAT.verrou:
+                ETAT.gpu = int(champs.get("gpu_util", -1))
+                ETAT.gpu = None if ETAT.gpu < 0 else ETAT.gpu
+                ETAT.temp_cpu = int(champs.get("cpu_temp", -1))
+                ETAT.temp_cpu = None if ETAT.temp_cpu <= 0 else ETAT.temp_cpu
+                ETAT.temp_gpu = int(champs.get("gpu_temp", -1))
+                ETAT.temp_gpu = None if ETAT.temp_gpu <= 0 else ETAT.temp_gpu
+        except (OSError, ValueError):
+            with ETAT.verrou:
+                ETAT.gpu = ETAT.temp_cpu = ETAT.temp_gpu = None
+        try:
+            texte = _get_texte(URL_SANTE)
+            avec = dict(p.split("=", 1) for p in texte.strip().split(";") if "=" in p)
+            with ETAT.verrou:
+                ETAT.sante = {nom: avec.get(nom) == "1" for nom in PASTILLES}
+        except (OSError, ValueError):
+            with ETAT.verrou:
+                ETAT.sante = {}
+        try:
+            champs = dict(p.split("=", 1)
+                          for p in _get_texte(URL_METEO).strip().split(";") if "=" in p)
+            with ETAT.verrou:
+                ETAT.meteo_txt = champs.get("txt") or None
+                cond = champs.get("cond") or None
+                ETAT.meteo_cond = cond if cond in ("clear", "cloud", "rain",
+                                                   "snow", "storm", "fog") else None
+        except (OSError, ValueError):
+            with ETAT.verrou:
+                ETAT.meteo_txt = ETAT.meteo_cond = None
+        time.sleep(2.0)
+
+
+# --- Dessin -------------------------------------------------------------
+def arrondi(canvas, x1, y1, x2, y2, rayon, **kwargs):
+    """Rectangle arrondi sur un Canvas (polygone lissé)."""
+    points = [x1 + rayon, y1, x2 - rayon, y1, x2, y1, x2, y1 + rayon,
+              x2, y2 - rayon, x2, y2, x2 - rayon, y2, x1 + rayon, y2,
+              x1, y2, x1, y2 - rayon, x1, y1 + rayon, x1, y1]
+    return canvas.create_polygon(points, smooth=True, **kwargs)
+
+
+class Jauge:
+    """Arc de progression 270° avec valeur et libellé."""
+
+    def __init__(self, canvas, cx, cy, titre):
+        self.canvas = canvas
+        self.cx, self.cy = cx, cy
+        self.r = 36
+        self.titre = titre
+        self.valeur = None
+        self.base = 130            # angle de départ (0° = 3 h)
+        self.amplitude = 280
+        rayon = self.r
+        self.id_piste = canvas.create_arc(
+            cx - rayon, cy - rayon, cx + rayon, cy + rayon,
+            start=self.base, extent=self.amplitude, style="arc",
+            outline=LINE, width=9)
+        self.id_valeur_arc = canvas.create_arc(
+            cx - rayon, cy - rayon, cx + rayon, cy + rayon,
+            start=self.base, extent=0.01, style="arc",
+            outline=ACCENT, width=9)
+        self.id_texte = canvas.create_text(
+            cx, cy, text="—", font=("Segoe UI Semibold", 15), fill=TEXT)
+        self.id_titre = canvas.create_text(
+            cx, cy + rayon + 14, text=titre,
+            font=("Segoe UI", 10), fill=MUTED)
+
+    def mettre(self, valeur, sous_texte=None):
+        self.valeur = valeur
+        if valeur is None:
+            self.canvas.itemconfigure(self.id_texte, text="—", fill=MUTED)
+            self.canvas.itemconfigure(self.id_valeur_arc, extent=0.01)
+        else:
+            couleur = ACCENT if valeur < 85 else DANGER
+            self.canvas.itemconfigure(self.id_texte,
+                                      text="%d%%" % round(valeur), fill=TEXT)
+            self.canvas.itemconfigure(self.id_valeur_arc,
+                                      extent=max(0.01, self.amplitude * valeur / 100.0),
+                                      outline=couleur)
+        if sous_texte is not None:
+            self.canvas.itemconfigure(self.id_titre,
+                                      text="%s  %s" % (self.titre, sous_texte))
+
+
+# --- Panneau ------------------------------------------------------------
+class Panneau:
+    def __init__(self, racine, essai_au_dessus=False):
+        self.essai_au_dessus = essai_au_dessus
+        self.racine = racine
+        racine.overrideredirect(True)
+        racine.configure(bg=TRANSPARENCE)
+        try:
+            racine.attributes("-transparentcolor", TRANSPARENCE)
+        except tk.TclError:
+            pass
+        racine.attributes("-topmost", False)
+
+        self.canvas = tk.Canvas(racine, width=LARGEUR, height=HAUTEUR,
+                                bg=TRANSPARENCE, highlightthickness=0)
+        self.canvas.pack()
+
+        arrondi(self.canvas, 2, 2, LARGEUR - 2, HAUTEUR - 2, 20,
+                fill=PANEL, outline=LINE)
+
+        # Horloge + date
+        self.id_heure = self.canvas.create_text(
+            34, 58, anchor="w", text="--:--",
+            font=("Segoe UI Semibold", 42), fill=TEXT)
+        self.id_date = self.canvas.create_text(
+            36, 100, anchor="w", text="",
+            font=("Segoe UI", 13), fill=MUTED)
+
+        # Météo (icône animée + température)
+        self.icone_meteo = None
+        self.frames_meteo = ()
+        self.frame_courant = 0
+        self.id_meteo_img = self.canvas.create_image(
+            LARGEUR - 118, 54, image="")
+        self.id_meteo_txt = self.canvas.create_text(
+            LARGEUR - 36, 54, anchor="e", text="",
+            font=("Segoe UI Semibold", 22), fill=TEXT)
+        self.cond_chargee = None
+
+        # Jauges
+        self.jauge_cpu = Jauge(self.canvas, 120, 190, "CPU")
+        self.jauge_ram = Jauge(self.canvas, 250, 190, "RAM")
+        self.jauge_gpu = Jauge(self.canvas, 380, 190, "GPU")
+
+        # Pastilles services
+        self.pastille_ids = {}
+        x = 34
+        for nom in PASTILLES:
+            id_fond = arrondi(self.canvas, x, 268, x + 130, 296, 13,
+                              fill=BG, outline=LINE)
+            id_point = self.canvas.create_oval(
+                x + 12, 276, x + 22, 286, fill=MUTED, outline="")
+            id_texte = self.canvas.create_text(
+                x + 30, 282, anchor="w", text=NOMS_PASTILLES[nom],
+                font=("Segoe UI Semibold", 10), fill=MUTED)
+            self.pastille_ids[nom] = (id_fond, id_point, id_texte)
+            x += 142
+
+        # Menu contextuel (clic droit)
+        self.menu = tk.Menu(racine, tearoff=0)
+        self.menu.add_command(label="Rafraîchir", command=self.rafraichir_tout)
+        self.menu.add_command(label="Quitter", command=racine.destroy)
+        self.canvas.bind("<Button-3>", self._menu)
+        self.canvas.bind("<Button-1>", self._debut_deplacement)
+        self.canvas.bind("<B1-Motion>", self._deplacement)
+        self.canvas.bind("<ButtonRelease-1>", self._fin_deplacement)
+
+        self._image_courante = None      # référence PhotoImage (anti-GC)
+        self.ancrage = None
+
+        self._place()
+        if not self.essai_au_dessus:
+            self._fond_bureau()
+            racine.after(500, self._tick_demi)
+        racine.after(1000, self._tick_seconde)
+
+    # --- position et couche ---
+    def _place(self):
+        position = {}
+        try:
+            position = json.loads(FICHIER_CONFIG.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+        self.x = int(position.get("x", 3519))
+        self.y = int(position.get("y", 60))
+        self.racine.geometry("+%d+%d" % (self.x, self.y))
+
+    def _sauver_position(self):
+        try:
+            DOSSIER_CONFIG.mkdir(parents=True, exist_ok=True)
+            FICHIER_CONFIG.write_text(
+                json.dumps({"x": self.x, "y": self.y}), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _hwnd(self):
+        return ctypes.windll.user32.GetParent(self.racine.winfo_id())
+
+    def _fond_bureau(self):
+        """Envoie la fenêtre tout au fond, sans jamais voler le focus."""
+        hwnd = self._hwnd()
+        if not hwnd:
+            self.racine.after(500, self._fond_bureau)
+            return
+        user32 = ctypes.windll.user32
+        GWL_EXSTYLE = -20
+        style = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+        user32.SetWindowLongPtrW(
+            hwnd, GWL_EXSTYLE, style | 0x08000000 | 0x00000080)  # NOACTIVATE|TOOLWINDOW
+        user32.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0013)  # HWND_BOTTOM|NOMOVE|NOSIZE|NOACTIVATE
+        self.racine.after(5000, self._fond_bureau)
+
+    # --- interactions ---
+    def _menu(self, evenement):
+        self.menu.tk_popup(evenement.x_root, evenement.y_root)
+
+    def _debut_deplacement(self, evenement):
+        self.ancrage = (evenement.x_root - self.x, evenement.y_root - self.y)
+
+    def _deplacement(self, evenement):
+        if self.ancrage:
+            self.x = evenement.x_root - self.ancrage[0]
+            self.y = evenement.y_root - self.ancrage[1]
+            self.racine.geometry("+%d+%d" % (self.x, self.y))
+
+    def _fin_deplacement(self, evenement):
+        if self.ancrage:
+            self.ancrage = None
+            self._sauver_position()
+
+    def rafraichir_tout(self):
+        threading.Thread(target=boucle_mesures, daemon=True).start()
+
+    # --- rafraîchissement ---
+    def _tick_seconde(self):
+        maintenant = datetime.now()
+        self.canvas.itemconfigure(self.id_heure, text=maintenant.strftime("%H:%M"))
+        # En français : la locale C de Python donnerait l'anglais.
+        date_fr = "%s %d %s %d" % (JOURS_FR[maintenant.weekday()],
+                                   maintenant.day,
+                                   MOIS_FR[maintenant.month - 1],
+                                   maintenant.year)
+        self.canvas.itemconfigure(self.id_date, text=date_fr)
+        with ETAT.verrou:
+            cpu, ram, gpu = ETAT.cpu, ETAT.ram, ETAT.gpu
+            t_cpu, t_gpu = ETAT.temp_cpu, ETAT.temp_gpu
+            sante = dict(ETAT.sante)
+            meteo_txt, cond = ETAT.meteo_txt, ETAT.meteo_cond
+        self.jauge_cpu.mettre(cpu, "%d°" % t_cpu if t_cpu else "")
+        self.jauge_ram.mettre(ram)
+        self.jauge_gpu.mettre(gpu, "%d°" % t_gpu if t_gpu else "")
+        for nom, ids in self.pastille_ids.items():
+            ok = sante.get(nom)
+            id_fond, id_point, id_texte = ids
+            if ok is None:
+                self.canvas.itemconfigure(id_point, fill=MUTED)
+                self.canvas.itemconfigure(id_texte, fill=MUTED)
+            elif ok:
+                self.canvas.itemconfigure(id_point, fill=VERT)
+                self.canvas.itemconfigure(id_texte, fill=TEXT)
+            else:
+                self.canvas.itemconfigure(id_point, fill=DANGER)
+                self.canvas.itemconfigure(id_texte, fill=DANGER)
+        if meteo_txt is None:
+            self.canvas.itemconfigure(self.id_meteo_txt, text="—", fill=MUTED)
+        else:
+            self.canvas.itemconfigure(self.id_meteo_txt, text=meteo_txt.split(" ")[0] + "°",
+                                      fill=TEXT)
+        self._meteo(cond)
+        self.racine.after(1000, self._tick_seconde)
+
+    def _tick_demi(self):
+        """Fond périodique : renvoyer la fenêtre au fond (elle ne bouge plus)."""
+        self._fond_bureau_once()
+        self.racine.after(5000, self._tick_demi)
+
+    def _fond_bureau_once(self):
+        hwnd = self._hwnd()
+        if hwnd:
+            ctypes.windll.user32.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0013)
+
+    def _meteo(self, cond):
+        """Charge les 8 frames de la condition et anime l'icône."""
+        if cond != self.cond_chargee:
+            self.cond_chargee = cond
+            self.frames_meteo = ()
+            if cond:
+                dossier = DOSSIER_ICONES / cond
+                frames = []
+                for i in range(8):
+                    try:
+                        frames.append(tk.PhotoImage(
+                            file=str(dossier / ("%d.png" % i))))
+                    except tk.TclError:
+                        break
+                self.frames_meteo = tuple(frames)
+        if not self.frames_meteo:
+            self.canvas.itemconfigure(self.id_meteo_img, image="")
+            return
+        self.frame_courant = (self.frame_courant + 1) % len(self.frames_meteo)
+        self._image_courante = self.frames_meteo[self.frame_courant]
+        self.canvas.itemconfigure(self.id_meteo_img, image=self._image_courante)
+        self.racine.after(250, lambda: self._meteo(self.cond_chargee))
+
+
+def main():
+    journaliser("=== Ziskbit panel (en-tête) ===")
+    essai_au_dessus = "--dessus" in sys.argv   # test : premier plan au lieu du fond
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
+    racine = tk.Tk()
+    Panneau(racine, essai_au_dessus=essai_au_dessus)
+    if essai_au_dessus:
+        racine.attributes("-topmost", True)
+    threading.Thread(target=boucle_mesures, daemon=True).start()
+    racine.mainloop()
+    journaliser("Panneau fermé.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
