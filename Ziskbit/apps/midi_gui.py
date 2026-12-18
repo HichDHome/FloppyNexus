@@ -1611,7 +1611,7 @@ class VoletMidi:
         }
         montrer(self.bouton_choisir_cible, type_action in libelles_bouton)
         if type_action in libelles_bouton:
-            self.bouton_choisir_cible.config(text=libelles_bouton[type_action])
+            self.bouton_choisir_cible.set_text(libelles_bouton[type_action])
 
         # Bouton « Suggestions… » : types qui ont des choix prêts à l'emploi.
         montrer(self.bouton_suggestions,
