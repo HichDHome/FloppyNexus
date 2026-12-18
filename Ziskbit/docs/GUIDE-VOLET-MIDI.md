@@ -83,30 +83,29 @@ La réplique est **au bouton près** : pads numérotés 13-16 en haut comme sur 
 
 ### Pas à pas
 
-1. **Clique sur le contrôle** à assigner dans la réplique (un pad, un fader, un knob, un bouton de transport…), avec le **clic gauche** ou le **clic droit → « Mapper ce contrôle… »**. Il est entouré de turquoise et l'**Éditeur d'action** se remplit en bas.
-2. Renseigne :
-   - **Nom affiché** : le nom qui apparaîtra dans le journal et les notifications (ex : « Lancer OBS »).
-   - **Type d'action** (voir le tableau ci-dessous).
-   - **Cible** : le chemin, l'adresse ou les touches, selon le type. Le bouton **Parcourir…** aide pour les fichiers.
-   - **Arguments / touches** : arguments du programme (ex : `--minimized`).
-   - **Badge Rainmeter** : le texte court affiché sur le panneau Rainmeter quand l'action se déclenche (ex : « OBS »).
-3. Coche **Action active (mappée)**.
+1. **Clique sur le contrôle** à assigner dans la réplique (un pad, un fader, un knob, un bouton de transport…), avec le **clic gauche** ou le **clic droit → « Mapper ce contrôle… »**. Il est entouré de turquoise et l'éditeur **Action du contrôle** se remplit en bas.
+2. Remplis **3 lignes** (les champs affichent en gris ce qu'il faut mettre, et « vide » veut souvent dire « le bon choix par défaut ») :
+   - **Action** : ce que le contrôle doit faire (voir le tableau ci-dessous).
+   - **Quoi ?** : la cible — le bouton **Choisir…** s'adapte (Parcourir…, Choisir des faders…, Choisir dans OBS…, Choisir un réglage…) et écrit la cible en clair tout seul.
+   - **Détail** : souvent vide ; le bouton **Suggestions…** propose les choix courants en clair (volume au fader, on/off, valeur fixe…).
+3. Le **nom affiché s'écrit tout seul** si tu le laisses vide (badge Rainmeter aussi). Nom, badge, couleur du contrôle, on/off et connexion OBS sont sous **« Plus d'options »**.
 4. Clique **Enregistrer** (vert). Utilise **Tester** (bleu) pour essayer sans enregistrer, **Effacer le mapping** (rouge) pour retirer l'action.
 
 ![Éditeur d'action rempli pour un raccourci clavier](midi-guide/captures/editeur-keylab.png)
 
 ### Les types d'action
 
-| Type | Cible | Exemple |
+| Action (menu) | Quoi mettre dans « Quoi ? » | Exemple |
 |---|---|---|
-| **Aucune (contrôle libre)** | — | Le contrôle ne fait rien (il reste utilisable en MIDI) |
-| **Lancer un programme (.exe)** | Chemin du .exe | `C:\Program Files\obs-studio\bin\64bit\obs64.exe` + argument `--minimized` |
-| **Lancer une disquette (.cfg)** | Fichier `launch.cfg` du Lanceur | Lance un jeu/exe/site configuré en disquette Ziskbit (formats `exe`, `url`, `steam`) |
+| **Ne rien faire (contrôle libre)** | — | Le contrôle ne déclenche rien (il reste utilisable en MIDI) |
+| **Ouvrir un programme** | Chemin du .exe (bouton Parcourir…) | `C:\Program Files\obs-studio\bin\64bit\obs64.exe` + option `--minimized` via Suggestions |
+| **Ouvrir une disquette Ziskbit (.cfg)** | Fichier .cfg (bouton Parcourir…) | Lance un jeu/exe/site configuré en disquette Ziskbit (formats `exe`, `url`, `steam`) |
 | **Ouvrir un site web** | Adresse | `https://www.youtube.com` |
-| **Raccourci clavier (ex : OBS, DAW)** | Combinaison de touches | `ctrl+shift+r` (Enregistrer dans OBS), `ctrl+alt+1` (scène 1) — touches séparées par des espaces : `ctrl shift f1` |
-| **Commande Windows / script** | Commande | `notepad.exe`, `shutdown /s /t 0`, un `.bat`… |
-| **Voicemeter (paramètre)** | Paramètre Voicemeeter | Volume d'une bande via VoicemeeterRemote (si Voicemeeter est installé). **Multi-cible** : sépare plusieurs paramètres par `|` pour les piloter ensemble, ex `Strip[3].Gain|Strip[4].Gain` (le toggle et le mode continu s'appliquent à chaque cible) |
-| **Lampes (luminosité / couleur)** | Paramètre lampe | Via **Réglage lumière…** : `luminosite`, `temperature`, `couleur`, `saturation`, ou **On/Off** (tout allumer / tout éteindre, en bascule à chaque appui) |
+| **Envoyer un raccourci clavier** | Touches séparées par des espaces | `ctrl shift f1` (ex : Enregistrer dans OBS) |
+| **Exécuter une commande Windows** | Commande | `notepad.exe`, `shutdown /s /t 0`, un `.bat`… |
+| **Régler le son (Voicemeter)** | Bouton **Choisir des faders…** (choix multiple possible, ils bougent ensemble) | Volume d'une entrée ou d'un bus ; détail vide = volume au fader/knob, « toggle » = on/off, ou une valeur fixe |
+| **Piloter OBS** | Bouton **Choisir dans OBS…** (commande, scène ou source audio en direct) | Changer de scène, enregistrer, streamer, mute, volume, replay — connexion OBS dans « Plus d'options » |
+| **Régler les lumières** | Bouton **Choisir un réglage…** | Luminosité, température du blanc, couleur, saturation, ou On/Off (tout allumer / tout éteindre) — s'applique à toutes les lampes du volet Éclairage |
 
 > **Astuce OBS / DAW** : le raccourci clavier est envoyé à la fenêtre **active**. Mets OBS au premier plan, frappe le pad → c'est OBS qui reçoit le raccourci.
 
@@ -148,7 +147,7 @@ Chaque contrôle peut avoir **4 actions différentes**, une par banque :
 
 Exemple classique : banque A = lanceurs de programmes, banque B = raccourcis OBS, banque C = raccourcis FL Studio, banque D = libre.
 
-Dans l'éditeur, la liste **Modifier :** montre la banque en cours (et les profils, voir ci-dessous) — tu peux aussi y basculer.
+Dans l'éditeur, la liste **Mappings affichés :** montre la banque en cours (et les profils, voir ci-dessous) — tu peux aussi y basculer.
 
 ---
 
@@ -156,7 +155,7 @@ Dans l'éditeur, la liste **Modifier :** montre la banque en cours (et les profi
 
 Encore plus fort : les mappings peuvent dépendre de **l'application au premier plan**.
 
-1. Dans l'éditeur, liste **Modifier :** → choisis **Profil · nom-app** (ex : `Profil · obs.exe`).
+1. Dans l'éditeur, liste **Mappings affichés :** → choisis **Profil · nom-app** (ex : `Profil · obs.exe`).
 2. Assigne les actions de ce profil.
 3. Dès que cette application passe au premier plan, ses mappings **passent devant la banque** automatiquement ; quand tu quittes l'application, retour à la banque active.
 
