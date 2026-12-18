@@ -478,11 +478,10 @@ def piloter_voicemeeter(entry, valeur=None):
             # Gain d'une cellule d'EQ : plage ±12 dB centrée sur 0.
             fixe = -12.0 + max_0 * 24.0
         else:
-            # Plage complète du fader Voicemeter (-60 → +12 dB) : le haut et
-            # le bas de course matériels correspondent exactement aux 0 % et
-            # 100 % du fader affiché (0 dB n'est PAS le haut du fader
-            # Voicemeter, il en est à ~83 %).
-            fixe = -60.0 + max_0 * 72.0
+            # Plage -60 → 0 dB : impossible de saturer le gain par accident
+            # (choix assumé — le 0 dB reste le maximum, même si le fader
+            # Voicemeter peut visuellement monter jusqu'à +12 dB).
+            fixe = -60.0 + max_0 * 60.0
     else:
         fixe = 1.0 if valeur > 0 else 0.0
     for parametre in parametres:
@@ -491,6 +490,15 @@ def piloter_voicemeeter(entry, valeur=None):
                 f"Paramètre Voicemeter refusé : {parametre} — rouvre le sélecteur "
                 "« Liste Voicemeter… » du volet pour choisir un paramètre valide."
             )
+        if valeur is not None and parametre.lower().endswith(".gain") \
+                and "eq" not in parametre.lower():
+            # Butée basse = vrai silence : -60 dB laisse passer un soupçon
+            # de signal, on coupe donc aussi le Mute du strip/bus. Remonter
+            # le fader au-dessus de 0 le remet. Échec ignoré : la cible n'a
+            # pas forcément de Mute.
+            muet = parametre[:-len(".gain")] + ".Mute"
+            dll.Voicemeeter_SetParameterFloat(
+                muet.encode("utf-8"), ctypes.c_float(1.0 if int(valeur) <= 0 else 0.0))
 
 
 COMMANDES_OBS = ("scene", "record", "stream", "mute", "volume", "replay")
