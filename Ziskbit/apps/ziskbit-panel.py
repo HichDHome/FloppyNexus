@@ -2003,10 +2003,10 @@ class Panneau:
             self.canvas.itemconfigure(id_fill, state="hidden")
             id_nom = self.canvas.create_text(
                 tx, y + 265, text="",
-                font=("Segoe UI", 7), fill="#33363e")
+                font=("Segoe UI", 7, "bold"), fill="#33363e")
             id_pct = self.canvas.create_text(
                 tx, y + 130, text="",
-                font=("Segoe UI", 7), fill="#33363e")
+                font=("Segoe UI", 7, "bold"), fill="#33363e")
             self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
                                 "x": tx - 3, "y": top,
@@ -2016,9 +2016,18 @@ class Panneau:
             kx = x + (86, 143, 200, 258)[i]
             id_img = self.canvas.create_image(kx, y + 93, image="")
             id_nom = self.canvas.create_text(
-                kx, y + 120, text="", font=("Segoe UI", 7), fill="#33363e")
+                kx, y + 120, text="", font=("Segoe UI", 7, "bold"), fill="#33363e")
             self.knobs.append({"img": id_img, "nom": id_nom,
                                "val": None, "image": None})
+        # Boutons 1 à 4 de la photo : voile violet si le bouton mappé
+        # correspondant (bouton_bleu_N) vient d'être pressé
+        self.boutons_midi = []
+        for i in range(4):
+            bx = x + (86, 142, 199, 256)[i]
+            id_btn = arrondi(self.canvas, bx - 12, y + 278, bx + 12, y + 297,
+                             4, fill=VIOLET, outline="")
+            self.canvas.itemconfigure(id_btn, state="hidden")
+            self.boutons_midi.append(id_btn)
         self.id_midi_vide = self.canvas.create_text(
             x + 170, y + 200, anchor="center",
             text="Aucun fader ni knob assigné — MIDI Learn dans le volet MIDI",
@@ -2477,10 +2486,8 @@ class Panneau:
                 self.canvas.itemconfigure(
                     self.ids_arturia[1],
                     image=self._image_badge("arturia", actif_a))
-            if getattr(self, "id_fond_midi", None) is not None:
-                self.canvas.itemconfigure(
-                    self.id_fond_midi,
-                    image=self._image_fond_midi(actif_m))
+            # le fond garde ses boutons gris : l'état de chaque bouton
+            # mappé est affiché individuellement (voir boutons_midi)
         # Faders et knobs, mis à jour EN PLACE (coords, pas de recréation)
         vide = m.get("pn") == "1"
         faders_knobs = False
@@ -2545,6 +2552,10 @@ class Panneau:
                     self.canvas.itemconfigure(knob["nom"], text="")
                     self.canvas.itemconfigure(knob["img"], image="")
                     knob["val"] = None
+        # Boutons de la photo : allumés si mappés et pressés (b1v..b4v)
+        for i in range(4):
+            etat = "normal" if m.get("b%dv" % (i + 1)) == "1" else "hidden"
+            self.canvas.itemconfigure(self.boutons_midi[i], state=etat)
         vide_affiche = vide or not faders_knobs
         if vide_affiche != getattr(self, "_midi_vide_affiche", None):
             self._midi_vide_affiche = vide_affiche
