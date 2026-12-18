@@ -374,6 +374,8 @@ class VoletMidi:
         self.bouton_actualiser.pack(side="left", padx=(0, 8))
         self.bouton_guide = PillButton(boutons, "Guide", self._ouvrir_guide, "quiet")
         self.bouton_guide.pack(side="left", padx=(0, 8))
+        self.bouton_pastilles = PillButton(boutons, "Pastilles…", self._fenetre_pastilles, "quiet")
+        self.bouton_pastilles.pack(side="left", padx=(0, 8))
         self.bouton_learn = PillButton(boutons, "Apprendre un contrôle (MIDI Learn)", self._basculer_learn, "accent")
         self.bouton_learn.pack(side="left")
         tk.Label(c, text="Appuie sur le pad ou le fader à assigner : il est capté au vol, puis tu choisis son action.",
@@ -1290,6 +1292,90 @@ class VoletMidi:
             return
         self._rafraichir_apres_poll()
         self.statut.config(text=f"Matériel actualisé — {len(self.dernier_etat.get('ports') or [])} port(s) ouvert(s).", fg=TEAL)
+
+    def _fenetre_pastilles(self):
+        """Réglages des pastilles (surcouche) : activation, thème, échelle."""
+        cfg = midi_nexus.surcouche_config()
+        themes = midi_nexus.surcouche_themes()
+        couleurs = midi_nexus.surcouche_themes_couleurs()
+        fenetre = tk.Toplevel(self.root)
+        fenetre.title("Pastilles — réglages")
+        fenetre.configure(bg=PANEL)
+        fenetre.transient(self.root)
+        fenetre.resizable(False, False)
+
+        tk.Label(fenetre, text="Pastilles d'action", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 12)).pack(anchor="w", padx=16, pady=(14, 2))
+        tk.Label(fenetre, text="La pastille apparaît brièvement en bas de l'écran quand un "
+                               "contrôle mappé agit : picto, nom, et pourcentage animé.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=420,
+                 justify="left").pack(anchor="w", padx=16)
+
+        var_actif = tk.BooleanVar(value=bool(cfg.get("actif", True)))
+        ttk.Checkbutton(fenetre, text="Afficher les pastilles",
+                        variable=var_actif).pack(anchor="w", padx=16, pady=(8, 4))
+
+        tk.Label(fenetre, text="Thème", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=16, pady=(6, 0))
+        var_theme = tk.StringVar(value=cfg.get("theme", "Nuit") if cfg.get("theme") in themes
+                                 else (themes[0] if themes else "Nuit"))
+        rangee_theme = tk.Frame(fenetre, bg=PANEL)
+        rangee_theme.pack(anchor="w", padx=16, pady=(2, 0))
+        apercu = tk.Frame(rangee_theme, bg=PANEL)
+
+        def maj_apercu(_e=None):
+            for enfant in apercu.winfo_children():
+                enfant.destroy()
+            couleurs_theme = couleurs.get(var_theme.get(), {})
+            ordre = [("fond", "fond"), ("contour", "contour"),
+                     ("accent", "accent"), ("texte", "texte")]
+            for cle, _nom in ordre:
+                tk.Label(apercu, text="  ", bg=couleurs_theme.get(cle, "#888888"),
+                         relief="groove", bd=1).pack(side="left", padx=(6 if cle != "fond" else 0, 0),
+                                                     ipadx=10, ipady=8)
+            exemple = tk.Label(apercu, text="  🎚️  Volume  ", bg=couleurs_theme.get("fond", "#14181f"),
+                               fg=couleurs_theme.get("texte", "#e8ecf4"), font=("Segoe UI", 9))
+            exemple.pack(side="left", padx=(10, 0), ipadx=6, ipady=4)
+
+        combo_theme = ttk.Combobox(rangee_theme, textvariable=var_theme,
+                                   state="readonly", values=themes, width=14)
+        combo_theme.pack(side="left")
+        combo_theme.bind("<<ComboboxSelected>>", maj_apercu)
+        apercu.pack(side="left", padx=(10, 0))
+        maj_apercu()
+
+        tk.Label(fenetre, text="Taille", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 9)).pack(anchor="w", padx=16, pady=(10, 0))
+        rangee_echelle = tk.Frame(fenetre, bg=PANEL)
+        rangee_echelle.pack(anchor="w", padx=16, pady=(2, 0))
+        var_echelle = tk.DoubleVar(value=float(cfg.get("echelle", 1.0)))
+        etiquette_echelle = tk.Label(rangee_echelle, text="%d %%" % round(var_echelle.get() * 100),
+                                     bg=PANEL, fg=TEXT, font=("Segoe UI", 9), width=6)
+        curseur = ttk.Scale(rangee_echelle, from_=0.5, to=2.0, variable=var_echelle, length=220)
+        curseur.pack(side="left")
+        etiquette_echelle.pack(side="left", padx=(10, 0))
+
+        def maj_etiquette(_e=None):
+            etiquette_echelle.config(text="%d %%" % round(var_echelle.get() * 100))
+        curseur.config(command=maj_etiquette)
+
+        def enregistrer():
+            try:
+                midi_nexus.surcouche_config_ecrire({
+                    "actif": bool(var_actif.get()),
+                    "theme": var_theme.get(),
+                    "echelle": round(float(var_echelle.get()), 2),
+                })
+            except Exception as exc:
+                erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement des pastilles")
+                return
+            self.statut.config(text="Pastilles enregistrées — appliqué en ~1 s, sans redémarrage.", fg=TEAL)
+            fenetre.destroy()
+
+        boutons = tk.Frame(fenetre, bg=PANEL)
+        boutons.pack(anchor="w", padx=16, pady=(14, 16))
+        PillButton(boutons, "Tester", midi_nexus.surcouche_tester, "quiet").pack(side="left", padx=(0, 8))
+        PillButton(boutons, "Enregistrer", enregistrer, "valider").pack(side="left")
 
     def _ouvrir_guide(self):
         """Ouvre la notice d'utilisation (GUIDE-VOLET-MIDI) dans le navigateur."""

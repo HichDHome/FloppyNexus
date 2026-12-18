@@ -197,6 +197,20 @@ Résultat : **chaque message joué sur tes pads/faders est retransmis tel quel a
 
 ---
 
+## 9 bis. Les pastilles (surcouche visuelle)
+
+Quand un contrôle mappé agit, une **pastille** apparaît brièvement en bas de l'écran : pictogramme de l'action, nom du contrôle, et **pourcentage animé** pour les knobs/faders. Elle s'efface d'elle-même.
+
+**Tout se règle d'un seul endroit** : bouton **Pastilles…** dans l'en-tête du volet.
+
+- **Afficher les pastilles** : active ou désactive complètement la fonctionnalité.
+- **Thème** : Nuit (sombre, par défaut), Ardoise, Aurore (clair), Ambre, Rose — l'aperçu montre les couleurs en direct.
+- **Taille** : de 50 % à 200 % — curseur, la pastille s'étire dans les deux sens.
+
+Le bouton **Tester** affiche une pastille d'exemple immédiatement. **Enregistrer** applique en ~1 s, **sans redémarrage** : tu peux ajuster le thème et la taille en direct.
+
+---
+
 ## 10. Le journal en direct
 
 Le panneau du bas trace tout :
