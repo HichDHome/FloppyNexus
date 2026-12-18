@@ -40,7 +40,7 @@ VIAddVersionKey /LANG=1036 "FileVersion" "${APPVERSION}"
 VIAddVersionKey /LANG=1036 "LegalCopyright" "${PUBLISHER}"
 
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$WINDIR\System32\wscript.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\lanceur\Ziskbit-Lanceur.exe"
 !define MUI_FINISHPAGE_RUN_FUNCTION "LancerApresInstall"
 !define MUI_FINISHPAGE_RUN_TEXT "Lancer Ziskbit maintenant"
 
@@ -140,9 +140,11 @@ Section "Demarrage automatique avec Windows" SEC_STARTUP
     CreateShortCut "$SMSTARTUP\Ziskbit.lnk" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" \
         "" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" 0 "" "" "Demarre Ziskbit avec Windows"
     ; Service Gestion reseau : il porte aussi l'ecran du boitier (lcd-soeyi).
-    ; Le vbs ne fait rien si le service repond deja sur son port.
+    ; lance-silencieux.exe (natif, remplace le wrapper VBScript) : le
+    ; service refuse lui-meme un second demarrage si le port repond deja.
     CreateShortCut "$SMSTARTUP\Ziskbit - Gestion reseau.lnk" \
-        "$INSTDIR\apps\stockage-demarrer.vbs" "" "$INSTDIR\apps\ziskbit-reseau.ico" 0 \
+        "$INSTDIR\lanceur\lance-silencieux.exe" '"$INSTDIR\apps\stockage-service.py"' \
+        "$INSTDIR\apps\ziskbit-reseau.ico" 0 \
         "" "" "Service Gestion reseau et ecran du boitier"
 SectionEnd
 

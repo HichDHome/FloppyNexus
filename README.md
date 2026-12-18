@@ -43,7 +43,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
                               └─────────────────────────────┘
 ```
 
-- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lanceur-disquettes.vbs`, donc sans fenêtre — ou compilé en **`Ziskbit-Lanceur.exe`**, cf. ci-dessous). Toutes les 2 secondes, il scanne les lecteurs amovibles **et les clés USB déclarées comme disques fixes** (fréquent sur les clés USB 3.0 / SSD externes : elles apparaissent alors en « Disque local » dans Gestion des disques). Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
+- **`ziskbit-launcher.ps1`** tourne en permanence (caché derrière `lance-silencieux.exe`, donc sans fenêtre — ou compilé en **`Ziskbit-Lanceur.exe`**, cf. ci-dessous). Toutes les 2 secondes, il scanne les lecteurs amovibles **et les clés USB déclarées comme disques fixes** (fréquent sur les clés USB 3.0 / SSD externes : elles apparaissent alors en « Disque local » dans Gestion des disques). Un **mutex** (`Local\ZiskbitLauncher`) garantit qu'une seule instance tourne.
 - **Exécutables compilés (depuis la 1.1.0)** : `Ziskbit\lanceur\Ziskbit-Lanceur.exe` (le lanceur) et `Ziskbit\apps\Ziskbit.exe` (le volet Configuration) apparaissent dans le Gestionnaire des tâches sous leur propre nom, leur propre icône et leur consommation réelle — au lieu de `powershell.exe` / `python.exe`. Ils sont reconstruits par `installateur\construire-exe.ps1` (PyInstaller + ps2exe, voir « Reconstruire les exécutables ») ; les raccourcis de l'installateur et de `mettre-a-jour-apps.ps1` pointent dessus dès qu'ils sont présents.
 - À l'insertion d'une clé, il cherche un **`launch.cfg`** à sa racine (ou dans `CAM IP\`). Selon le `type=` déclaré, il lance le programme, l'URL, le jeu Steam/Xbox ou le flux caméra.
 - Au **retrait** de la clé, les effets liés (musique, journal de détection) s'arrêtent proprement.
@@ -87,11 +87,11 @@ Pour tout retirer proprement : **`Desinstaller Ziskbit.vbs`** (méthode 2) ou l'
 ### Mise en place
 
 1. Copiez le dossier `Ziskbit/` du dépôt vers **`C:\Ziskbit`**.
-2. Démarrez le lanceur : double-clic sur `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lanceur-disquettes.vbs` si l'exécutable n'est pas compilé). L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
-3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur\Ziskbit-Lanceur.exe` (ou vers `lanceur\lanceur-disquettes.vbs`).
+2. Démarrez le lanceur : double-clic sur `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lance-silencieux.exe` si l'exécutable n'est pas compilé). L'icône apparaît dans la zone de notification (sur Windows 11, elle peut être sous la flèche `^` — glissez-la vers la barre pour la garder visible).
+3. Pour un démarrage automatique à l'ouverture de session : `Win+R` → `shell:startup` → collez un raccourci vers `lanceur\Ziskbit-Lanceur.exe` (ou vers `lanceur\lance-silencieux.exe`).
 4. Copiez le `launch.cfg` de votre choix sur une clé USB, insérez-la : c'est tout.
 
-> Avec l'installation par assistant, `photos.vbs` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
+> Avec l'installation par assistant, `photos.py` et le lanceur détectent tout seuls le Python embarqué (`runtime\Python\pythonw.exe`), puis un Python installé, puis celui du PATH — dans cet ordre.
 
 Chaque module a sa fiche d'installation détaillée : [`photos-SETUP.txt`](Ziskbit/docs/photos-SETUP.txt) (Syncthing sans fil), [`scripts/dashboard/INSTALLATION.md`](Ziskbit/scripts/dashboard/INSTALLATION.md) (Daikin Onecta).
 
@@ -169,8 +169,8 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 | `disquettes/ecrans/` | `exe` | Bascule tous les écrans ↔ WQHD seul (`ecrans.ps1 -Action toggle`, s'adapte au nombre branché) |
 | `disquettes/GameRoulette/` | `steam` | Lance un jeu aléatoire via Playnite (`GameRoulette.ps1`) |
 | `disquettes/lumiere/` | `exe` | Inverse l'état des lampes Tuya (`lampe.py toggle`) |
-| `disquettes/photos/` | `exe` | Importe les photos du téléphone (`photos.vbs` → `photos.py`) |
-| `disquettes/playlist-musicale/` | `exe` | Jukebox WMP avec fondu (`musique.vbs` → `musique.ps1`) |
+| `disquettes/photos/` | `exe` | Importe les photos du téléphone (`photos.py` → `photos.py`) |
+| `disquettes/playlist-musicale/` | `exe` | Jukebox WMP avec fondu (`musique.ps1`) |
 | `disquettes/FinalFantasyVII*`, `NobodySavesTheWorld/`… | `steam`/`exe` | Lanceurs de jeux |
 | `disquettes/PokémonJaune/` | `exe` | Ouvre la ROM dans l'émulateur associé |
 
@@ -270,7 +270,7 @@ Avec une **sortie MIDI virtuelle [loopMIDI](https://www.tobias-erichsen.de/softw
 
 ## Panneau Rainmeter et applications de bureau
 
-Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14 ; sur une carte NVIDIA, l'utilisation et la température du GPU viennent aussi de `nvidia-smi`, sans rien installer), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.vbs`, qui trouve tout seul l'installation et le bon Python).
+Ziskbit se pilote aussi depuis un **panneau Rainmeter** (`ZiskbitPanel`, fourni en `.rmskin`) : horloge, cartes d'accès rapide et jauges en direct. Le haut du panneau affiche l'**utilisation CPU, GPU et RAM** (jauges en direct) ainsi que les **températures CPU/GPU** (via LibreHardwareMonitor — tutoriel 14 ; sur une carte NVIDIA, l'utilisation et la température du GPU viennent aussi de `nvidia-smi`, sans rien installer), la **météo locale** (pictos animés, configurée dans le volet Configuration), la carte **Contrôleurs MIDI** (état du service en direct), la carte **Gestion réseau** aérée intègre le **débit réseau du PC** (↓/↑ en Ko/s ou Mo/s), et la vitesse qBittorrent est affichée dans la carte **Surveillance C411** (elle indique « Au repos » quand aucun transfert tourne). Les **outils rapides** ajoutent Recharger le skin, Redémarrer le Lanceur et Tutoriels. Chaque carte ouvre l'application de bureau complète correspondante (via `Launch.py`, qui trouve tout seul l'installation et le bon Python).
 
 | Carte du panneau | Application ouverte | Rôle |
 |---|---|---|
@@ -289,7 +289,7 @@ Trois **services locaux** alimentent les jauges du panneau (processus Python cac
 
 - **`c411-service.py`** (port 8412) : moteur de surveillance C411 ; état servi au skin via `/rainmeter`. À chaque **nouveau téléchargement démarré sur qBittorrent**, une **bulle de notification Windows** s'affiche en bas à droite (nom du torrent, taille ; une seule bulle récapitulative si plusieurs d'un coup). Les torrents sont rangés dans les **catégories qBittorrent** (FILMS, SERIES, ANIMÉS, ANIMATION, EBOOKS, MUSIQUE, TV, SPECTACLE… via la table `CATEGORIES_QBIT` du service) ; une **catégorie absente est créée automatiquement**, avec son dossier de destination `\\SERVEUR\p\<NOM>` (`DOSSIER_CATEGORIES`), et les vieilles catégories `c411-*` sont re-rangées. Connexion WebUI compatible qBittorrent 5.3+ (`/auth/login`) et antérieures (`/login`).
 - **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI ; voit [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) pour les actions, banques, profils et la surcouche visuelle.
-- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (raccourci créé dans `shell:startup` par l'installeur, option « Démarrage automatique ») : le service — et donc l'écran du boîtier — se lance à l'ouverture de la session. Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**. Il pilote aussi l'**écran du boîtier** (module `lcd-soeyi.py` : températures CPU/GPU et fréquence CPU écrites une fois par seconde en USB HID, en remplacement de l'application MARS GAMING — tutoriel 15), réglable dans l'outil **Écran du boîtier** (`ecran-boitier_gui.py` : contenu de chaque zone, test « 88 », marche/arrêt, état en direct).
+- **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `lance-silencieux.exe` + `stockage-service.py` (raccourci créé dans `shell:startup` par l'installeur, option « Démarrage automatique ») : le service — et donc l'écran du boîtier — se lance à l'ouverture de la session. Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**. Il pilote aussi l'**écran du boîtier** (module `lcd-soeyi.py` : températures CPU/GPU et fréquence CPU écrites une fois par seconde en USB HID, en remplacement de l'application MARS GAMING — tutoriel 15), réglable dans l'outil **Écran du boîtier** (`ecran-boitier_gui.py` : contenu de chaque zone, test « 88 », marche/arrêt, état en direct).
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
 
@@ -422,8 +422,8 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | Symptôme | Cause probable / solution |
 |---|---|
 | « pas de launch.cfg a la racine » dans le journal | Le fichier s'appelle `launch.cfg.txt` (extensions masquées) ou n'est pas à la racine |
-| La disquette est visible dans Ce PC mais pas dans le lanceur | Clé USB 3.0 / SSD externe déclarée « Disque local » ? C'est géré depuis la mise à jour du 17/12 : mettez la copie à jour (`Mettre-a-jour-les-applications.vbs`). Sinon, vérifiez que `launch.cfg` est bien à la racine |
-| Des fenêtres noires (console) clignotent toutes les quelques secondes | Anciennes versions interrogeaient les températures avec des fenêtres visibles : corrigé — mettez la copie à jour (`Mettre-a-jour-les-applications.vbs`) |
+| La disquette est visible dans Ce PC mais pas dans le lanceur | Clé USB 3.0 / SSD externe déclarée « Disque local » ? C'est géré depuis la mise à jour du 17/12 : mettez la copie à jour (`Mettre-a-jour-les-applications.cmd`). Sinon, vérifiez que `launch.cfg` est bien à la racine |
+| Des fenêtres noires (console) clignotent toutes les quelques secondes | Anciennes versions interrogeaient les températures avec des fenêtres visibles : corrigé — mettez la copie à jour (`Mettre-a-jour-les-applications.cmd`) |
 | `appid manquant ou invalide` (Steam) | Le `appid=` doit contenir uniquement des chiffres ; les commentaires doivent être sur leur propre ligne |
 | Le chemin avec accents n'est pas trouvé (ex. `Pokémon`) | Enregistrez le `.cfg` en **UTF-8 avec BOM** (Notepad : encodage « UTF-8 avec BOM ») |
 | La lampe ne répond pas | `python lampe.py detect` pour (re)trouver le protocole ; vérifiez le nom et l'IP dans `~\tuya\lampe_lampes.json` (modifiable aussi dans le volet) |
@@ -431,22 +431,22 @@ Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCA
 | « Pillow n'est pas installe » | `python -m pip install pillow pillow-heif` |
 | « Aucune nouvelle photo » | Le dossier `PhoneSync` est vide : Syncthing n'a pas encore synchronisé (voir `Ziskbit/docs/photos-SETUP.txt`) |
 | Deux minuteurs Pomodoro refusés | Voului : un seul à la fois (verrou par port local) ; fermez la fenêtre existante |
-| L'icône a disparu de la zone de notification | Relancez `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lanceur-disquettes.vbs`), ou **Redémarrer** depuis le menu d'une autre instance |
+| L'icône a disparu de la zone de notification | Relancez `lanceur\Ziskbit-Lanceur.exe` (ou `lanceur\lance-silencieux.exe`), ou **Redémarrer** depuis le menu d'une autre instance |
 | `powershell.exe — 0xc0000142` / « Unknown Hard Error » au démarrage | Historique : une boucle d'erreurs MIDI (port `port_sortie` absent) déclenchait une bulle PowerShell **par message reçu** jusqu'à épuiser Windows. Corrigé : garde-fou dans `notifications.py` (1 bulle/service/10 s, 6/min max) et backoff de 30 s dans `midi-nexus.py`. Si cela revient, vérifiez que le port loopMIDI du deck (`port_sortie` de `midi-deck.json`) existe bien |
 | HTTP 429 dans le panneau Climat | Quota Daikin atteint (200 appels/jour) : attendez, évitez de spammer « Actualiser » |
 | Le tap NFC / QR ne fait rien | Serveur NFC non lancé (menu → « Serveur NFC »), PC éteint, ou IP du PC changée — réécrivez le tag / réimprimez le QR |
 | « Token invalide ou manquant » en tapant l'adresse à la main | Vous avez copié un exemple de la doc — dans le volet **« Tags NFC et QR codes »**, le bouton **Copier l'URL** construit la bonne URL tout seul |
 | « nfc.json introuvable » dans le générateur | Réglé : le générateur crée `nfc.json` lui-même (token neuf) si le serveur n'a jamais tourné |
 | « Token invalide » sur le téléphone | L'URL du tag ne correspond plus au token de `nfc.json` (fichier recréé) : régénérez les tags depuis le volet **Tags NFC et QR codes** |
-| Les jauges de disques du skin affichent « Non connecté » | Partage inaccessible (serveur éteint, session non ouverte) ou service arrêté : cliquez la carte **Gestion réseau** → « Démarrer le service », ou relancez `apps\stockage-demarrer.vbs` |
+| Les jauges de disques du skin affichent « Non connecté » | Partage inaccessible (serveur éteint, session non ouverte) ou service arrêté : cliquez la carte **Gestion réseau** → « Démarrer le service », ou relancez `apps\lance-silencieux.exe + stockage-service.py` |
 | L'écran du boîtier clignote ou affiche d'anciennes valeurs | L'application MARS GAMING (`LCD-CS.exe`) tourne en même temps : quittez-la (icône dans la zone de notification) et désactivez son autostart (tutoriel 15) |
-| L'écran du boîtier reste éteint au démarrage | Le raccourci « Ziskbit - Gestion reseau » manque dans `shell:startup` (Win+R) : recréez-le vers `apps\stockage-demarrer.vbs` ou relancez le setup avec l'option « Démarrage automatique » |
+| L'écran du boîtier reste éteint au démarrage | Le raccourci « Ziskbit - Gestion reseau » manque dans `shell:startup` (Win+R) : recréez-le vers `apps\lance-silencieux.exe + stockage-service.py` ou relancez le setup avec l'option « Démarrage automatique » |
 | La carte Surveillance C411 affiche « service non lancé » | Démarrez le service depuis la fenêtre C411 (bouton dédié) ou via `apps\c411-control.ps1 -Action start` |
 | L'ambilight ne suit pas le bon écran | Choisissez l'écran dans le panneau lumière (section AMBILIGHT) ; testez avec `python apps\ambilight.py --test` |
 | Le lecteur du téléphone (`T:`) n'apparaît pas | L'application serveur WebDAV du téléphone est-elle active, sur le même Wi-Fi ? Notez son IP dans `telephone.json` (champ `ip`) — voir [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt) |
 | « Erreur système 67 » en connectant le téléphone | Si l'application du téléphone est un serveur **SMB**, c'est normal : Windows ne peut pas s'y connecter hors port 445. Installe une application **WebDAV Server** (QR code de l'assistant) et note son port |
-| Le skin annonce « module non présent » (Configuration, Préparer les appareils…) | Le skin est à jour mais `C:\Ziskbit\apps` est ancien : lance `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt ou dans `C:\Ziskbit`) (ou réinstalle le setup) |
-| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\ZiskbitPanel` : relance `Mettre-a-jour-les-applications.vbs` (à la racine du dépôt ou dans `C:\Ziskbit`) (ou réinstalle le dernier `Ziskbit-Panel.rmskin`) ; tout ancien script de mise à jour du skin resté sur le PC est obsolète et doit être supprimé |
+| Le skin annonce « module non présent » (Configuration, Préparer les appareils…) | Le skin est à jour mais `C:\Ziskbit\apps` est ancien : lance `Mettre-a-jour-les-applications.cmd` (à la racine du dépôt ou dans `C:\Ziskbit`) (ou réinstalle le setup) |
+| Le skin n'a pas changé après une mise à jour | Le skin installé vit dans `Documents\Rainmeter\Skins\ZiskbitPanel` : relance `Mettre-a-jour-les-applications.cmd` (à la racine du dépôt ou dans `C:\Ziskbit`) (ou réinstalle le dernier `Ziskbit-Panel.rmskin`) ; tout ancien script de mise à jour du skin resté sur le PC est obsolète et doit être supprimé |
 
 Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 
@@ -461,11 +461,11 @@ Ziskbit/                                        # Le programme installé dans C:
 ├── lanceur/                                   # Le lanceur résident
 │   ├── Ziskbit-Lanceur.exe                    #   lanceur compilé (ps2exe) : visible dans le Gestionnaire des tâches
 │   ├── ziskbit-launcher.ps1                   #   icône systray, scan USB, modes
-│   ├── lanceur-disquettes.vbs                 #   démarrage sans fenêtre (si l'exe n'est pas compilé)
+│   ├── lance-silencieux.exe                 #   démarrage sans fenêtre (si l'exe n'est pas compilé)
 │   └── mettre-a-jour-cles-usb.ps1             #   migration des launch.cfg des clés USB
 ├── apps/                                      # Tous les modules (config JSON à côté de chaque script)
 │   ├── cours.py / cours.json                  # Mode cours + Pomodoro
-│   ├── photos.py / photos.json / photos.vbs   # Import photos sans fil (Syncthing)
+│   ├── photos.py / photos.json                    # Import photos sans fil (Syncthing)
 │   ├── lampe.py / lampe_gui.py                # Éclairage Tuya : CLI + interface
 │   ├── ambilight.py / ambilight.json          # Ambilight (mss) : lampes suivent l'écran
 │   ├── c411-service.py / c411_gui.py          # Surveillance C411 : service local + fenêtre
@@ -476,13 +476,13 @@ Ziskbit/                                        # Le programme installé dans C:
 │   ├── configuration_gui.py                   # Volet Configuration (météo, réveil serveur, notifications, surveillance caméra)
 │   ├── Ziskbit.exe                            #   volet Configuration compilé (PyInstaller) : visible dans le Gestionnaire des tâches
 │   ├── camera-surveillance.py                 # Surveillance caméra IP : clips sur détection (personne/animal/véhicule arrêté)
-│   ├── camera-demarrer.vbs                    # Démarrage auto de la surveillance (shell:startup)
+│   ├── lance-silencieux.exe + camera-surveillance.py                    # Démarrage auto de la surveillance (shell:startup)
 │   ├── modeles/yolov8n.onnx                   # Modèle de détection (YOLO, CPU)
-│   ├── stockage-demarrer.vbs                  # Démarrage auto du service gestion réseau
+│   ├── lance-silencieux.exe + stockage-service.py                  # Démarrage auto du service gestion réseau
 │   ├── telephone-disque.ps1 / telephone_gui.py  # Téléphone en disque réseau (T:)
 │   ├── nfc-serveur.py / nfc-generateur.py     # Tags NFC & QR codes
-│   ├── ecrans.ps1 / ecrans.vbs / ecrans/*.xml # Bascule tous les écrans ↔ WQHD
-│   ├── musique.ps1 / musique.vbs              # Jukebox WMP
+│   ├── ecrans.ps1 / ecrans/*.xml                 # Bascule tous les écrans ↔ WQHD
+│   ├── musique.ps1                               # Jukebox WMP
 │   ├── GameRoulette.ps1 / PsychoData.ps1
 │   ├── ipcamera_funcs.ps1 / enregistrer-identifiants-camera.ps1
 │   ├── midi-nexus.py / midi_gui.py            # Volet MIDI : réplique photo-réaliste des contrôleurs

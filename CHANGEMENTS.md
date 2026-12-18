@@ -1,5 +1,35 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Adieu VBScript : lance-silencieux.exe
+
+Microsoft a déprécié VBScript : il sera désactivé par défaut dans une future
+version de Windows, et tous les lanceurs `.vbs` de Ziskbit auraient cessé de
+fonctionner après une simple mise à jour du système, sans message d'erreur.
+Ils sont remplacés par un unique exécutable natif.
+
+### Un seul exécutable pour tout lancer sans fenêtre
+
+- **`lanceur/lance-silencieux.cs`** (source C#) : compilé avec le compilateur
+  inclus dans Windows (aucune dépendance), il lance sans fenêtre un `.py`
+  (pythonw détecté comme les anciens wrappers), un `.ps1` (PowerShell caché)
+  ou un `.vbs` restant (compatibilité). Journal dans `%TEMP%\lance-silencieux.log`.
+- Les **launch.cfg** des disquettes écrans, photos et playlist visent
+  désormais `lance-silencieux.exe` + le script direct. **Les anciennes
+  disquettes se réparent toutes seules** : le correcteur déjà présent à
+  l'insertion réécrit maintenant aussi les cfg qui visent encore `wscript.exe`
+  ou un `.vbs`.
+- Le **panneau Rainmeter** appelle `Launch.py` (portage intégral de
+  `Launch.vbs` : mêmes actions, mêmes messages, détection d'installation et
+  python identiques).
+- **Démarrage automatique** : les raccourcis de `shell:startup` visent
+  `lance-silencieux.exe` + le service ou le script direct ;
+  `stockage-service.py` refuse désormais lui-même un second démarrage
+  (l'anti-double était dans le `.vbs` supprimé).
+- **`Mettre-a-jour-les-applications.cmd`** remplace le `.vbs` du même nom
+  (double-clic identique, console visible).
+- Les `.vbs` sont supprimés du dépôt et de l'installation ; l'updater retire
+  les fichiers restés sur le PC et rebranche les raccourcis tout seul.
+
 ## 18 décembre 2026 — Sécurité, fiabilité et réactivité
 
 ### Vie privée

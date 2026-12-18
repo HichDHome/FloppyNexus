@@ -17,7 +17,7 @@ Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la mêm
 ## Arborescence (depuis le grand rangement)
 
 - `Ziskbit/apps/` : tous les modules ; **chaque script garde sa config JSON à côté de lui**.
-- `Ziskbit/lanceur/` : `ziskbit-launcher.ps1`, `lanceur-disquettes.vbs`, `mettre-a-jour-cles-usb.ps1`.
+- `Ziskbit/lanceur/` : `ziskbit-launcher.ps1`, `lance-silencieux.cs` (+ exe compilé par l'updater avec csc.exe), `mettre-a-jour-cles-usb.ps1`.
 - `Ziskbit/docs/` : guides embarqués dans l'installation (`TUTORIELS.md`, `NFC-SETUP.txt`, `photos-SETUP.txt`, `TELEPHONE-SETUP.txt`).
 - `docs/` (racine) : devlogs et documents du dépôt.
 - `installateur/` : NSIS + `preparer-build.ps1` + `qr-apps/`.
@@ -25,8 +25,8 @@ Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la mêm
 ## Règles de chemins (vérifier à chaque déplacement de fichier)
 
 - Lanceur : `$script:Dossier` = racine `Ziskbit\`, `$script:Apps` = `Ziskbit\apps` — toujours passer par ces variables.
-- `rainmeter/Launch.vbs` : essayer d'abord le chemin `apps\` / `lanceur\`, puis l'ancien chemin racine (compatibilité installations existantes).
-- `.vbs` wrappers (`photos.vbs`, `stockage-demarrer.vbs`…) : tout est relatif à leur propre dossier — ne jamais casser cette règle en les déplaçant seuls.
+- `rainmeter/Launch.py` : dispatcher du panneau ; trouver la racine d'installation, préférer `apps\` puis l'ancien chemin racine (compatibilité installations existantes). Appelé par le panneau via `lance-silencieux.exe`.
+- **Lancements sans fenêtre** : passer par `lance-silencieux.exe` (`Ziskbit/lanceur/`) — un seul exécutable natif remplace les anciens wrappers `.vbs` (VBScript déprécié par Microsoft) : il détecte pythonw, lance les `.ps1` cachés via PowerShell, et journalise dans `%TEMP%\lance-silencieux.log` (`ZISKBIT_SHOW=1` pour voir les fenêtres en dépannage).
 - `launch.cfg` des disquettes : chemins absolus `C:\Ziskbit\apps\...` ; après réinstallation, faire tourner `mettre-a-jour-cles-usb.ps1` sur les clés USB.
 
 ## Fichiers obsolètes
@@ -37,7 +37,7 @@ Chaque **nouvelle fonctionnalité** (ou changement visible) impose, dans la mêm
 
 - Commits et PR en français, un lot cohérent par PR.
 - Aucune donnée personnelle ni secret dans le dépôt (configs utilisateur en `%LOCALAPPDATA%\Ziskbit`, `~\tuya\devices.json`, logs ignorés).
-- Encodages : `.ps1`/`.nsi` en UTF-8 avec BOM et CRLF ; `.vbs`/`.ini` Rainmeter en UTF-16LE avec BOM et CRLF. Toujours préserver BOM et fins de ligne à l'édition.
+- Encodages : `.ps1`/`.nsi` en UTF-8 avec BOM et CRLF ; `.ini` Rainmeter en UTF-16LE avec BOM et CRLF. Toujours préserver BOM et fins de ligne à l'édition.
 
 ## Messages d'erreur
 

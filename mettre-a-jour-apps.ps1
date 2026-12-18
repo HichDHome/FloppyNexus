@@ -94,6 +94,16 @@ try {
         Copy-Item (Join-Path $racine.FullName 'Ziskbit\disquettes\*') (Join-Path $inst 'disquettes') -Recurse -Force
     }
 
+    Info "Compilation du lanceur silencieux (remplace VBScript, depécié par Microsoft)..."
+    $csSilencieux = Join-Path (Join-Path $inst 'lanceur') 'lance-silencieux.cs'
+    $exeSilencieux = Join-Path (Join-Path $inst 'lanceur') 'lance-silencieux.exe'
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    if ((Test-Path -LiteralPath $csSilencieux) -and (Test-Path -LiteralPath $csc)) {
+        & $csc /nologo /target:winexe /optimize+ "/out:$exeSilencieux" $csSilencieux | Out-Null
+        if (Test-Path -LiteralPath $exeSilencieux) { Ok "lance-silencieux.exe compile." }
+        else { Info "Compilation impossible : les wrappers VBScript seront conservés." }
+    }
+
     Info "Reparation de l'installation (anciens fichiers a la racine)..."
     $dossierApps = Join-Path $inst 'apps'
     foreach ($nom in @(
@@ -108,6 +118,20 @@ try {
         if ((Test-Path -LiteralPath $ancien) -and (Test-Path -LiteralPath $nouveau)) {
             Remove-Item -LiteralPath $ancien -Force -ErrorAction SilentlyContinue
         }
+    }
+
+    Info "Retrait des wrappers VBScript obsoletes (remplaces par lance-silencieux.exe)..."
+    foreach ($vbs in @(
+        (Join-Path $dossierApps 'photos.vbs'),
+        (Join-Path $dossierApps 'musique.vbs'),
+        (Join-Path $dossierApps 'ecrans.vbs'),
+        (Join-Path $dossierApps 'camera-demarrer.vbs'),
+        (Join-Path $dossierApps 'stockage-demarrer.vbs'),
+        (Join-Path (Join-Path $inst 'lanceur') 'lanceur-disquettes.vbs'),
+        (Join-Path $inst 'Mettre-a-jour-les-applications.vbs'),
+        (Join-Path ([Environment]::GetFolderPath('Startup')) 'camera-demarrer.vbs')
+    )) {
+        if (Test-Path -LiteralPath $vbs) { Remove-Item -LiteralPath $vbs -Force -ErrorAction SilentlyContinue }
     }
 
     Info "Suppression des fichiers camera IP obsoletes..."
@@ -133,23 +157,47 @@ try {
         # Gestionnaire des taches (au lieu de powershell.exe).
         $lnk.TargetPath = $exeLanceur
         $lnk.Arguments = ''
-    } else {
-        $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
-        $lnk.Arguments = '"' + (Join-Path (Join-Path $inst 'lanceur') 'lanceur-disquettes.vbs') + '"'
+    } elseif (Test-Path -LiteralPath $exeSilencieux) {
+        # Lanceur silencieux natif : remplace le wrapper VBScript.
+        $lnk.TargetPath = $exeSilencieux
+        $lnk.Arguments = '"' + (Join-Path (Join-Path $inst 'lanceur') 'ziskbit-launcher.ps1') + '"'
     }
     $lnk.Save()
+
+    # Raccourcis de demarrage automatique encore attaches aux .vbs :
+    # rebranches vers le lanceur silencieux. Ceux qui n'existent pas
+    # ne sont pas crees (le choix de l'utilisateur est respecte), sauf
+    # camera si son ancien .vbs venait d'etre retire du Demarrage.
+    $cameraVbsDemarrage = Join-Path ([Environment]::GetFolderPath('Startup')) 'camera-demarrer.vbs'
+    $cameraVbsExistant = Test-Path -LiteralPath $cameraVbsDemarrage
+    foreach ($paire in @(
+        @{ Nom = 'Ziskbit - Gestion reseau.lnk'; Cible = 'stockage-service.py' },
+        @{ Nom = 'Ziskbit - Surveillance camera.lnk'; Cible = 'camera-surveillance.py' }
+    )) {
+        $cheminLnk = Join-Path ([Environment]::GetFolderPath('Startup')) $paire.Nom
+        $creer = Test-Path -LiteralPath $cheminLnk
+        if (-not $creer -and $paire.Nom -eq 'Ziskbit - Surveillance camera.lnk' -and $cameraVbsExistant) { $creer = $true }
+        if ($creer -and (Test-Path -LiteralPath $exeSilencieux)) {
+            $lnkSvc = $wsShell.CreateShortcut($cheminLnk)
+            $lnkSvc.TargetPath = $exeSilencieux
+            $lnkSvc.Arguments = '"' + (Join-Path $dossierApps $paire.Cible) + '"'
+            $lnkSvc.Save()
+            Ok ("Demarrage auto rebranche : " + $paire.Nom)
+        }
+    }
 
     Info "Redemarrage du service Gestion reseau (sinon l'ancien code tourne encore en memoire)..."
     try {
         Get-CimInstance Win32_Process -Filter "Name like 'python%'" -ErrorAction SilentlyContinue |
             Where-Object { $_.CommandLine -match 'stockage-service\.py' } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        $demarrer = Join-Path (Join-Path $inst 'apps') 'stockage-demarrer.vbs'
-        if (Test-Path -LiteralPath $demarrer) {
-            Start-Process -FilePath "$env:SystemRoot\System32\wscript.exe" -ArgumentList ('"{0}"' -f $demarrer) -WindowStyle Hidden
+        $lanceSil = Join-Path (Join-Path $inst 'lanceur') 'lance-silencieux.exe'
+        $svcStockage = Join-Path $dossierApps 'stockage-service.py'
+        if ((Test-Path -LiteralPath $lanceSil) -and (Test-Path -LiteralPath $svcStockage)) {
+            Start-Process -FilePath $lanceSil -ArgumentList ('"{0}"' -f $svcStockage)
             Ok "Service Gestion reseau redemarre avec le nouveau code."
         } else {
-            Info "stockage-demarrer.vbs introuvable : il redemarrera au prochain lancement de la Gestion reseau."
+            Info "lance-silencieux.exe ou stockage-service.py introuvable : le service redemarrera au prochain lancement de la Gestion reseau."
         }
     } catch {
         Info "Redemarrage du service impossible ($($_.Exception.Message)) : redemarre le PC ou relance la Gestion reseau."
@@ -167,8 +215,12 @@ try {
     $skins = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\ZiskbitPanel'
     if (Test-Path (Join-Path $dossierRain 'ZiskbitPanel.ini')) {
         New-Item -ItemType Directory -Force -Path $skins | Out-Null
-        foreach ($f in @('ZiskbitPanel.ini', 'Launch.vbs', 'Camera.ps1', 'MidiAppareil.ps1')) {
+        foreach ($f in @('ZiskbitPanel.ini', 'Launch.py', 'Camera.ps1', 'MidiAppareil.ps1')) {
             Copy-Item (Join-Path $dossierRain $f) (Join-Path $skins $f) -Force
+        }
+        $ancienLaunchVbs = Join-Path $skins 'Launch.vbs'
+        if (Test-Path -LiteralPath $ancienLaunchVbs) {
+            Remove-Item -LiteralPath $ancienLaunchVbs -Force -ErrorAction SilentlyContinue
         }
         if (Test-Path (Join-Path $dossierRain 'Meteo')) {
             New-Item -ItemType Directory -Force -Path (Join-Path $skins 'Meteo') | Out-Null

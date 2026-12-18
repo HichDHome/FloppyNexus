@@ -624,8 +624,27 @@ def demarrer_ecran() -> None:
         ecrire_log(f"Écran du boîtier non démarré : {exc}")
 
 
+def service_deja_actif(port: int) -> bool:
+    """True si une instance répond déjà sur le port.
+
+    Garde anti-double-démarrage, autrefois assurée par le wrapper
+    stockage-demarrer.vbs (VBScript déprécié par Microsoft) : le service
+    se protège désormais tout seul.
+    """
+    try:
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/status", timeout=1) as reponse:
+            return reponse.status == 200
+    except Exception:
+        return False
+
+
 def main() -> None:
     config = charger_config()
+    if service_deja_actif(config["port"]):
+        ecrire_log("Service stockage déjà actif sur le port "
+                   f"{config['port']} : nouvel instance refusée.")
+        return
     ServiceHandler.config = config
     serveur = ThreadingHTTPServer(("127.0.0.1", config["port"]), ServiceHandler)
     ServiceHandler.serveur = serveur

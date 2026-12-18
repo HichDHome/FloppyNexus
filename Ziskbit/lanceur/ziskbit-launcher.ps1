@@ -659,9 +659,18 @@ function Check-Floppies {
                     }
                 }
                 $corrige = $corrige -replace [regex]::Escape('C:\Floppy\'), 'C:\Ziskbit\'
-                if ($corrige -ne $brut -and $brut -match '(?i)C:\\Floppy') {
+
+                # Migration VBScript (deprecie par Microsoft, desactive par
+                # defaut dans une future version de Windows) : un launch.cfg
+                # qui lance encore un .vbs via wscript.exe est reecrit vers
+                # lance-silencieux.exe + le script direct (.ps1/.py).
+                $corrige = $corrige -replace '(?im)^path\s*=.*wscript\.exe.*$', 'path=C:\Ziskbit\lanceur\lance-silencieux.exe'
+                $corrige = $corrige -replace '(?i)ecrans\.vbs"', 'ecrans.ps1" -Action toggle'
+                $corrige = $corrige -replace '(?i)musique\.vbs"', 'musique.ps1"'
+                $corrige = $corrige -replace '(?i)photos\.vbs"', 'photos.py"'
+                if ($corrige -ne $brut -and ($brut -match '(?i)C:\\Floppy' -or $brut -match '(?i)\.vbs|wscript')) {
                     Set-Content -LiteralPath $cfgPath -Value $corrige -Encoding UTF8 -NoNewline
-                    Write-Log '  -> launch.cfg de la disquette corrige : anciens chemins C:\Floppy migres vers C:\Ziskbit'
+                    Write-Log '  -> launch.cfg de la disquette corrige : anciens chemins C:\Floppy / .vbs migres vers lance-silencieux.exe'
                     $cfg = @{}
                     Get-Content $cfgPath | ForEach-Object {
                         if ($_ -match '^\s*(\w+)\s*=\s*(.+?)\s*$') {
@@ -1227,7 +1236,7 @@ $itemQuit.Add_Click({
 $itemRestart.Add_Click({
     try { Write-Log "Redemarrage demande depuis l'icone"; $script:quit = $true; $timer.Stop(); $uiTimer.Stop(); $logTimer.Stop(); $alertTimer.Stop(); $notify.Visible = $false; try { $mutex.ReleaseMutex() } catch {} 
         if ($script:Compile) { Start-Process $script:Chemin -ArgumentList '-Restart' }
-        elseif (Test-Path "$script:Dossier\lanceur\lanceur-disquettes.vbs") { Start-Process "wscript.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur\lanceur-disquettes.vbs") }
+        elseif (Test-Path "$script:Dossier\lanceur\lance-silencieux.exe") { Start-Process "$script:Dossier\lanceur\lance-silencieux.exe" -ArgumentList ('"{0}" -Restart' -f "$script:Dossier\lanceur\ziskbit-launcher.ps1") }
         else { Start-Process "powershell.exe" -WindowStyle Hidden -ArgumentList ('-STA -NoProfile -ExecutionPolicy Bypass -File "{0}" -Restart' -f $script:Chemin) }
         Write-Log "Nouvelle instance lancee"
     } catch { Write-Log "  -> ERREUR au redemarrage : $($_.Exception.Message)" }

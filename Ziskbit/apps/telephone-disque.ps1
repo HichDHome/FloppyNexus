@@ -406,7 +406,17 @@ try {
                             } | Where-Object { $_.LastWriteTime -gt $marque })
                             if ($nouveaux.Count -ge 3) {
                                 Show-Ballon "$($nouveaux.Count) nouvelles photos détectées — import automatique…"
-                                Start-Process -FilePath 'wscript.exe' -ArgumentList ('"{0}"' -f (Join-Path $PSScriptRoot 'photos.vbs'))
+                                # Lance photos.py sans fenetre via le lanceur
+                                # silencieux (remplace photos.vbs, VBScript
+                                # etant deprecie par Microsoft).
+                                $lanceurSilencieux = Join-Path (Split-Path $PSScriptRoot) 'lanceur\lance-silencieux.exe'
+                                if (Test-Path $lanceurSilencieux) {
+                                    Start-Process -FilePath $lanceurSilencieux -ArgumentList ('"{0}"' -f (Join-Path $PSScriptRoot 'photos.py'))
+                                } else {
+                                    $pythonw = Join-Path (Split-Path $PSScriptRoot) 'runtime\Python\pythonw.exe'
+                                    if (-not (Test-Path $pythonw)) { $pythonw = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\pythonw.exe' }
+                                    Start-Process -FilePath $pythonw -ArgumentList ('"{0}"' -f (Join-Path $PSScriptRoot 'photos.py'))
+                                }
                                 Write-Log "Import auto : $($nouveaux.Count) nouveaux fichiers."
                                 (Get-Date).ToString('o') | Out-File -FilePath $marqueurPath -Encoding utf8
                             }

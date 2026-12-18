@@ -172,7 +172,7 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
 ## 7. Panneau Rainmeter
 
 1. **Installer** : double-clic sur `Ziskbit-Panel.rmskin` → **Installer**. Mise à jour : retélécharge/reconstruis (`python construire-rmskin.py`) puis réinstalle — Rainmeter remplace l'ancien.
-2. Alternative script : `Mettre-a-jour-les-applications.vbs` (avec `mettre-a-jour-apps.ps1` à côté — les deux existent à la racine du dépôt **et dans `Ziskbit/`**, donc ta copie habituelle du dossier `Ziskbit` les livre dans `C:\Ziskbit`) met à jour le skin dans `Documents\Rainmeter\Skins\ZiskbitPanel`, les applications de `C:\Ziskbit`, et rafraîchit Rainmeter.
+2. Alternative script : `Mettre-a-jour-les-applications.cmd` (avec `mettre-a-jour-apps.ps1` à côté — les deux existent à la racine du dépôt **et dans `Ziskbit/`**, donc ta copie habituelle du dossier `Ziskbit` les livre dans `C:\Ziskbit`) met à jour le skin dans `Documents\Rainmeter\Skins\ZiskbitPanel`, les applications de `C:\Ziskbit`, et rafraîchit Rainmeter.
 3. **Positionnement** : glisse le panneau où tu veux (bord magnétique actif) ; clic droit → Settings pour l'opacité, « Keep on screen », « On desktop ».
 4. **Lanceur** : ses options sont les **4 icônes de la carte Lanceur** du panneau (générateur ▶, NFC ◉, icône de lancement ▣, journal ▤). L'ancien panneau séparé « FloppyNexus » a été supprimé (1.16.5) ; l'icône en zone de notification garde le menu complet.
 5. Jauges Gestion réseau : **double-clic** ouvre le disque dans l'Explorateur ; point vert/rouge = disponibilité ; jauge rouge au-delà du **seuil 95 %**.
@@ -186,7 +186,7 @@ Ouvre l'application : carte **Gestion réseau** du skin (ou `stockage_gui.py`).
 3. **⚡ Réveil serveur** : Wake-on-LAN. Une fois : tape l'adresse MAC du serveur (PC serveur → `ipconfig /all` → « Adresse physique »), elle est mémorisée dans `stockage.json`. Le serveur doit avoir WOL activé dans son BIOS + Windows (gestionnaire de périphériques → carte réseau → « Autoriser ce périphérique à réveiller l'ordinateur »).
 4. **Panneau SANTÉ** : état en direct du serveur SERVEUR (SMB) et des services C411 (8412), stockage (8415), NFC (48721) — vert/rouge, rafraîchi toutes les 10 s.
 5. **Seuil d'alerte** : 95 % par défaut (`"seuil_alerte": 95` dans `%LOCALAPPDATA%\Ziskbit\stockage.json`). Au dépassement : jauge rouge, popup, ballon tray.
-6. Service : **Démarrer le service** dans l'app, ou `stockage-demarrer.vbs` dans `shell:startup`.
+6. Service : **Démarrer le service** dans l'app, ou `lance-silencieux.exe` + `stockage-service.py` dans `shell:startup`.
 
 ## 9. Volet Configuration
 
@@ -213,7 +213,7 @@ Un service caché (`apps\camera-surveillance.py`) regarde le flux RTSP en contin
 
 La détection utilise un petit modèle YOLO (`apps\modeles\yolov8n.onnx`) sur le PC, chaque clip démarre avec **3 secondes d'avance** (mémoire d'attente) et continue **6 secondes après** la dernière détection.
 
-**Réglages** : tout se fait dans le volet **Configuration** (section « Surveillance caméra IP ») — activer/désactiver, URL du flux, dossier des clips, sensibilité (1 = très sensible, 20 = que les gros mouvements), durée avant qu'une voiture arrêtée compte, temps de poursuite, durée de conservation (7 jours par défaut) et taille maximale des clips (2 Go par défaut, les plus anciens sont supprimés). La case **« Démarrer automatiquement avec Windows »** dépose le lanceur `camera-demarrer.vbs` dans `shell:startup`.
+**Réglages** : tout se fait dans le volet **Configuration** (section « Surveillance caméra IP ») — activer/désactiver, URL du flux, dossier des clips, sensibilité (1 = très sensible, 20 = que les gros mouvements), durée avant qu'une voiture arrêtée compte, temps de poursuite, durée de conservation (7 jours par défaut) et taille maximale des clips (2 Go par défaut, les plus anciens sont supprimés). La case **« Démarrer automatiquement avec Windows »** dépose le lanceur le raccourci de démarrage (`lance-silencieux.exe` + `camera-surveillance.py`) dans `shell:startup`.
 
 **Filtre de taille** : pour ignorer ce qui se passe loin (la rue derrière le portail), une détection ne compte que si elle occupe une taille suffisante dans l'image — `taille_personne_min` 8 %, `taille_vehicule_min` 15 %, `taille_animal_min` 5 % de la hauteur (modifiables dans `camera-surveillance.json`). Une voiture qui passe (petite dans l'image) ne déclenche jamais ; une personne au portail est bien plus grande.
 
@@ -253,7 +253,7 @@ Les mappings sont enregistrés dans `%LOCALAPPDATA%\Ziskbit\midi-deck.json`. Un 
 
 ## 13. Dépannage général
 
-- **« Ce module n'est pas présent dans cette installation »** (Configuration, Préparer les appareils…) : le skin est récent mais `C:\Ziskbit\apps` est ancien. Lance `Mettre-a-jour-les-applications.vbs` à la racine du dépôt (double-clic) — il télécharge la dernière version des applications et les recopie dans l'installation, sans réinstaller. Relance le Lanceur (menu → **Redémarrer**) ensuite.
+- **« Ce module n'est pas présent dans cette installation »** (Configuration, Préparer les appareils…) : le skin est récent mais `C:\Ziskbit\apps` est ancien. Lance `Mettre-a-jour-les-applications.cmd` à la racine du dépôt (double-clic) — il télécharge la dernière version des applications et les recopie dans l'installation, sans réinstaller. Relance le Lanceur (menu → **Redémarrer**) ensuite.
 - **« Erreur système 67 »** en connectant le téléphone : le nom de partage SMB de l'application Android ne correspond pas à celui configuré côté PC. Ouvre l'application SMB du téléphone, note le nom exact du partage, et corrige-le dans l'Assistant téléphone (QR codes / configuration).
 
 | Problème | Où regarder |
@@ -266,7 +266,7 @@ Les mappings sont enregistrés dans `%LOCALAPPDATA%\Ziskbit\midi-deck.json`. Un 
 | Une lampe n'apparaît plus / en trop dans le volet | Ajout : bouton « ＋ Lumière » ; suppression : carte → Plus ▾ → Supprimer ; liste complète : `%USERPROFILE%\tuya\lampe_lampes.json` |
 | Téléphone / `T:` | Section 1.4 ci-dessus |
 | Erreur « Pillow n'est pas installé » | `python -m pip install pillow pillow-heif` |
-| Réinstaller proprement le skin | `Mettre-a-jour-les-applications.vbs` (ou le `.rmskin`) — l'ancien `Mettre-a-jour-le-skin.vbs` n'existe plus |
+| Réinstaller proprement le skin | `Mettre-a-jour-les-applications.cmd` (ou le `.rmskin`) — l'ancien `Mettre-a-jour-le-skin.vbs` n'existe plus |
 
 Journaux : `%TEMP%\ziskbit-launcher.log`, `%TEMP%\ziskbit-c411-service.log`, `%TEMP%\ziskbit-stockage-service.log`, `%TEMP%\ziskbit-telephone.log`, `%TEMP%\nfc.log`.
 
@@ -301,6 +301,6 @@ Disable-ScheduledTask -TaskName 'SoeyiAutomaticStartTask'
 
 L'application MARS GAMING peut rester installée (Ziskbit ne l'utilise plus du tout) ; tu peux aussi la désinstaller. Journal du module : `%TEMP%\ziskbit-lcd-soeyi.log`. Test manuel possible : `python apps\lcd-soeyi.py` depuis `C:\Ziskbit` (Ctrl+C pour arrêter).
 
-**L'écran s'allume tout seul à l'ouverture de la session** : le service Gestion réseau (qui le pilote) est lancé par le raccourci « Ziskbit - Gestion reseau » de `shell:startup`, créé par l'installeur avec l'option « Démarrage automatique avec Windows ». Si l'écran reste éteint au démarrage, vérifie que ce raccourci existe (`Win+R` → `shell:startup`) ; pour un essai immédiat, double-clique `apps\stockage-demarrer.vbs` (il ne fait rien si le service tourne déjà).
+**L'écran s'allume tout seul à l'ouverture de la session** : le service Gestion réseau (qui le pilote) est lancé par le raccourci « Ziskbit - Gestion reseau » de `shell:startup`, créé par l'installeur avec l'option « Démarrage automatique avec Windows ». Si l'écran reste éteint au démarrage, vérifie que ce raccourci existe (`Win+R` → `shell:startup`) ; pour un essai immédiat, double-clique `apps\lance-silencieux.exe + stockage-service.py` (il ne fait rien si le service tourne déjà).
 
 **Pour régler l'écran**, ouvre l'outil **Écran du boîtier** (`apps\ecran-boitier_gui.py`) : il montre l'état de la connexion en direct et permet de choisir ce qu'affiche chaque zone — températures CPU/GPU, utilisation CPU/GPU/RAM, fréquence CPU/GPU, puissances, RAM utilisée, **ventilateurs (RPM)**, **débit réseau ↓/↑** et **heure (HH:MM)** —, d'activer ou couper l'écran et de lancer un **test « 88 »** de toutes les zones. Les changements s'appliquent tout seuls en une seconde (réglages dans `%LOCALAPPDATA%\Ziskbit\lcd-soeyi.json`, aucun redémarrage nécessaire).
