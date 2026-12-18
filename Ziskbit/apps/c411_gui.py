@@ -304,13 +304,24 @@ class SurveillanceC411:
         boutons = tk.Frame(contenu, bg=PANEL)
         boutons.pack(anchor="w", pady=8)
         PillButton(boutons, "⬇ Télécharger la sélection", self.telecharger_selection,
-                   variant="valider", width=190).pack(side="left")
+                   variant="teal", width=190).pack(side="left")
         PillButton(boutons, "＋ Surveiller ce titre", self.surveiller_selection,
                    width=160).pack(side="left", padx=(8, 0))
 
         self.message_recherche = tk.StringVar(value="")
         tk.Label(contenu, textvariable=self.message_recherche, bg=PANEL, fg=MUTED,
                  font=("Segoe UI", 8), wraplength=640, justify="left").pack(fill="x")
+
+        bloc = tk.Frame(contenu, bg=PANEL)
+        bloc.pack(fill="x", pady=(8, 0))
+        self.affiche_label = tk.Label(bloc, bg=PANEL, anchor="nw")
+        self.affiche_label.pack(side="left", padx=(0, 12))
+        self.details_text = tk.Label(bloc, bg=PANEL, fg=TEXT, font=("Segoe UI", 8),
+                                     wraplength=470, justify="left", anchor="nw")
+        self.details_text.pack(side="left", fill="both", expand=True)
+        self._details_photo = None
+        self._details_rid = ""
+        self.resultats.bind("<<TreeviewSelect>>", lambda _e: self.afficher_details())
 
     def rechercher(self):
         q = self.champ_recherche.get().strip()
@@ -375,6 +386,49 @@ class SurveillanceC411:
         self.champ_nom.insert(0, titre)
         self.champ_nom.focus_set()
         self.message_recherche.set("Titre mis dans les surveillances : choisis la catégorie puis « ＋ Ajouter ».")
+
+    def afficher_details(self):
+        selection = self.resultats.selection()
+        if not selection:
+            return
+        rid = selection[0]
+        self._details_rid = rid
+        self.affiche_label.config(image="")
+        self._details_photo = None
+        self.details_text.config(text="Détails…")
+        def travail():
+            try:
+                data = api_get(self.base, "/recherche/details?id=" + urllib.parse.quote(rid), timeout=90)
+            except Exception as exc:
+                data = {"ok": False, "message": erreurs.court(exc)}
+            brut = None
+            source = data.get("affiche") if isinstance(data, dict) else None
+            if source:
+                try:
+                    brut = urllib.request.urlopen(source, timeout=20).read()
+                except Exception:
+                    brut = None
+            self.root.after(0, lambda: self._montrer_details(rid, data, brut))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _montrer_details(self, rid, data, brut=None):
+        if self._details_rid != rid or not self.resultats.selection() \
+                or self.resultats.selection()[0] != rid:
+            return  # la sélection a changé pendant le chargement
+        if not data.get("ok"):
+            self.details_text.config(text=data.get("message") or "Pas de fiche pour ce torrent.")
+            return
+        if brut:
+            try:
+                import io
+                from PIL import Image, ImageTk
+                image = Image.open(io.BytesIO(brut))
+                image.thumbnail((150, 220))
+                self._details_photo = ImageTk.PhotoImage(image)
+                self.affiche_label.config(image=self._details_photo)
+            except Exception:
+                pass  # pas d'affiche, le synopsis suffit
+        self.details_text.config(text=data.get("synopsis") or "Pas de synopsis pour ce torrent.")
 
     def _construire_telechargements(self, parent):
         panneau = RoundedPanel(parent, pad=16)
