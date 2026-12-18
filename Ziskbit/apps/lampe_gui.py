@@ -395,6 +395,7 @@ class LightController:
             "lock": threading.RLock(),
             "brightness": 70,
             "temperature": 50,
+            "lent": False,
         }
 
     def _reconstruire_items(self):
@@ -994,6 +995,18 @@ class LightController:
 
     def _execute(self, item, command, args=()):
         device = self._ensure_device(item)
+        debut = time.monotonic()
+        resultat = self._executer(device, item, command, args)
+        duree = time.monotonic() - debut
+        # Lampe dont les reponses depassent 0,8 s : on desactive le fondu
+        # (10 etapes = 10 aller-retours) pour ne pas multiplier la latence.
+        if duree > 0.8:
+            item["lent"] = True
+        elif duree < 0.4:
+            item["lent"] = False
+        return resultat
+
+    def _executer(self, device, item, command, args=()):
         if command == "status":
             return self._read_state(item)
         if command == "on":
@@ -1021,6 +1034,16 @@ class LightController:
 
     def _fade_power(self, device, item, turn_on):
         """Fait varier la luminosité avant de couper ou après avoir rallumé la lampe."""
+        if item.get("lent"):
+            # Lampe lente : commande directe, sans les 10 etapes du fondu.
+            if turn_on:
+                device.turn_on()
+                if item["brightness"] <= 0:
+                    device.set_brightness_percentage(70)
+                    item["brightness"] = 70
+            else:
+                device.turn_off()
+            return self._read_state(item)
         state = self._read_state(item)
         mode = str(state.get("mode", "")).casefold()
         if mode not in ("white", "colour", "color"):

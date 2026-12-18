@@ -264,6 +264,7 @@ Les mappings sont enregistrés dans `%LOCALAPPDATA%\Ziskbit\midi-deck.json`. Un 
 | PC RVB noir | Serveur SDK OpenRGB démarré (port 6742) ? OpenRGB en admin ? |
 | Fan/header ARGB du PC ne change jamais de couleur | Section 4 point 8 : bug OpenRGB #5031 (Gigabyte B850M / ITE 5711) — teste le mode Static dans OpenRGB ; si aucune réaction, aucun logiciel ne peut piloter cette sortie pour l'instant |
 | Une lampe n'apparaît plus / en trop dans le volet | Ajout : bouton « ＋ Lumière » ; suppression : carte → Plus ▾ → Supprimer ; liste complète : `%USERPROFILE%\tuya\lampe_lampes.json` |
+| Une lampe répond en retard dans le volet | Firmware de la lampe lent (mesurer avec `python lampe.py status`) : le volet **désactive le fondu automatiquement** au-delà de 0,8 s de réponse ; si ça persiste, vérifier le Wi-Fi 2,4 GHz et une mise à jour du firmware de la lampe |
 | Téléphone / `T:` | Section 1.4 ci-dessus |
 | Erreur « Pillow n'est pas installé » | `python -m pip install pillow pillow-heif` |
 | Réinstaller proprement le skin | `Mettre-a-jour-les-applications.cmd` (ou le `.rmskin`) — l'ancien `Mettre-a-jour-le-skin.vbs` n'existe plus |
