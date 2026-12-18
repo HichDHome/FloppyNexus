@@ -8,6 +8,7 @@ doit pouvoir l'ouvrir (bouton dédié, serveur démarré au besoin).
 """
 
 import importlib.util
+import io
 import os
 import shutil
 import socket
@@ -89,6 +90,18 @@ def port_ouvert(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.settimeout(0.4)
         return s.connect_ex(("127.0.0.1", int(port))) == 0
+
+
+def journaliser_volet(message: str) -> None:
+    """Trace du volet dans %TEMP%\\nfc.log (meme journal que le serveur)."""
+    try:
+        chemin = Path(os.environ.get("TEMP", ".")) / "nfc.log"
+        horodatage = time.strftime("%H:%M:%S")
+        with chemin.open("a", encoding="utf-8") as fh:
+            for ligne in str(message).splitlines():
+                fh.write(f"{horodatage} [volet] {ligne}\n")
+    except OSError:
+        pass
 
 
 class RoundedPanel(tk.Frame):
@@ -236,6 +249,11 @@ class TagsNfc:
         root.geometry("740x820")
         root.minsize(460, 380)
 
+        # Toute erreur dans un callback Tk est journalisee et affichee
+        # dans la barre de statut : une fenetre qui devient vide sans
+        # explication ne doit plus jamais arriver.
+        root.report_callback_exception = self._erreur_callback
+
         self.serveur = charger_serveur()
         self.qr_images: list = []
         self.port = int(self.serveur.CONFIG_PAR_DEFAUT.get("port", 48721))
@@ -243,6 +261,17 @@ class TagsNfc:
         self._style()
         self._construire()
         self.rafraichir()
+
+    def _erreur_callback(self, _exc, valeur, _trace):
+        """Exception dans un callback Tk : trace dans nfc.log + statut."""
+        try:
+            import traceback
+            journaliser_volet("Erreur dans l'interface :\n"
+                              + "".join(traceback.format_exception(valeur)).strip())
+        except Exception:
+            pass
+        self._statut(erreurs.complet(valeur, "Erreur d'interface"), erreur=True)
+
 
     def _style(self):
         style = ttk.Style(self.root)
@@ -307,7 +336,15 @@ class TagsNfc:
                 tk.Label(self.cadre_cartes, text="Aucune action déclarée dans nfc.json.",
                          font=("Segoe UI", 10), bg=PANEL, fg=MUTED).pack(anchor="w", pady=8)
             for nom, action in actions.items():
-                self._carte(nom, action, config)
+                try:
+                    self._carte(nom, action, config)
+                except Exception as exc:
+                    # Une carte defective ne doit jamais vider le volet.
+                    journaliser_volet(f"Carte '{nom}' : {erreurs.complet(exc, 'Affichage')}")
+                    tk.Label(self.cadre_cartes,
+                             text=f"Carte « {nom} » non affichable (voir %TEMP%\\nfc.log).",
+                             font=("Segoe UI", 9), bg=PANEL, fg=DANGER
+                             ).pack(anchor="w", pady=2)
         except Exception as exc:
             self._statut(erreurs.complet(exc, "Lecture de nfc.json"), erreur=True)
 
@@ -372,12 +409,17 @@ class TagsNfc:
         if chemin is None or Image is None or ImageTk is None:
             return None
         try:
-            with Image.open(chemin) as image:
+            # Lecture en memoire + load() : un fichier a moitie ecrit par
+            # une generation concurrente ne peut pas laisser une
+            # PhotoImage morte dans la carte.
+            with Image.open(io.BytesIO(chemin.read_bytes())) as image:
+                image.load()
                 image.thumbnail((44, 66))
                 photo = ImageTk.PhotoImage(image, master=self.root)
             self.qr_images.append(photo)
             return photo
-        except Exception:
+        except Exception as exc:
+            journaliser_volet(f"Vignette de '{nom}' illisible : {exc}")
             return None
 
     def _retirer_jaquettes(self, nom: str):
@@ -395,25 +437,23 @@ class TagsNfc:
         menu.add_separator()
         menu.add_command(label="Supprimer la jaquette",
                          command=lambda: self.jaquette_supprimer(nom))
-        menu.tk_popup(bouton.winfo_rootx(),
-                      bouton.winfo_rooty() + bouton.winfo_height())
+        try:
+            menu.tk_popup(bouton.winfo_rootx(),
+                          bouton.winfo_rooty() + bouton.winfo_height())
+        finally:
+            menu.grab_release()
 
     def jaquette_generer(self, nom: str, action: dict):
-        """Telecharge la jaquette (Steam, sinon recherche par nom) en arriere-plan."""
-        type_action = str((action or {}).get("type", "script")).lower()
-        appid = str((action or {}).get("appid", "")).strip() if type_action == "steam" else ""
-        nom_jeu = str((action or {}).get("name", "")).strip() or nom.replace("-", " ")
+        """Jaquette (jeux) ou pictogramme (programme, site web) en arriere-plan."""
         self._statut(f"Jaquette de « {nom} » : recherche en cours…")
         self.root.update_idletasks()
-
         resultat: dict = {}
 
         def travail():
             try:
                 biblio = charger_biblio()
                 self._retirer_jaquettes(nom)
-                resultat["chemin"] = biblio.telecharger_jaquette(
-                    nom, nom_jeu=nom_jeu, appid=appid)
+                resultat["chemin"] = biblio.jaquette_action(nom, action)
             except Exception as exc:
                 resultat["erreur"] = exc
 
@@ -424,6 +464,7 @@ class TagsNfc:
             if "chemin" in resultat:
                 self._apres_jaquette(nom, resultat["chemin"])
             elif "erreur" in resultat:
+                journaliser_volet(f"Generation '{nom}' : {resultat['erreur']}")
                 self._statut(erreurs.complet(resultat["erreur"],
                                              f"Jaquette de « {nom} »"), erreur=True)
             else:
@@ -562,9 +603,21 @@ class TagsNfc:
 
 
 def main():
-    root = tk.Tk()
-    TagsNfc(root)
-    root.mainloop()
+    journaliser_volet("Volet Tags NFC ouvert")
+    try:
+        root = tk.Tk()
+        TagsNfc(root)
+        root.mainloop()
+    except Exception as exc:
+        # pythonw n'affiche rien : le plantage est trace dans nfc.log et
+        # montre a l'utilisateur au lieu de laisser une fenetre vide.
+        import traceback
+        journaliser_volet("Plantage du volet :\n" + traceback.format_exc())
+        try:
+            erreurs.afficher(None, "Volet Tags NFC", exc, "Ouverture du volet")
+        except Exception:
+            pass
+        raise
 
 
 if __name__ == "__main__":

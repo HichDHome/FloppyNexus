@@ -964,25 +964,19 @@ class Generateur:
             "medias": {"cfg": self.var_cfg.get(), "nfc": self.var_nfc.get(), "qr": self.var_qr.get()},
             "type": t, "ip": champs.get("ip", ""),
         })
-        # Jaquette du jeu pour la page du telephone : telechargement en
-        # arriere-plan (Steam, sinon recherche par nom), sans jamais
-        # bloquer l'interface ni la generation.
-        if (t == "steam"
-                or (t == "url" and str(champs.get("url", "")).startswith("playnite://"))
-                or t == "xbox"):
-            nom_jeu = self.champs["nom"].get().strip()
-            appid = str(champs.get("appid", "") or "")
-            type_genere = t
+        # Jaquette (jeux) ou pictogramme (programmes, sites web) pour la
+        # page du telephone : telechargement/extraction en arriere-plan,
+        # sans jamais bloquer l'interface ni la generation.
+        action_generee = construire_action_nfc(t, champs)
 
-            def _jaquette():
-                try:
-                    self._module_biblio().telecharger_jaquette(
-                        nom, nom_jeu=nom_jeu, appid=appid)
-                except Exception as exc:
-                    log(f"Jaquette '{nom}' impossible : {exc}")
+        def _jaquette():
+            try:
+                self._module_biblio().jaquette_action(nom, action_generee)
+            except Exception as exc:
+                log(f"Jaquette '{nom}' impossible : {exc}")
 
-            threading.Thread(target=_jaquette, daemon=True,
-                             name=f"jaquette-{type_genere}").start()
+        threading.Thread(target=_jaquette, daemon=True,
+                         name=f"jaquette-{t}").start()
         log(f"Genere '{nom}' ({t}) : cfg={self.var_cfg.get()} nfc={self.var_nfc.get()} qr={self.var_qr.get()}")
 
     def _valider(self, t: str, champs: dict) -> list[str]:
