@@ -179,6 +179,9 @@ class SurveillanceC411:
         self.arbre, self.categories_qbit = service_local()
         self.surveillances = []
         self.editee = -1
+        self.vignettes: dict[str, object] = {}
+        self.vignettes_en_cours: set[str] = set()
+        self.vignettes_echecs: set[str] = set()
 
         self._style()
         self._construire()
@@ -313,8 +316,68 @@ class SurveillanceC411:
         self.zone_liste = tk.Frame(contenu, bg=PANEL)
         self.zone_liste.pack(fill="both", expand=True, pady=(4, 0))
 
-        self._construire_recherche(parent)
-        self._construire_telechargements(parent)
+        self._construire_journal(colonne_g if self.etendu else parent)
+        if not self.etendu:
+            # En mode étendu, recherche et téléchargements sont déjà construits
+            # dans la colonne de droite : on ne les duplique pas ici.
+            self._construire_recherche(parent)
+            self._construire_telechargements(parent)
+
+    def _construire_journal(self, parent):
+        panneau = RoundedPanel(parent, pad=16)
+        panneau.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+        contenu = panneau.content
+        tk.Label(contenu, text="JOURNAL DU MOTEUR", bg=PANEL, fg=MUTED,
+                 font=("Consolas", 8, "bold")).pack(anchor="w")
+        tk.Label(contenu, text="Ce que le moteur fait à chaque passage : recherches, ajouts, rangements, refus.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=640,
+                 justify="left").pack(anchor="w", pady=(2, 6))
+        cadre = tk.Frame(contenu, bg=PANEL)
+        cadre.pack(fill="both", expand=True)
+        self.journal_text = tk.Text(cadre, height=14 if self.etendu else 8,
+                                    font=("Consolas", 8), bg=PANEL, fg=TEXT,
+                                    relief="flat", borderwidth=0, wrap="word",
+                                    state="disabled", padx=6, pady=4)
+        barre = ttk.Scrollbar(cadre, orient="vertical", command=self.journal_text.yview)
+        self.journal_text.configure(yscrollcommand=barre.set)
+        self.journal_text.pack(side="left", fill="both", expand=True)
+        barre.pack(side="right", fill="y")
+        self.journal_text.tag_configure("normal", foreground=TEXT)
+        self.journal_text.tag_configure("important", foreground=ACCENT,
+                                        font=("Consolas", 8, "bold"))
+        self._journal_contenu = ""
+        self.poll_journal()
+
+    def poll_journal(self):
+        def travail():
+            try:
+                data = api_get(self.base, "/journal?lignes=40")
+            except Exception as exc:
+                data = {"ok": False, "message": erreurs.court(exc)}
+            self.root.after(0, lambda: self._afficher_journal(data))
+        threading.Thread(target=travail, daemon=True).start()
+        self.root.after(8000, self.poll_journal)
+
+    def _afficher_journal(self, data):
+        lignes = data.get("lignes") if isinstance(data, dict) else None
+        if not lignes:
+            return
+        texte = "\n".join(lignes)
+        if texte == self._journal_contenu:
+            return
+        self._journal_contenu = texte
+        mots = ("ajout", "nouveau torrent", "rangé", "catégorie", "refus", "erreur", "exclu")
+        try:
+            self.journal_text.configure(state="normal")
+            self.journal_text.delete("1.0", "end")
+            for ligne in lignes:
+                bas = ligne.lower()
+                tag = "important" if any(m in bas for m in mots) else "normal"
+                self.journal_text.insert("end", ligne + "\n", tag)
+            self.journal_text.see("end")
+            self.journal_text.configure(state="disabled")
+        except tk.TclError:
+            pass
 
     def _construire_recherche(self, parent):
         panneau = RoundedPanel(parent, pad=16)
@@ -508,12 +571,15 @@ class SurveillanceC411:
         cadre = tk.Frame(contenu, bg=PANEL)
         cadre.pack(fill="both", expand=True, pady=(6, 0))
         colonnes = ("nom", "categorie", "taille", "prog", "vitesse", "ratio", "etat")
-        self.tableau = ttk.Treeview(cadre, columns=colonnes, show="headings",
+        self.tableau = ttk.Treeview(cadre, columns=colonnes, show="tree headings",
                                     height=15 if self.etendu else 8)
         largeurs = {"nom": 250, "categorie": 120, "taille": 60, "prog": 70,
                     "vitesse": 75, "ratio": 45, "etat": 100}
         titres = {"nom": "Nom", "categorie": "Catégorie", "taille": "Taille", "prog": "Progression",
                   "vitesse": "Vitesse", "ratio": "Ratio", "etat": "État"}
+        # Colonne #0 = vignette de l'affiche.
+        self.tableau.heading("#0", text="")
+        self.tableau.column("#0", width=52, minwidth=44, stretch=False)
         for col in colonnes:
             self.tableau.heading(col, text=titres[col])
             self.tableau.column(col, width=largeurs[col], anchor="w" if col in ("nom", "categorie", "etat") else "e",
@@ -525,13 +591,12 @@ class SurveillanceC411:
         self.tableau.tag_configure("surveille", foreground=ACCENT)
         style = ttk.Style(self.root)
         style.configure("Telechargements.Treeview", background=PANEL, fieldbackground=PANEL,
-                        foreground=TEXT, rowheight=24, font=("Segoe UI", 9), borderwidth=0)
+                        foreground=TEXT, rowheight=56, font=("Segoe UI", 9), borderwidth=0)
         style.configure("Telechargements.Treeview.Heading", background=BG, foreground=MUTED,
                         font=("Consolas", 8, "bold"), borderwidth=0)
         self.tableau.configure(style="Telechargements.Treeview")
         style.map("Telechargements.Treeview", background=[("selected", "#e5e8ff")],
                   foreground=[("selected", TEXT)])
-        self.tableau.tag_configure("surveille", foreground=ACCENT)
 
         self.erreur_dl_var = tk.StringVar(value="")
         tk.Label(contenu, textvariable=self.erreur_dl_var, bg=PANEL, fg=DANGER,
@@ -598,14 +663,58 @@ class SurveillanceC411:
         torrents = data.get("torrents") or []
         en_cours = sum(1 for t in torrents if t.get("vitesse_dl", 0) > 0 or str(t.get("etat", "")).endswith("DL"))
         self.compte_dl_var.set(f"{len(torrents)} torrents · {en_cours} en cours")
-        for t in torrents:
+        for i, t in enumerate(torrents):
             progression = f"{float(t.get('progression') or 0) * 100:.0f} %"
             valeurs = (t.get("nom", ""), t.get("categorie") or "—",
                        format_taille(t.get("taille")), progression,
                        format_vitesse(t.get("vitesse_dl")), f"{float(t.get('ratio') or 0):.2f}",
                        format_etat_qbit(str(t.get("etat", ""))))
-            self.tableau.insert("", "end", values=valeurs,
+            hash_t = str(t.get("hash") or "")
+            iid = hash_t or f"r{i}"
+            image = self.vignettes.get(hash_t)
+            self.tableau.insert("", "end", iid=iid, values=valeurs,
+                                image=image,
                                 tags=("surveille",) if t.get("surveille") else ())
+            self._charger_vignette(hash_t)
+
+    def _charger_vignette(self, hash_t: str):
+        """Affiche du torrent : téléchargée hors thread, posée via root.after."""
+        if not hash_t or hash_t in self.vignettes or hash_t in self.vignettes_en_cours \
+                or hash_t in self.vignettes_echecs:
+            return
+        self.vignettes_en_cours.add(hash_t)
+        def travail():
+            brut = None
+            try:
+                data = api_get(self.base, "/recherche/details?id=" + urllib.parse.quote(hash_t),
+                               timeout=90)
+                source = data.get("affiche") if isinstance(data, dict) else None
+                if source:
+                    brut = urllib.request.urlopen(source, timeout=20).read()
+            except Exception:
+                brut = None
+            self.root.after(0, lambda: self._poser_vignette(hash_t, brut))
+        threading.Thread(target=travail, daemon=True).start()
+
+    def _poser_vignette(self, hash_t: str, brut):
+        self.vignettes_en_cours.discard(hash_t)
+        if not brut:
+            self.vignettes_echecs.add(hash_t)  # pas d'affiche : on ne réessaie pas à chaque rafraîchissement
+            return
+        try:
+            import io
+            from PIL import Image, ImageTk
+            image = Image.open(io.BytesIO(brut))
+            image.thumbnail((40, 52))
+            photo = ImageTk.PhotoImage(image)
+        except Exception:
+            self.vignettes_echecs.add(hash_t)
+            return
+        self.vignettes[hash_t] = photo
+        try:
+            self.tableau.item(hash_t, image=photo)
+        except tk.TclError:
+            pass  # la ligne a disparu entre-temps
 
     def actualiser_surveillances(self):
         def travail():

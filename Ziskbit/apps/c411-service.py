@@ -227,6 +227,38 @@ def categories_torznab(surveillances: list) -> str:
     return ",".join(str(n) for n in sorted(numeros))
 
 
+def _exclure_tout_si_vide() -> None:
+    """Aucune surveillance = aucun téléchargement.
+
+    Si Ziskbit gère les surveillances (clé présente dans la config) et que la
+    liste est vide alors qu'aucune exclusion n'est active, pose une exclusion
+    totale (regex « .* ») : le moteur ne télécharge plus rien, quel que soit
+    le filtre ou la catégorie. Répare les configurations anciennes ou vidées.
+    """
+    try:
+        from autodl.config import BY_ENV
+        from autodl.reglages import ConfigStore
+    except ImportError:
+        return
+    try:
+        store = ConfigStore()
+        valeurs = store.values()
+        if CLE_SURVEILLANCES not in valeurs:
+            return  # c411-autodl utilisé seul : Ziskbit ne touche à rien
+        if lire_surveillances(store):
+            return
+        if str(valeurs.get("REGEX_EXCLUSION", "") or "").strip():
+            return
+        valeurs["REGEX_EXCLUSION"] = ".*"
+        store.save({**{k: v for k, v in valeurs.items() if k in BY_ENV},
+                    CLE_SURVEILLANCES: valeurs.get(CLE_SURVEILLANCES, "[]")},
+                   origine="Ziskbit (aucune surveillance : tout exclure)")
+        write_service_log("Aucune surveillance enregistrée : exclusion totale posée, "
+                          "aucun téléchargement ne démarrera.")
+    except Exception as exc:
+        write_service_log("Exclusion totale automatique : " + str(exc))
+
+
 def demarrer_moteur() -> None:
     """Construit et démarre le moteur d'après les réglages actuels."""
     global ENGINE, CFG_ERRORS, SERVICE_STATE, LAST_ERROR
@@ -237,6 +269,7 @@ def demarrer_moteur() -> None:
 
     ENGINE = None
     CFG_ERRORS = []
+    _exclure_tout_si_vide()
     store = ConfigStore()
     cfg, CFG_ERRORS = build_cfg(store.values())
     if CFG_ERRORS:
@@ -400,7 +433,9 @@ def valider_enregistrer_surveillances(liste) -> list:
     valeurs[CLE_SURVEILLANCES] = json.dumps(nettoiees, ensure_ascii=False)
     valeurs["FAVORIS"] = ", ".join(s["nom"] for s in nettoiees)
     valeurs["FAVORIS_RECHERCHE"] = "true"
-    valeurs["REGEX_EXCLUSION"] = motif
+    # Liste vide = aucun téléchargement : on exclut tout (et non une regex
+    # vide, qui laissait passer tous les torrents des catégories suivies).
+    valeurs["REGEX_EXCLUSION"] = motif if nettoiees else ".*"
     cats = categories_torznab(nettoiees)
     if cats:
         valeurs["C411_CATEGORIES"] = cats
@@ -632,6 +667,7 @@ def torrents_payload() -> dict:
         tag_gere = _normaliser(str(cfg.get("own_tag") or "autodl"))
         tri = sorted(torrents, key=lambda t: t.get("added_on") or 0, reverse=True)
         return {"ok": True, "tag_gere": tag_gere, "torrents": [{
+            "hash": t.get("hash", ""),
             "nom": t.get("name", ""),
             "categorie": t.get("category") or "",
             "tags": t.get("tags", ""),
@@ -689,6 +725,16 @@ def ajouter_recherche(result_id: str) -> dict:
 CACHE_DETAILS: dict[str, tuple[float, dict]] = {}
 _LOCK_DETAILS = threading.Lock()
 DETAILS_TTL = 30 * 60
+
+
+def journal_payload(lignes: int = 40) -> dict:
+    """Fin du journal du service (les lignes les plus récentes à la fin)."""
+    try:
+        with SERVICE_LOG.open("r", encoding="utf-8", errors="replace") as flux:
+            extrait = flux.readlines()[-max(1, min(int(lignes), 200)):]
+    except OSError:
+        return {"ok": True, "lignes": []}
+    return {"ok": True, "lignes": [l.rstrip("\n") for l in extrait]}
 
 
 def details_recherche(result_id: str) -> dict:
@@ -1063,6 +1109,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/recherche/details":
             params = urllib.parse.parse_qs(urlparse(self.path).query)
             self._json(200, details_recherche(str(params.get("id", [""])[0])))
+        elif path == "/journal":
+            params = urllib.parse.parse_qs(urlparse(self.path).query)
+            self._json(200, journal_payload(int(params.get("lignes", ["40"])[0] or 40)))
         elif path == "/rainmeter":
             s = snapshot()
             state = str(s.get("state", "hors_ligne")).replace(";", " ")
