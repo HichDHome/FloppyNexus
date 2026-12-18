@@ -355,6 +355,39 @@ class VoletMidi:
         self.fenetre = root          # Toplevel/racine de CE volet
         self._construire(parent)
 
+        # Fenêtre Paramètres séparée : banques, sortie, port, éditeur de
+        # mapping. Le volet garde le contrôleur et le journal, lisibles en
+        # grand ; les réglages ne sont plus écrasés sous la photo.
+        self.fenetre_parametres = tk.Toplevel(root)
+        self.fenetre_parametres.title(f"Ziskbit · MIDI — Paramètres — {nom}")
+        self.fenetre_parametres.configure(bg=BG)
+        self.fenetre_parametres.minsize(560, 480)
+        self.fenetre_parametres.withdraw()
+        _iconer(self.fenetre_parametres, "ziskbit-midi.ico", "Ziskbit.MIDI")
+        self.fenetre_parametres.protocol(
+            "WM_DELETE_WINDOW", self.fenetre_parametres.withdraw)
+        self._construire_parametres(interface.volet_defilant(self.fenetre_parametres))
+
+    def ouvrir_parametres(self):
+        """Affiche (et positionne) la fenêtre Paramètres à côté du volet."""
+        fen = self.fenetre_parametres
+        if fen.state() == "withdrawn" or not fen.winfo_ismapped():
+            fen.geometry("860x980")
+            try:
+                x = self.root.winfo_x() + self.root.winfo_width() + 20
+                y = max(10, self.root.winfo_y())
+                ecran_w = fen.winfo_screenwidth()
+                x = max(5, min(x, ecran_w - 880))
+                fen.geometry(f"860x980+{x}+{y}")
+            except Exception:
+                pass
+        fen.deiconify()
+        fen.lift()
+        try:
+            fen.focus_set()
+        except Exception:
+            pass
+
     def hauteur_hors_photo(self) -> int:
         """Hauteur de tout le contenu SAUF la zone photo (entête, réglages,
         éditeur, journal) — mesurée pour dimensionner la fenêtre au démarrage."""
@@ -411,11 +444,16 @@ class VoletMidi:
     # ------------------------------------------------------------------
 
     def _construire(self, parent):
+        """Volet principal : contrôleur + journal. Les réglages (banques,
+        sortie, port, éditeur) vivent dans la fenêtre Paramètres séparée."""
         self._entete(parent)
-        self._bande_controles(parent)
         self._volet_appareil(parent, self.identifiant, self.layout)
-        self._editeur(parent)
         self._journal_panel(parent)
+
+    def _construire_parametres(self, parent):
+        """Fenêtre Paramètres : banques, sortie MIDI, port, éditeur d'action."""
+        self._bande_controles(parent)
+        self._editeur(parent)
 
     def _entete(self, parent):
         entete = RoundedPanel(parent)
@@ -437,6 +475,8 @@ class VoletMidi:
         ajouter_bouton(self.bouton_actualiser)
         self.bouton_guide = PillButton(boutons, "Guide", self._ouvrir_guide, "quiet")
         ajouter_bouton(self.bouton_guide)
+        self.bouton_parametres = PillButton(boutons, "Paramètres de mapping…", self.ouvrir_parametres, "quiet")
+        ajouter_bouton(self.bouton_parametres)
         self.bouton_pastilles = PillButton(boutons, "Pastilles…", self._fenetre_pastilles, "quiet")
         ajouter_bouton(self.bouton_pastilles)
         self.bouton_learn = PillButton(boutons, "Apprendre un contrôle (MIDI Learn)", self._basculer_learn, "accent")
@@ -1028,14 +1068,18 @@ class VoletMidi:
             if texte and w > 24:
                 canvas.create_text(x + w / 2, y + h / 2, text=texte, fill="#10131a",
                                    font=("Segoe UI", 7), width=w)
-            # Overlay : libellé de l'action mappée, sous le contrôle.
+            # Overlay : libellé de l'action mappée, sous le contrôle —
+            # ENROULÉ dans la largeur du contrôle (élargi de 24 px) : deux
+            # contrôles voisins ne peuvent plus se chevaucher, même sur un
+            # clavier où faders et knobs sont très rapprochés.
             if mappe:
                 libelle = (str(entry_vue.get("titre") or "").strip()
                            or LIBELLES_COURTS.get(str(entry_vue.get("type") or ""), "Mappé"))
-                if len(libelle) > 18:
-                    libelle = libelle[:17] + "…"
-                canvas.create_text(x + w / 2, y + h + 10, text=libelle, fill="#57e0d0",
-                                   font=("Segoe UI", 7, "bold"))
+                if len(libelle) > 36:
+                    libelle = libelle[:35] + "…"
+                canvas.create_text(x + w / 2, y + h + 10, text=libelle,
+                                   fill="#57e0d0", font=("Segoe UI", 7, "bold"),
+                                   width=max(48, w + 24))
 
     def _controle_frais(self, identifiant_appareil: str, identifiant_ctrl: str, info: dict) -> bool:
         if bool(info) and (info.get("age", 99) < 0.45):
@@ -1077,13 +1121,15 @@ class VoletMidi:
                     {"id": identifiant_ctrl})
 
     def _selectionner_controle(self, canvas: tk.Canvas, identifiant_ctrl: str):
-        """Sélectionne un contrôle : flash, éditeur chargé, dessin rafraîchi."""
+        """Sélectionne un contrôle : flash, éditeur chargé (fenêtre Paramètres
+        ouverte au premier plan), dessin rafraîchi."""
         self.controle_actif = identifiant_ctrl
         self._flash_clic[(canvas.identifiant, identifiant_ctrl)] = time.monotonic()
         self.root.after(450, self._retirer_flash_clic)
         self.partage.redessiner()
         self._charger_editeur()
         self._maj_statut()
+        self.ouvrir_parametres()
 
     def _clic_appareil(self, event, canvas: tk.Canvas):
         ctrl = self._controle_sous(event, canvas)
@@ -2463,7 +2509,9 @@ def _placer_volets(root, partage):
     for fen in partage.fenetres:
         ratio = max(0.5, float(fen.layout.get("aspect_ratio", 3.0)))
         h_hors = fen.hauteur_hors_photo()   # mesuré, mise en page réelle
-        # Largeur maximale pour que photo + légende + panneaux tiennent en haut.
+        # Largeur maximale : la photo remplit toute la hauteur disponible
+        # (les paramètres sont dans la fenêtre séparée, le volet reste
+        # dominé par le contrôleur, comme voulu).
         plafond = max(520, (dispo_h - h_hors) * ratio)
         mesures.append([fen, ratio, h_hors, plafond])
 
