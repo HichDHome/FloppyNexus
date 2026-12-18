@@ -394,8 +394,12 @@ class SurveillanceC411:
 
         ligne = tk.Frame(contenu, bg=PANEL)
         ligne.pack(fill="x")
-        self.combo_cat_recherche = ttk.Combobox(ligne, state="readonly", width=22)
-        self.combo_cat_recherche.pack(side="left", padx=(0, 6))
+        # Filtre en cascade : domaine, puis sous-catégorie (remplie selon le domaine).
+        self.combo_dom_recherche = ttk.Combobox(ligne, state="readonly", width=15)
+        self.combo_dom_recherche.pack(side="left", padx=(0, 4))
+        self.combo_sous_recherche = ttk.Combobox(ligne, state="readonly", width=15)
+        self.combo_sous_recherche.pack(side="left", padx=(0, 6))
+        self.combo_dom_recherche.bind("<<ComboboxSelected>>", lambda _e: self._remplir_sous_recherche())
         self._remplir_categories_recherche()
         self.champ_recherche = tk.Entry(ligne, font=("Segoe UI", 10), relief="flat",
                                         highlightthickness=1, highlightbackground=LINE,
@@ -453,15 +457,29 @@ class SurveillanceC411:
         self.resultats.bind("<<TreeviewSelect>>", lambda _e: self.afficher_details())
 
     def _remplir_categories_recherche(self):
-        """Menu de filtre de la recherche : toutes les catégories de l'arbre C411."""
-        choix = ["Toutes catégories"] + [f"{d} · {s}" for d in self.arbre for s in self.arbre[d]]
-        self.combo_cat_recherche.configure(values=choix)
-        if self.combo_cat_recherche.get() not in choix:
-            self.combo_cat_recherche.set("Toutes catégories")
+        """Filtre de la recherche : menus en cascade domaine → sous-catégorie."""
+        domaines = ["Tous domaines"] + list(self.arbre)
+        self.combo_dom_recherche.configure(values=domaines)
+        if self.combo_dom_recherche.get() not in domaines:
+            self.combo_dom_recherche.set("Tous domaines")
+        self._remplir_sous_recherche()
+
+    def _remplir_sous_recherche(self):
+        domaine = self.combo_dom_recherche.get()
+        sous = ["Toutes"] + (list(self.arbre.get(domaine, {})) if domaine != "Tous domaines" else [])
+        self.combo_sous_recherche.configure(values=sous)
+        if self.combo_sous_recherche.get() not in sous:
+            self.combo_sous_recherche.set("Toutes")
 
     def _numeros_categorie_choisie(self) -> str:
-        domaine, _, sous = self.combo_cat_recherche.get().partition(" · ")
-        return ",".join(str(n) for n in self.arbre.get(domaine, {}).get(sous, ()))
+        domaine, sous = self.combo_dom_recherche.get(), self.combo_sous_recherche.get()
+        if domaine == "Tous domaines":
+            return ""
+        if sous == "Toutes":
+            numeros = [n for nums in self.arbre.get(domaine, {}).values() for n in nums]
+        else:
+            numeros = self.arbre.get(domaine, {}).get(sous, ())
+        return ",".join(dict.fromkeys(str(n) for n in numeros))
 
     def rechercher(self):
         q = self.champ_recherche.get().strip()
@@ -469,11 +487,8 @@ class SurveillanceC411:
             self.message_recherche.set("Tape au moins 2 caractères à chercher.")
             return
         chemin = "/recherche?q=" + urllib.parse.quote(q)
-        if self.combo_cat_recherche.get() != "Toutes catégories":
-            numeros = self._numeros_categorie_choisie()
-            if not numeros:
-                self.message_recherche.set("Choisis une catégorie dans la liste déroulante.")
-                return
+        numeros = self._numeros_categorie_choisie()
+        if numeros:
             chemin += "&cat=" + urllib.parse.quote(numeros)
         self.bouton_recherche.set_text("Recherche…")
         self.message_recherche.set("Recherche en cours sur C411…")
