@@ -41,7 +41,7 @@ Le KeyLab expose **plusieurs ports USB virtuels** : `MIDI` (notes/CC du clavier,
 1. Ouvre le **Lanceur Ziskbit**.
 2. Menu → **« MIDI (contrôleurs) »**.
 
-**Deux fenêtres s'ouvrent, une par contrôleur** : « Ziskbit · MIDI — M-Audio Trigger Finger Pro » et « Ziskbit · MIDI — Arturia KeyLab Essential 49 MK4 ». Tu peux les placer côte à côte ou sur deux écrans ; chaque fenêtre contient la réplique de son contrôleur, son éditeur d'action et son journal. Le service d'écoute démarre tout seul (le bouton **Arrêter le service / Démarrer le service**, présent sur chaque fenêtre, le met en pause pour les deux).
+**Deux fenêtres s'ouvrent, une par contrôleur** : « Ziskbit · MIDI — M-Audio Trigger Finger Pro » et « Ziskbit · MIDI — Arturia KeyLab Essential 49 MK4 ». **Elles s'ouvrent déjà bien placées** : chaque volet épouse la forme de son matériel (le M-Audio, presque carré, en volet **haut** ; l'Arturia, très large, en volet **large**) et tout tient sur l'écran au démarrage — photo complète, éditeur et journal visibles sans défilement sur un écran standard. Tu peux ensuite les redimensionner ou les déplacer librement (côte à côte ou sur deux écrans) ; chaque fenêtre contient la réplique de son contrôleur, son éditeur d'action et son journal. Le service d'écoute démarre tout seul (le bouton **Arrêter le service / Démarrer le service**, présent sur chaque fenêtre, le met en pause pour les deux).
 
 ---
 
