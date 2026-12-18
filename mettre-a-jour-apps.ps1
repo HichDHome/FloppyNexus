@@ -171,7 +171,7 @@ try {
     $cameraVbsDemarrage = Join-Path ([Environment]::GetFolderPath('Startup')) 'camera-demarrer.vbs'
     $cameraVbsExistant = Test-Path -LiteralPath $cameraVbsDemarrage
     $cheminGestionLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Ziskbit - Gestion reseau.lnk'
-    if ((Test-Path -LiteralPath $cheminGestionLnk -or $cameraVbsExistant) -and (Test-Path -LiteralPath $exeSilencieux)) {
+    if (((Test-Path -LiteralPath $cheminGestionLnk) -or $cameraVbsExistant) -and (Test-Path -LiteralPath $exeSilencieux)) {
         $lnkSvc = $wsShell.CreateShortcut($cheminGestionLnk)
         $lnkSvc.TargetPath = $exeSilencieux
         $lnkSvc.Arguments = '"' + (Join-Path $dossierApps 'ziskbit-services.py') + '"'
