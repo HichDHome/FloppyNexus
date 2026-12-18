@@ -7,6 +7,7 @@ avec l'usage en direct. Le voisin stockage-service.py reste la source unique :
 la GUI lui parle via son API quand il tourne, et écrit sinon sa configuration.
 """
 
+import geometrie_volets
 import json
 import os
 import re
@@ -572,6 +573,8 @@ class GestionReseau:
 def main():
     root = tk.Tk()
     GestionReseau(root)
+    geometrie_volets.restaurer(root, "stockage")
+    geometrie_volets.brancher_fermeture(root, "stockage")
     root.mainloop()
 
 

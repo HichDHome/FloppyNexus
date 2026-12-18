@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Fenêtre locale de surveillance C411 (état + surveillances) pour Ziskbit."""
 
+import geometrie_volets
 import json
 import os
 import subprocess
@@ -893,6 +894,8 @@ def main() -> int:
             root.attributes("-topmost", False)
         except tk.TclError:
             pass
+    geometrie_volets.restaurer(root, "c411")
+    geometrie_volets.brancher_fermeture(root, "c411")
     root.mainloop()
     return 0
 

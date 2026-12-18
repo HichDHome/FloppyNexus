@@ -16,6 +16,7 @@ import subprocess
 import threading
 
 import erreurs
+import geometrie_volets
 import interface
 import tkinter as tk
 import ui_commun
@@ -310,6 +311,8 @@ class AssistantTelephone:
 def main():
     root = tk.Tk()
     AssistantTelephone(root)
+    geometrie_volets.restaurer(root, "telephone")
+    geometrie_volets.brancher_fermeture(root, "telephone")
     root.mainloop()
 
 

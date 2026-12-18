@@ -25,6 +25,7 @@ fond pour ne jamais bloquer l'interface.
 import json
 
 import erreurs
+import geometrie_volets
 import interface
 import migration_appdata
 import os
@@ -1853,6 +1854,8 @@ Configuration = Parametres
 def main():
     root = tk.Tk()
     Parametres(root)
+    geometrie_volets.restaurer(root, "parametres")
+    geometrie_volets.brancher_fermeture(root, "parametres")
     root.mainloop()
 
 

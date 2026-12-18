@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import geometrie_volets
 import json
 import os
 import shutil
@@ -306,6 +307,8 @@ class VideosDiscord:
 def main():
     root = tk.Tk()
     VideosDiscord(root)
+    geometrie_volets.restaurer(root, "videosdiscord")
+    geometrie_volets.brancher_fermeture(root, "videosdiscord")
     root.mainloop()
 
 

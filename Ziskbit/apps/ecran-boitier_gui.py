@@ -14,6 +14,7 @@ la logique est inchangée.
 """
 
 import importlib.util
+import geometrie_volets
 import json
 import os
 import subprocess
@@ -175,6 +176,8 @@ def main() -> None:
     root = tk.Tk()
     root.title("Ziskbit · Écran du boîtier")
     OutilEcran(root)
+    geometrie_volets.restaurer(root, "ecran-boitier")
+    geometrie_volets.brancher_fermeture(root, "ecran-boitier")
     root.mainloop()
 
 

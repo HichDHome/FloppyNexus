@@ -14,6 +14,7 @@ from tkinter import messagebox, ttk
 from concurrent.futures import ThreadPoolExecutor
 
 import erreurs
+import geometrie_volets
 import interface
 import lampe as core
 import tinytuya
@@ -69,6 +70,8 @@ class LightController:
         self.root.after(120, self._drain_events)
         self.root.after(160, self._adapt_layout)
         self.root.after(400, self.refresh_all)
+        geometrie_volets.restaurer(self.root, "eclairage")
+        geometrie_volets.brancher_fermeture(self.root, "eclairage")
         self.root.mainloop()
         self.pool.shutdown(wait=False, cancel_futures=True)
 

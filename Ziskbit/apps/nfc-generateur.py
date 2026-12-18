@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import importlib.util
+import geometrie_volets
 import json
 import os
 import re
@@ -1006,6 +1007,8 @@ class Generateur:
         fenetre.image_ref = photo
 
     def run(self):
+        geometrie_volets.restaurer(self.root, "generateur")
+        geometrie_volets.brancher_fermeture(self.root, "generateur")
         self.root.mainloop()
 
 

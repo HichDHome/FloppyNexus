@@ -8,6 +8,7 @@ doit pouvoir l'ouvrir (bouton dédié, serveur démarré au besoin).
 """
 
 import importlib.util
+import geometrie_volets
 import io
 import os
 import shutil
@@ -633,6 +634,8 @@ def main():
     try:
         root = tk.Tk()
         TagsNfc(root)
+        geometrie_volets.restaurer(root, "nfc")
+        geometrie_volets.brancher_fermeture(root, "nfc")
         root.mainloop()
     except Exception as exc:
         # pythonw n'affiche rien : le plantage est trace dans nfc.log et
