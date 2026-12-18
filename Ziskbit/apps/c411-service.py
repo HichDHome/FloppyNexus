@@ -688,9 +688,14 @@ def torrents_payload() -> dict:
         return {"ok": False, "error": str(exc)}
 
 
-def recherche_payload(query: str, toutes_categories: bool = False) -> dict:
-    """Recherche directe sur C411 via le moteur c411-autodl (mêmes catégories
-    surveillées, ou toutes si toutes_categories)."""
+CATEGORIES_NUMEROS = {str(n) for sous in ARBRE_C411.values()
+                      for numeros in sous.values() for n in numeros}
+
+
+def recherche_payload(query: str, toutes_categories: bool = False, cats: str = "") -> dict:
+    """Recherche directe sur C411 via le moteur c411-autodl : catégories
+    surveillées par défaut, toutes si toutes_categories, ou la catégorie
+    choisie (cats = numéros « 2000,5000 ») sinon."""
     if ENGINE is None:
         return {"ok": False, "message": "Le moteur n'est pas démarré : vérifie la configuration C411.",
                 "resultats": []}
@@ -699,7 +704,11 @@ def recherche_payload(query: str, toutes_categories: bool = False) -> dict:
     except ImportError as exc:
         return {"ok": False, "message": f"Moteur c411-autodl indisponible : {exc}", "resultats": []}
     try:
-        resultats = ENGINE.exclusive(search, ENGINE.cfg, ENGINE.ctx, str(query)[:100], toutes_categories)
+        cfg = dict(ENGINE.cfg)
+        toutes = toutes_categories and not cats
+        if cats:
+            cfg["cats"] = cats  # copie de la config : la config du moteur n'est pas touchée
+        resultats = ENGINE.exclusive(search, cfg, ENGINE.ctx, str(query)[:100], toutes)
         return {"ok": True, "resultats": resultats}
     except Exception as exc:
         return {"ok": False, "message": f"Recherche impossible : {exc}", "resultats": []}
@@ -851,6 +860,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 <p>Cherche un titre sur C411 : télécharge-le tout de suite (mêmes protections que le moteur : doublon, espace disque, ratio, budget) ou transforme-le en surveillance.</p>
 <div class="ligne">
 <input type="text" id="rech-q" placeholder="Titre, série, saison, film…">
+<select id="rech-cat" title="Limiter la recherche à une catégorie C411"></select>
 <button class="bouton" id="rech-go" type="button">Chercher</button>
 </div>
 <div class="msg" id="rech-msg"></div>
@@ -871,6 +881,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 const el=id=>document.getElementById(id);
 const JETON="__JETON__";
 const ARBRE=__ARBRE__;
+el("rech-cat").innerHTML='<option value="">Toutes catégories</option>'+Object.entries(ARBRE).flatMap(([d,ss])=>Object.entries(ss).map(([s,nums])=>'<option value="'+esc(nums.join(","))+'">'+esc(d)+" · "+esc(s)+'</option>')).join("");
 let REG=[],SURV=[],CATQBIT={},EDITE=-1;
 function remplirSous(){const d=el("surv-domaine").value,s=el("surv-sous");s.innerHTML="";
 if(!d){s.disabled=true;s.innerHTML='<option value="">—</option>';return}
@@ -957,7 +968,8 @@ if(q.length<2){rmsgRe("Tape au moins 2 caractères.",true);return}
 rmsgRe("Recherche en cours sur C411…");
 el("rech-list").innerHTML='<p class="vide">Recherche…</p>';
 try{
-const r=await fetch("/recherche?q="+encodeURIComponent(q)+"&tout=1",{cache:"no-store"});
+const cat=el("rech-cat").value;
+const r=await fetch("/recherche?q="+encodeURIComponent(q)+(cat?"&cat="+encodeURIComponent(cat):"&tout=1"),{cache:"no-store"});
 const d=await r.json();
 if(!d.ok){rmsgRe(d.message||"Recherche impossible.",true);el("rech-list").innerHTML="";return}
 const res=d.resultats||[];
@@ -1109,7 +1121,12 @@ class Handler(BaseHTTPRequestHandler):
             params = urllib.parse.parse_qs(urlparse(self.path).query)
             q = str(params.get("q", [""])[0])
             tout = str(params.get("tout", ["0"])[0]) in ("1", "true", "oui")
-            self._json(200, recherche_payload(q, tout))
+            demandees = [c.strip() for c in str(params.get("cat", [""])[0]).split(",") if c.strip()]
+            if demandees and any(c not in CATEGORIES_NUMEROS for c in demandees):
+                self._json(400, {"ok": False, "message": "Catégorie inconnue : choisis-la dans la liste du volet.",
+                                 "resultats": []})
+                return
+            self._json(200, recherche_payload(q, tout, ",".join(demandees)))
         elif path == "/recherche/details":
             params = urllib.parse.parse_qs(urlparse(self.path).query)
             self._json(200, details_recherche(str(params.get("id", [""])[0])))

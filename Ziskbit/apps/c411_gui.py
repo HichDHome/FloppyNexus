@@ -394,6 +394,9 @@ class SurveillanceC411:
 
         ligne = tk.Frame(contenu, bg=PANEL)
         ligne.pack(fill="x")
+        self.combo_cat_recherche = ttk.Combobox(ligne, state="readonly", width=22)
+        self.combo_cat_recherche.pack(side="left", padx=(0, 6))
+        self._remplir_categories_recherche()
         self.champ_recherche = tk.Entry(ligne, font=("Segoe UI", 10), relief="flat",
                                         highlightthickness=1, highlightbackground=LINE,
                                         highlightcolor=ACCENT)
@@ -449,16 +452,34 @@ class SurveillanceC411:
         self._details_rid = ""
         self.resultats.bind("<<TreeviewSelect>>", lambda _e: self.afficher_details())
 
+    def _remplir_categories_recherche(self):
+        """Menu de filtre de la recherche : toutes les catégories de l'arbre C411."""
+        choix = ["Toutes catégories"] + [f"{d} · {s}" for d in self.arbre for s in self.arbre[d]]
+        self.combo_cat_recherche.configure(values=choix)
+        if self.combo_cat_recherche.get() not in choix:
+            self.combo_cat_recherche.set("Toutes catégories")
+
+    def _numeros_categorie_choisie(self) -> str:
+        domaine, _, sous = self.combo_cat_recherche.get().partition(" · ")
+        return ",".join(str(n) for n in self.arbre.get(domaine, {}).get(sous, ()))
+
     def rechercher(self):
         q = self.champ_recherche.get().strip()
         if len(q) < 2:
             self.message_recherche.set("Tape au moins 2 caractères à chercher.")
             return
+        chemin = "/recherche?q=" + urllib.parse.quote(q)
+        if self.combo_cat_recherche.get() != "Toutes catégories":
+            numeros = self._numeros_categorie_choisie()
+            if not numeros:
+                self.message_recherche.set("Choisis une catégorie dans la liste déroulante.")
+                return
+            chemin += "&cat=" + urllib.parse.quote(numeros)
         self.bouton_recherche.set_text("Recherche…")
         self.message_recherche.set("Recherche en cours sur C411…")
         def travail():
             try:
-                data = api_get(self.base, "/recherche?q=" + urllib.parse.quote(q), timeout=90)
+                data = api_get(self.base, chemin, timeout=90)
             except Exception as exc:
                 data = {"ok": False, "message": erreurs.court(exc)}
             self.root.after(0, lambda: self._afficher_resultats(data))
@@ -740,6 +761,7 @@ class SurveillanceC411:
             self.categories_qbit = data.get("categories_qbit") or self.categories_qbit
             disponibles = data.get("qbit_disponibles") or []
             self.combo_qbit.configure(values=["(automatique)"] + disponibles)
+            self._remplir_categories_recherche()
             self.surveillances = [s for s in (data.get("surveillances") or []) if isinstance(s, dict)]
             self._afficher_arbre()
         self.compte_var.set(f"{len(self.surveillances)} / {data.get('max', 15) if data else 15}")
