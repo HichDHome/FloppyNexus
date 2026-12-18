@@ -42,7 +42,7 @@ from pathlib import Path
 
 import psutil
 import tkinter as tk
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageTk
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -906,6 +906,61 @@ class PictosVifs:
         coeur = coeur.filter(ImageFilter.GaussianBlur(rb * .05))
         img.alpha_composite(coeur)
         return masque
+
+    PHOTOS_APPAREIL = {
+        "tfp": ("materiel/trigger-finger-pro.png",
+                (0.47, 0.25, 0.94, 0.84)),
+        "arturia": ("materiel/keylab-essential-49.png",
+                    (0.07, 0.0, 0.52, 1.0)),
+    }
+
+    def photo_appareil(self, nom, actif):
+        """Badge appareil découpé dans la vraie photo produit :
+        voile violet quand l'appareil est actif, rendu éteint sinon."""
+        cle = (nom, actif)
+        if not hasattr(self, "_cache_photos_appareil"):
+            self._cache_photos_appareil = {}
+        if cle in self._cache_photos_appareil:
+            return self._cache_photos_appareil[cle]
+        s = self.TAILLE
+        chemin, cadrage = self.PHOTOS_APPAREIL[nom]
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                              chemin)
+        img = Image.open(chemin).convert("RGBA")
+        W, H = img.size
+        x0, y0, x1, y1 = cadrage
+        img = img.crop((int(x0 * W), int(y0 * H), int(x1 * W), int(y1 * H)))
+        w, h = img.size
+        cote = min(w, h)
+        img = img.crop(((w - cote) // 2, (h - cote) // 2,
+                        (w + cote) // 2, (h + cote) // 2))
+        img = img.resize((s, s), Image.LANCZOS)
+        masque = Image.new("L", (s, s), 0)
+        ImageDraw.Draw(masque).rounded_rectangle(
+            (0, 0, s - 1, s - 1), int(s * .32), fill=255)
+        if actif:
+            img = ImageEnhance.Brightness(img).enhance(1.08)
+            voile = Image.new("RGBA", (s, s), (155, 89, 182, 62))
+            voile.putalpha(ImageChops.multiply(
+                voile.getchannel("A"), masque))
+            img.alpha_composite(voile)
+        else:
+            img = ImageEnhance.Brightness(img).enhance(.86)
+            img = ImageEnhance.Color(img).enhance(.75)
+        img.putalpha(masque)
+        ref = self._vide(s)
+        ImageDraw.Draw(ref).ellipse(
+            (-s * .1, -s * .40, s * 1.1, s * .38),
+            fill=(255, 255, 255, 70))
+        ref = ref.filter(ImageFilter.GaussianBlur(s * .05))
+        ref.putalpha(ImageChops.multiply(ref.getchannel("A"), masque))
+        img.alpha_composite(ref)
+        ImageDraw.Draw(img).rounded_rectangle(
+            (0, 0, s - 1, s - 1), int(s * .32),
+            outline=(255, 255, 255, 110), width=1)
+        img = img.resize((self.TAILLE, self.TAILLE), Image.LANCZOS)
+        self._cache_photos_appareil[cle] = img
+        return img
 
     def _masque_rect(self, s, x0, y0, x1, y1, coin):
         m = Image.new("L", (s, s), 0)
@@ -1885,10 +1940,18 @@ class Panneau:
         if not hasattr(self, "_imgs_badges"):
             self._imgs_badges = {}
         if cle not in self._imgs_badges:
-            encre = "#9b59b6" if actif else "#6a7080"
-            fond = "#f0eefa" if actif else "#edeff4"
-            self._imgs_badges[cle] = ImageTk.PhotoImage(
-                self.pictos_animee.statique(picto, encre, fond))
+            if picto in self.pictos_animee.PHOTOS_APPAREIL:
+                try:
+                    img = self.pictos_animee.photo_appareil(picto, actif)
+                except Exception:
+                    img = None
+            else:
+                img = None
+            if img is None:
+                encre = "#9b59b6" if actif else "#6a7080"
+                fond = "#f0eefa" if actif else "#edeff4"
+                img = self.pictos_animee.statique(picto, encre, fond)
+            self._imgs_badges[cle] = ImageTk.PhotoImage(img)
         return self._imgs_badges[cle]
 
     def _carte_stockage(self):
