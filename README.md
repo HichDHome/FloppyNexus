@@ -33,8 +33,10 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
                                             │                    ┌─────────▼─────────┐
                               menu clic droit│                   │ exe / steam / xbox │
                               ┌──────────────▼──────────────┐    │ url / ipcamera     │
-                              │ Éclairage · Climat · Caméra │    └────────────────────┘
-                              │ Journal · Redémarrer · Quitter│
+                              │ Éclairage · Climat · MIDI   │    └────────────────────┘
+                              │ Mode cours · Écrans · C411  │
+                              │ Gestion réseau · NFC        │
+                              │ Configuration · Journal · Quitter│
                               └─────────────────────────────┘
 ```
 
@@ -257,8 +259,8 @@ Avec une **sortie MIDI virtuelle [loopMIDI](https://www.tobias-erichsen.de/softw
 - Le volet démarre tout seul **`midi-nexus.py`** (service résident, port **8416**, `127.0.0.1` uniquement) qui écoute les contrôleurs et sert l'état au volet et au skin (`/etat`, `/rainmeter` : banque active, dernier déclenchement, activité des contrôles).
 - Layouts calibrés : [`Ziskbit/apps/layouts/`](Ziskbit/apps/layouts/) (`m-audio-trigger-finger-pro.json`, `arturia-keylab-essential-49-mk4.json`) ; cartes MIDI par défaut, numéros de notes/CC et réglages matériel documentés.
 - L'ancien `C:\Ziskbit\midi-deck.json` est **importé automatiquement** au premier lancement.
-- Fiches techniques complètes du matériel (dimensions, messages MIDI par défaut, réglage des couleurs sur le matériel, manuels PDF) : [`docs/materiel/MIDI-MATERIEL.md`](docs/materiel/MIDI-MATERIEL.md).
-- **Guide illustré pas à pas du volet** (captures d'écran, premier mapping, types d'actions, banques, profils, couleurs, retransmission, dépannage) : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md).
+- Fiches techniques complètes du matériel (dimensions, messages MIDI par défaut, réglage des couleurs sur le matériel, manuels PDF) : [`Ziskbit/docs/materiel/MIDI-MATERIEL.md`](Ziskbit/docs/materiel/MIDI-MATERIEL.md).
+- **Guide illustré pas à pas du volet** (captures d'écran, premier mapping, types d'actions, banques, profils, couleurs, retransmission, dépannage) : [`Ziskbit/docs/GUIDE-VOLET-MIDI.md`](Ziskbit/docs/GUIDE-VOLET-MIDI.md).
 
 ---
 
@@ -285,7 +287,7 @@ Deux **services locaux** alimentent les jauges du panneau (processus Python cach
 - **`midi-nexus.py`** (port 8416) : écoute résidente des contrôleurs MIDI (M-Audio Trigger Finger Pro, Arturia KeyLab Essential 49 MK4) ; sert l'état au volet et au panneau via `/etat` et `/rainmeter`.
 - **`stockage-service.py`** (port 8415) : espace libre des disques (partages réseau `\\SERVEUR\j`, `\\SERVEUR\p`, disques locaux `C:` ou lecteur WebDAV du téléphone `T:` — quota réel lu sur le serveur) ; jusqu'à **4 disques** affichés sur le skin, dans l'ordre choisi dans l'application **Gestion réseau** ; changements appliqués à chaud. **Seuil d'alerte 95 %** (configurable : `seuil_alerte` dans `stockage.json`) — jauge rouge sur le skin, alerte dans l'application et ballon sur l'icône du Lanceur. Démarrage automatique avec `stockage-demarrer.vbs` (raccourci créé dans `shell:startup` par l'installeur, option « Démarrage automatique ») : le service — et donc l'écran du boîtier — se lance à l'ouverture de la session. Il sert aussi la **météo locale** (`/meteo`) : température et **picto animé** (soleil rayonnant, nuages qui dérivent, pluie, neige, orage, brume) affichés à côté de la date du skin, commune choisie par code postal dans le volet **Configuration**. Il pilote aussi l'**écran du boîtier** (module `lcd-soeyi.py` : températures CPU/GPU et fréquence CPU écrites une fois par seconde en USB HID, en remplacement de l'application MARS GAMING — tutoriel 15), réglable dans l'outil **Écran du boîtier** (`ecran-boitier_gui.py` : contenu de chaque zone, test « 88 », marche/arrêt, état en direct).
 
-Les **contrôleurs MIDI** ont leur section dédiée : [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) (réplique photo-réaliste, actions, banques, profils, retransmission loopMIDI vers FL Studio). Le panneau affiche la banque active et le dernier déclenchement via la carte **Contrôleurs MIDI**. **Guide illustré pas à pas** (captures d'écran, mapping, banques, profils, couleurs, retransmission) : [`docs/GUIDE-VOLET-MIDI.md`](docs/GUIDE-VOLET-MIDI.md).
+Les **contrôleurs MIDI** ont leur section dédiée : [Le volet MIDI](#le-volet-midi--contrôleurs-en-lanceurs-physiques) (réplique photo-réaliste, actions, banques, profils, retransmission loopMIDI vers FL Studio). Le panneau affiche la banque active et le dernier déclenchement via la carte **Contrôleurs MIDI**. **Guide illustré pas à pas** (captures d'écran, mapping, banques, profils, couleurs, retransmission) : [`Ziskbit/docs/GUIDE-VOLET-MIDI.md`](Ziskbit/docs/GUIDE-VOLET-MIDI.md).
 
 L'**ambilight** fait suivre les couleurs de l'écran aux lampes : chaque lampe est placée à `gauche`, `droite` ou `tout l'écran`, l'écran analysé se choisit dans le panneau (multi-écrans), le lissage et la luminosité se règlent (`python apps\ambilight.py --fps 30 --lissage 0.6`). Le RVB du PC (carte mère, ventilateur) passe par **OpenRGB** : la lampe virtuelle « PC RVB » apparaît dans le panneau comme une lampe Tuya. Chaque sortie RVB du PC peut aussi devenir sa propre lumière (bouton **« ＋ Lumière » → RVB du PC**) avec le choix de l'appareil OpenRGB, de la zone et, si OpenRGB affiche « 0 LED » sur un header ARGB (ventilateur du CPU…), le nombre de LED à forcer.
 
@@ -309,7 +311,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Surveillance C411 | `%LOCALAPPDATA%\Ziskbit\c411-service.json` | `%TEMP%\ziskbit-c411-service.log` |
 | Gestion réseau | `%LOCALAPPDATA%\Ziskbit\stockage.json` | `%TEMP%\ziskbit-stockage-service.log` |
 | Surveillance caméra IP | `%LOCALAPPDATA%\Ziskbit\camera-surveillance.json` | `%TEMP%\ziskbit-camera-surveillance.log` (clips : `%LOCALAPPDATA%\Ziskbit\camera`) |
-| Téléphone (disque réseau) | `Ziskbit\telephone.json` | `%TEMP%\ziskbit-telephone.log` |
+| Téléphone (disque réseau) | `Ziskbit\apps\telephone.json` | `%TEMP%\ziskbit-telephone.log` |
 | Panneau Rainmeter | `rainmeter\ZiskbitPanel.ini` | journal Rainmeter (Rainmeter.log) |
 
 Les chemins utilisent les **variables d'environnement** (`%USERPROFILE%`, `%LOCALAPPDATA%`) : le projet fonctionne quel que soit le nom du compte Windows. Le menu **« Ouvrir le journal »** de l'icône affiche le journal du lanceur ; les autres sont dans `%TEMP%`.
@@ -402,6 +404,8 @@ Ziskbit/                                        # Le programme installé dans C:
 │   └── ziskbit-lightbulb.ico / ziskbit-camera.ico
 ├── docs/                                      # Guides embarqués avec l'application
 │   ├── TUTORIELS.md                           # Tutoriels (Android, OpenRGB, Rainmeter…)
+│   ├── GUIDE-VOLET-MIDI.md                    # Guide illustré du volet MIDI
+│   ├── materiel/                              # Fiches + manuels PDF du matériel MIDI
 │   └── NFC-SETUP.txt / photos-SETUP.txt / TELEPHONE-SETUP.txt
 ├── lib/                                       # Client OAuth Daikin + validation des plannings
 ├── scripts/
@@ -411,8 +415,7 @@ Ziskbit/                                        # Le programme installé dans C:
 └── requirements-*.txt                         # Dépendances Python par module
 docs/                                          # Journal de développement (dépôt)
 ├── devlog.txt / Devlog_v2.md / Devlog_v3.md
-├── INSTALLATION.md / README.txt
-└── materiel/                                  # Manuels PDF + fiches du matériel MIDI (volet MIDI)
+└── INSTALLATION.md / README.txt
 ```
 
 > **Caméra IP** : la fenêtre de contrôle est fournie par `Ziskbit/apps/ipcamera_funcs.ps1`
