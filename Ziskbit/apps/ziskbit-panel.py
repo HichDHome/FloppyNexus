@@ -993,11 +993,12 @@ class PictosVifs:
         except Exception:
             return None
         w, h = src.size
-        # colonne gauche de la photo : knobs, faders, boutons illuminés
-        src = src.crop((int(.035 * w), int(.175 * h),
-                        int(.445 * w), int(.590 * h)))
+        # cadre argenté des 4 colonnes (knobs, faders, boutons), recadré
+        # symétrique : cadre entier, écran du haut et textes du bas exclus
+        src = src.crop((int(.061 * w), int(.1867 * h),
+                        int(.4254 * w), int(.595 * h)))
         BW, BH = 570, 526            # 2x de la zone affichée (285x263)
-        echelle = min(BW / src.width, BH / src.height)
+        echelle = min(BW / src.width, (BH - 26) / src.height)
         nw, nh = int(src.width * echelle), int(src.height * echelle)
         src = src.resize((nw, nh), Image.LANCZOS)
         # masque couleur : boutons bleus, cadre de sélection vert (à neutraliser)
@@ -1021,7 +1022,7 @@ class PictosVifs:
         dessin = ImageDraw.Draw(toile)
         gres = toile.convert("L")
         pgr = gres.load()
-        for fx in (0.1968, 0.4000, 0.6097, 0.8194):
+        for fx in (0.1542, 0.3861, 0.6184, 0.8521):
             xc = ox + int(fx * nw)
             ys = [yy for yy in range(oy + int(.28 * nh), oy + int(.84 * nh))
                   if pgr[xc, yy] < 80]
@@ -1032,11 +1033,6 @@ class PictosVifs:
                              fill=(203, 204, 206))
             dessin.rectangle((xc - 9, y0f, xc + 9, y1f), fill=(54, 54, 58))
             dessin.rectangle((xc - 4, y0f, xc + 4, y1f), fill=(26, 26, 28))
-        # coupe net : éléments tronqués au bord droit et sous les boutons
-        xmax = ox + (.418 * w - .035 * w) * echelle
-        ymax = oy + (.590 * h - .175 * h) * echelle
-        dessin.rectangle((xmax, 0, BW, BH), fill=(212, 212, 210))
-        dessin.rectangle((0, ymax, BW, BH), fill=(212, 212, 210))
         violet = (155, 89, 182)
         toile = toile.convert("RGBA")
         if actif:
@@ -1054,12 +1050,15 @@ class PictosVifs:
             eteint = Image.new("RGBA", (BW, BH), (98, 100, 110, 255))
             toile = Image.composite(
                 eteint, toile, bleus_t.point(lambda v: 255 if v > 60 else 0))
-        # opaque à l'intérieur de l'appareil, coins arrondis
+        # le cadre flotte centré sur la carte : tout ce qui est hors du
+        # cadre argenté (fond de la photo) devient transparent
+        bx0 = ox + (52 - 46) * echelle - 4
+        bx1 = ox + (316 - 46) * echelle + 4
+        by0 = max(0, oy - 4)
+        by1 = oy + (403 - 129) * echelle + 4
         masque = Image.new("L", (BW, BH), 0)
         ImageDraw.Draw(masque).rounded_rectangle(
-            (ox, oy, ox + nw, oy + nh), 24, fill=255)
-        ImageDraw.Draw(masque).rectangle((xmax, 0, BW, BH), fill=0)
-        ImageDraw.Draw(masque).rectangle((0, ymax, BW, BH), fill=0)
+            (bx0, by0, bx1, by1), 12, fill=255)
         toile.putalpha(masque)
         img = toile.resize((BW // 2, BH // 2), Image.LANCZOS)
         cache[cle] = img
@@ -1994,19 +1993,19 @@ class Panneau:
                      VIOLET, lambda: self._lancer_module("midi"))
         # Faders 1 à 4, verticaux, calés sur les fentes du panneau photo
         for i in range(4):
-            tx = x + (84, 142, 201, 261)[i]
-            top = y + 142
-            id_fond = arrondi(self.canvas, tx - 4, top, tx + 4, top + 117,
+            tx = x + (86, 142, 199, 256)[i]
+            top = y + 140
+            id_fond = arrondi(self.canvas, tx - 4, top, tx + 4, top + 113,
                               4, fill=BARRE_FOND, outline="")
             self.canvas.itemconfigure(id_fond, state="hidden")
-            id_fill = arrondi(self.canvas, tx - 3, top + 111, tx + 3,
-                              top + 117, 3, fill=VIOLET, outline="")
+            id_fill = arrondi(self.canvas, tx - 3, top + 107, tx + 3,
+                              top + 113, 3, fill=VIOLET, outline="")
             self.canvas.itemconfigure(id_fill, state="hidden")
             id_nom = self.canvas.create_text(
                 tx, y + 265, text="",
                 font=("Segoe UI", 7), fill="#33363e")
             id_pct = self.canvas.create_text(
-                tx, y + 136, text="",
+                tx, y + 130, text="",
                 font=("Segoe UI", 7), fill="#33363e")
             self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
@@ -2014,10 +2013,10 @@ class Panneau:
                                 "val": None, "nom_txt": "", "pct_txt": ""})
         # Knobs 1 à 4 : anneaux violets centrés sur les knobs du panneau photo
         for i in range(4):
-            kx = x + (84, 143, 203, 262)[i]
-            id_img = self.canvas.create_image(kx, y + 95, image="")
+            kx = x + (86, 143, 200, 258)[i]
+            id_img = self.canvas.create_image(kx, y + 93, image="")
             id_nom = self.canvas.create_text(
-                kx, y + 126, text="", font=("Segoe UI", 7), fill="#33363e")
+                kx, y + 120, text="", font=("Segoe UI", 7), fill="#33363e")
             self.knobs.append({"img": id_img, "nom": id_nom,
                                "val": None, "image": None})
         self.id_midi_vide = self.canvas.create_text(
@@ -2498,11 +2497,11 @@ class Panneau:
                         or abs(valeur - fader["val"]) >= 0.004):
                     fader["val"] = valeur
                     self._midi_act_quand = time.monotonic()
-                    hauteur = max(6, int(117 * valeur))
+                    hauteur = max(6, int(113 * valeur))
                     self.canvas.coords(
                         fader["fill"], *_points_arrondi(
-                            fader["x"], fader["y"] + 117 - hauteur,
-                            fader["x"] + 6, fader["y"] + 117,
+                            fader["x"], fader["y"] + 113 - hauteur,
+                            fader["x"] + 6, fader["y"] + 113,
                             min(3, hauteur / 2)))
                     self.canvas.itemconfigure(
                         fader["fill"], state="normal")
