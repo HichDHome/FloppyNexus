@@ -27,6 +27,9 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 ## Nouveautés v1.16.36
 
+- **Bouton « Vidéos Discord » transformé en compresseur** : passe une vidéo dans la fenêtre, elle est réencodée en 720p H.264 sous la taille visée (25 Mo par défaut) et le résultat `nom_discord.mp4` se glisse directement dans le salon. Plus de webhook ni d'envoi automatique : rien ne part sans toi.
+
+
 - **Bouton « Vidéos Discord » simplifié** : l'app n'utilise plus de serveur ni de tunnel. Elle surveille le dossier des vidéos du téléphone et **envoie toute seule chaque nouvelle vidéo dans ton salon Discord** via un webhook (créé en 2 minutes, guide dans la fenêtre) — la vidéo reste hébergée par Discord, le PC peut s'éteindre après. Vidéos trop lourdes compressées automatiquement (ffmpeg).
 
 ## Nouveautés v1.16.35
