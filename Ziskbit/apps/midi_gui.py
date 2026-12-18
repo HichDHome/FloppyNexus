@@ -24,6 +24,8 @@ from tkinter import ttk
 
 import erreurs
 import interface
+import ui_commun
+from ui_commun import RoundedPanel, PillButton, _iconer, melange
 
 try:
     from PIL import Image, ImageTk
@@ -138,15 +140,11 @@ def charger_layouts() -> dict:
 
 
 def _round_points(x1, y1, x2, y2, radius):
+    # Shim local : coins légèrement arrondis (8 points), contrairement à
+    # ui_commun.points_arrondi (coins pleinement ronds). Utilisé par
+    # _polygone_arrondi() pour dessiner le corps du contrôleur.
     return x1 + radius, y1, x2 - radius, y1, x2, y1 + radius, x2, y2 - radius, \
         x2 - radius, y2, x1 + radius, y2, x1, y2 - radius, x1, y1 + radius
-
-
-def _melanger(c1, c2, t):
-    c1, c2 = c1.lstrip("#"), c2.lstrip("#")
-    a = [int(c1[i:i + 2], 16) for i in (0, 2, 4)]
-    b = [int(c2[i:i + 2], 16) for i in (0, 2, 4)]
-    return "#%02x%02x%02x" % tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
 # Palette façon pads RVB du Trigger Finger Pro (rouge, bleu, vert, ambre...)
@@ -162,121 +160,6 @@ LIBELLES_COURTS = {
     "launch_exe": "EXE", "disquette": "CFG", "url": "Web", "hotkey": "Touches",
     "commande": "Cmd", "voicemeeter": "VM", "obs": "OBS",
 }
-
-
-def _iconer(fenetre, fichier, identifiant):
-    # AppUserModelID : sinon Windows affiche la fenêtre comme « IDLE (Python) »
-    # dans la barre des tâches au lieu du nom et de l'icône Ziskbit.
-    try:
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(identifiant)
-    except Exception:
-        pass
-    try:
-        fenetre.iconbitmap(str(DOSSIER / fichier))
-    except Exception:
-        try:
-            if os.name == "nt":
-                fenetre.iconbitmap(str(DOSSIER / "ziskbit-reseau.ico"))
-        except Exception:
-            pass
-
-
-class RoundedPanel(tk.Frame):
-    """Panneau clair aux coins doux (même style que les autres volets)."""
-
-    def __init__(self, parent, fill=PANEL, pad=18, radius=22, shadow=True):
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, bg=parent_bg, bd=0, highlightthickness=0)
-        self.fill, self.pad, self.radius, self.shadow = fill, pad, radius, shadow
-        self.canvas = tk.Canvas(self, bg=parent_bg, bd=0, highlightthickness=0, height=40)
-        self.canvas.pack(fill="both", expand=True)
-        self.content = tk.Frame(self.canvas, bg=fill, bd=0, highlightthickness=0)
-        self.window = self.canvas.create_window((pad, pad), anchor="nw", window=self.content)
-        self.canvas.bind("<Configure>", self._resize)
-        self.content.bind("<Configure>", self._content_resize)
-        self._background = []
-
-    def _content_resize(self, event=None):
-        height = self.content.winfo_reqheight() + self.pad * 2 + 5
-        if abs(self.canvas.winfo_height() - height) > 2:
-            self.canvas.configure(height=height)
-        self._draw()
-
-    def _resize(self, event):
-        self.canvas.coords(self.window, self.pad, self.pad)
-        self.canvas.itemconfigure(self.window, width=max(1, event.width - self.pad * 2))
-        self._draw(event.width, event.height)
-
-    def _draw(self, width=None, height=None):
-        width = width or self.canvas.winfo_width()
-        height = height or self.canvas.winfo_height()
-        if width < 3 or height < 3:
-            return
-        for item in self._background:
-            self.canvas.delete(item)
-        self._background.clear()
-        if self.shadow:
-            ombre = self.canvas.create_polygon(
-                *_round_points(3, 5, width - 3, height - 2, self.radius),
-                smooth=True, splinesteps=20, fill="#dfe6f0", outline="")
-            self._background.append(ombre)
-        panneau = self.canvas.create_polygon(
-            *_round_points(2, 1, width - 4, height - 6, self.radius),
-            smooth=True, splinesteps=20, fill=self.fill, outline=LINE, width=1)
-        self._background.append(panneau)
-        if self.shadow:
-            self.canvas.tag_lower(ombre)
-            self.canvas.tag_raise(panneau, ombre)
-        self.canvas.tag_raise(self.window, panneau)
-
-
-class PillButton(tk.Canvas):
-    """Bouton doux façon mobile (même style que les autres volets)."""
-
-    PALETTES = {
-        "accent": ("#5868f5", "#ffffff"),
-        "primary": ("#202943", "#ffffff"),
-        "quiet": ("#eff1f7", "#303b58"),
-        "valider": ("#219991", "#ffffff"),
-        "danger": ("#d65e7c", "#ffffff"),
-    }
-
-    def __init__(self, parent, text, command, variant="quiet", width=None, height=36):
-        self.label, self.command, self.variant = text, command, variant
-        self.button_width = width or max(72, len(text) * 7 + 28)
-        self.button_height = height
-        parent_bg = parent.cget("background") if "background" in parent.keys() else BG
-        super().__init__(parent, width=self.button_width, height=height, bg=parent_bg,
-                         highlightthickness=0, bd=0, cursor="hand2")
-        self._paint(False)
-        self.bind("<Enter>", lambda _e: self._paint(True))
-        self.bind("<Leave>", lambda _e: self._paint(False))
-        self.bind("<ButtonRelease-1>", self._click)
-
-    def _paint(self, hover):
-        bg, fg = self.PALETTES[self.variant]
-        if hover:
-            bg = {"accent": "#6e7cff", "primary": "#334263", "quiet": "#e3e6f0",
-                  "valider": "#2bb3a9", "danger": "#e1738f"}[self.variant]
-        self.delete("all")
-        self.create_polygon(*_round_points(1, 1, self.button_width - 1, self.button_height - 1,
-                                           self.button_height / 2),
-                            smooth=True, splinesteps=16, fill=bg, outline="")
-        self.create_text(self.button_width / 2, self.button_height / 2, text=self.label,
-                         fill=fg, font=("Segoe UI Semibold", 9))
-
-    def _click(self, _event):
-        if self.command:
-            self.command()
-
-    def set_text(self, text):
-        self.label = text
-        self._paint(False)
-
-    def set_variant(self, variant):
-        self.variant = variant
-        self._paint(False)
 
 
 class EtatPartage:
@@ -306,7 +189,7 @@ class EtatPartage:
         for fen in self.fenetres:
             if fen.apprentissage:
                 fen.bouton_learn.set_text("Apprentissage... (touche un pad)")
-                fen.bouton_learn.variant = "valider"
+                fen.bouton_learn.variant = "vert"
             else:
                 fen.bouton_learn.set_text("Apprendre un contrôle (MIDI Learn)")
                 fen.bouton_learn.variant = "accent"
@@ -942,7 +825,7 @@ class VoletMidi:
             if genre == "pad":
                 numero_pad += 1
                 base = couleur_perso or PALETTE_PADS[(numero_pad * 3 + numero_pad // 8) % len(PALETTE_PADS)]
-                remp = _melanger(base, "#ffffff", 0.55) if frais else _melanger(base, "#131519", 0.35)
+                remp = melange(base, "#ffffff", 0.55) if frais else melange(base, "#131519", 0.35)
                 cadre = self._polygone_arrondi(canvas, x, y, x + w, y + h, min(7, w / 4))
                 canvas.itemconfig(cadre, fill="#101216", outline="#04060a")
                 plein = self._polygone_arrondi(canvas, x + 2, y + 2, x + w - 2, y + h - 2, min(5, w / 5))
@@ -991,14 +874,14 @@ class VoletMidi:
                         texte_valeur(cx, cy, niveau)
             else:
                 if groupe == "step_sequencer":
-                    remp = "#ffffff" if frais else _melanger("#35b6c8", "#101319", 0.25)
+                    remp = "#ffffff" if frais else melange("#35b6c8", "#101319", 0.25)
                     contour = TEAL if mappe else ""
                 elif groupe == "transport":
                     remp = "#ffffff" if frais else "#3a3f4b"
                     contour = TEAL if mappe else ""
                 else:
                     base = couleur_perso or (TEAL if mappe else "#3a3f4b")
-                    remp = "#ffffff" if frais else _melanger(base, "#22242b", 0.3)
+                    remp = "#ffffff" if frais else melange(base, "#22242b", 0.3)
                     contour = TEAL if mappe else ""
                 item = self._polygone_arrondi(canvas, x, y, x + w, y + h, min(4, w / 4))
                 canvas.itemconfig(item, fill=remp, outline=contour, width=1)
@@ -1241,7 +1124,7 @@ class VoletMidi:
         boutons.pack(anchor="w", pady=(4, 0))
         self.cadre_boutons = boutons
         PillButton(boutons, "Tester", self._tester, "accent").pack(side="left", padx=(0, 8))
-        PillButton(boutons, "Enregistrer", self._enregistrer, "valider").pack(side="left", padx=(0, 8))
+        PillButton(boutons, "Enregistrer", self._enregistrer, "vert").pack(side="left", padx=(0, 8))
         PillButton(boutons, "Effacer le mapping", self._effacer, "danger").pack(side="left")
         self.options_visibles = False
         self._maj_champs_type()
@@ -1448,7 +1331,7 @@ class VoletMidi:
         boutons = tk.Frame(fenetre, bg=PANEL)
         boutons.pack(anchor="w", padx=16, pady=(14, 16))
         PillButton(boutons, "Tester", midi_nexus.surcouche_tester, "quiet").pack(side="left", padx=(0, 8))
-        PillButton(boutons, "Enregistrer", enregistrer, "valider").pack(side="left")
+        PillButton(boutons, "Enregistrer", enregistrer, "vert").pack(side="left")
 
     def _ouvrir_guide(self):
         """Ouvre la notice d'utilisation (GUIDE-VOLET-MIDI) dans le navigateur."""
@@ -2035,7 +1918,7 @@ class VoletMidi:
         if multiple:
             boutons = tk.Frame(fenetre, bg=PANEL)
             boutons.pack(fill="x", padx=12, pady=(0, 10))
-            PillButton(boutons, "Valider", valider, "valider").pack(side="left")
+            PillButton(boutons, "Valider", valider, "vert").pack(side="left")
             PillButton(boutons, "Annuler",
                        fenetre.destroy, "quiet").pack(side="left", padx=(8, 0))
         liste.bind("<Double-Button-1>", valider)
