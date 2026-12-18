@@ -42,7 +42,7 @@ from pathlib import Path
 
 import psutil
 import tkinter as tk
-from PIL import Image, ImageDraw, ImageFilter, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageTk
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -302,7 +302,7 @@ class Jauge:
     pixelise), anneau et texte parfaitement concentriques."""
 
     LARGEUR_TRAIT = 8
-    RAYON = 26
+    RAYON = 30
     SUR_ECHANTILLONNAGE = 4
     ANGLE_DEBUT = 130            # ouverture symétrique vers le bas
     AMPLITUDE = 280
@@ -315,7 +315,14 @@ class Jauge:
         self.derniere_image = None      # référence PhotoImage (anti-GC)
         cote = 2 * (self.RAYON + self.LARGEUR_TRAIT // 2 + 2)
         self.cote = cote
-        self.id_anneau = canvas.create_image(cx, cy, image="")
+        # L'ouverture de l'anneau est centrée en bas : l'encre s'arrête au
+        # niveau sin(angle de fin), donc le centre VISUEL remonte de
+        # RAYON * (1 - sin) / 2. On descend l'image d'autant pour que
+        # l'anneau paraisse centré autour du texte de valeur.
+        fin = math.radians((self.ANGLE_DEBUT + self.AMPLITUDE) % 360)
+        self.decalage = self.RAYON * (1 - math.sin(fin)) / 2
+        self.id_anneau = canvas.create_image(cx, cy + self.decalage,
+                                             image="")
         self.id_texte = canvas.create_text(
             cx, cy, text="—", font=("Segoe UI Semibold", 13), fill=TEXT)
         self.id_titre = canvas.create_text(
@@ -669,7 +676,7 @@ class Panneau:
         y = self.Y1
         arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
-        self._tuile(self.XR + 17, y + 18, "❄", TEAL, "#e6f6f7")
+        self._icone_pil(self.XR + 17, y + 18, 40, self._dess_climat)
         self._titre_carte(self.XR, y, "Climatisation",
                           "Splits Daikin et programmes ONECTA")
         self._pilule(self.XR + 71, y + 75, 118, "Ouvrir le climat  ›",
@@ -679,7 +686,8 @@ class Panneau:
         y = self.Y1 + 152
         arrondi(self.canvas, self.XL, y, self.XL + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
-        self._tuile(self.XL + 17, y + 18, "◉", ACCENT, "#ebf2fa")
+        self._icone_pil(self.XL + 17, y + 18, 40, self._dess_objectif,
+                        fond="#ebf2fa")
         self._titre_carte(self.XL, y, "Caméra IP",
                           "Flux local sécurisé, lecture VLC")
         self._tuile(self.XL + 235, y + 18, "▤", ACCENT, "#e8effb", taille=40,
@@ -694,7 +702,9 @@ class Panneau:
         y = self.Y1 + 152
         arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
-        self._tuile(self.XR + 17, y + 18, "▣", OR, "#f7f1e7")
+        self._icone_pil(self.XR + 17, y + 18, 40, self._picto(
+                            self._dess_disquette, (160, 118, 55, 255)),
+                        fond="#f7f1e7")
         self._titre_carte(self.XR, y, "Lanceur",
                           "Disquettes, NFC, QR code et générateur")
         for i, (glyphe, module) in enumerate((
@@ -707,7 +717,9 @@ class Panneau:
         y = self.Y1 + 304
         arrondi(self.canvas, self.XL, y, self.XL + 340, y + 148, 24,
                 fill=PANEL, outline=LINE)
-        self._tuile(self.XL + 17, y + 18, "≡", TEAL, "#e8f4f0")
+        self._icone_pil(self.XL + 17, y + 18, 40, self._picto(
+                            self._dess_compteur, (33, 153, 145, 255)),
+                        fond="#e8f4f0")
         self._titre_carte(self.XL, y, "Surveillance C411",
                           "qBittorrent, ratio, filtres et favoris")
         self._pilule(self.XL + 71, y + 75, 132, "Tableau de bord  ›",
@@ -717,41 +729,23 @@ class Panneau:
             font=("Segoe UI", 9), fill=MUTED)
 
     def _icone_telephone(self, x, y, action=None):
-        """Tuile 40×40 : smartphone dessiné (corps accent, écran en creux)."""
-        c = self.canvas
-        ids = [arrondi(c, x, y, x + 40, y + 40, 16,
-                       fill="#e8ecfd", outline=""),
-               arrondi(c, x + 13, y + 6, x + 27, y + 34, 4,
-                       fill=ACCENT, outline=""),
-               arrondi(c, x + 15, y + 10, x + 25, y + 27, 2,
-                       fill="#e8ecfd", outline=""),
-               c.create_oval(x + 18.5, y + 29.5, x + 21.5, y + 32.5,
-                             fill="#e8ecfd", outline="")]
-        if action:
-            self._cible(ids, action)
+        """Tuile 40x40 : smartphone antialiasé (écran en creux)."""
+        self._icone_pil(x, y, 40, self._dess_smartphone,
+                        action=action, fond="#e8ecfd")
 
     def _icone_photo(self, x, y, action=None):
-        """Tuile 40×40 : appareil photo dessiné (corps teal, objectif)."""
-        c = self.canvas
-        ids = [arrondi(c, x, y, x + 40, y + 40, 16,
-                       fill="#e4f0ee", outline=""),
-               c.create_rectangle(x + 14, y + 10, x + 26, y + 15,
-                                  fill=TEAL, outline=""),
-               arrondi(c, x + 7, y + 13, x + 33, y + 31, 4,
-                       fill=TEAL, outline=""),
-               c.create_oval(x + 15, y + 17, x + 25, y + 27,
-                             fill="#e4f0ee", outline=""),
-               c.create_oval(x + 17.5, y + 19.5, x + 22.5, y + 24.5,
-                             fill=TEAL, outline="")]
-        if action:
-            self._cible(ids, action)
+        """Tuile 40x40 : appareil photo antialiasé (objectif double)."""
+        self._icone_pil(x, y, 40, self._dess_appareil,
+                        action=action, fond="#e4f0ee")
 
     def _carte_midi(self):
         y = self.Y1 + 468
         x = self.XL
         arrondi(self.canvas, x, y, x + 340, y + 320, 24,
                 fill=PANEL, outline=LINE)
-        self._tuile(x + 17, y + 18, "♪", VIOLET, "#f0eefa")
+        self._icone_pil(x + 17, y + 18, 40, self._picto(
+                            self._dess_piano, (155, 89, 182, 255)),
+                        fond="#f0eefa")
         self.id_midi_sub = self._titre_carte(
             x, y, "MIDI", "Volet MIDI : banques et profils", id_sous=True)
         self._pilule(x + 71, y + 75, 110, "Ouvrir le volet  ›",
@@ -839,7 +833,9 @@ class Panneau:
         y = self.Y1 + 582
         arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
-        self._tuile(self.XR + 17, y + 18, "Ψ", TEAL, "#e4f0ee")
+        self._icone_pil(self.XR + 17, y + 18, 40, self._picto(
+                            self._dess_w, (33, 153, 145, 255)),
+                        fond="#e4f0ee")
         self._titre_carte(self.XR, y, "Fiches-révision",
                           "Wikipédia — fiches de révision")
         self._tuile(self.XR + 235, y + 18, "✎", TEAL, "#e4f0ee", taille=40,
@@ -887,19 +883,24 @@ class Panneau:
                                      text="OUTILS RAPIDES"))
             x += taille + ecart
 
-    # --- pictos PIL des outils rapides (dessinés 4x, réduits LANCZOS) ---
+    # --- pictos PIL (dessinés 4x, réduits LANCZOS) -----------------------
     FOND_TUILE = (232, 236, 253, 255)      # #e8ecfd
     ENCRE = (88, 104, 245, 255)            # ACCENT
 
-    def _icone_pil(self, x, y, taille, dessinateur, action=None):
-        """Tuile PIL antialiasée : fond arrondi + picto dessiné."""
+    def _icone_pil(self, x, y, taille, dessinateur, action=None, fond=None):
+        """Tuile PIL antialiasée : fond bien arrondi + picto dessiné.
+        dessinateur(img, d, s, encre, fond) dessine dans l'image."""
         ech = 4
         cote = taille * ech
         img = Image.new("RGBA", (cote, cote), (0, 0, 0, 0))
         d = ImageDraw.Draw(img)
-        d.rounded_rectangle((0, 0, cote - 1, cote - 1), cote // 4,
-                            fill=self.FOND_TUILE)
-        dessinateur(d, cote)
+        if isinstance(fond, str):
+            fond_t = tuple(int(fond[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
+        else:
+            fond_t = fond or self.FOND_TUILE
+        d.rounded_rectangle((0, 0, cote - 1, cote - 1), int(cote * .32),
+                            fill=fond_t)
+        dessinateur(img, d, cote, self.ENCRE, fond_t)
         photo = ImageTk.PhotoImage(img.resize((taille, taille), Image.LANCZOS))
         if not hasattr(self, "_icones_pil"):
             self._icones_pil = []
@@ -910,116 +911,262 @@ class Panneau:
             self._cible((identifiant,), action)
         return identifiant
 
-    def _dess_engrenage(self, d, s):
+    def _picto(self, dessin, encre):
+        """Adapte un dessinateur libre à une encre imposée (tuple RGBA)."""
+        return lambda img, d, s, e, f: dessin(img, d, s, encre, f)
+
+    def _dess_engrenage(self, img, d, s, encre, fond):
         """Engrenage : 8 dents + corps + perçage."""
-        import math as _m
         cx = cy = s / 2
         r_dents, r_corps, r_trou = s * .32, s * .24, s * .10
         for i in range(8):
-            a = _m.radians(i * 45)
+            a = math.radians(i * 45)
             rm = (r_dents + r_corps) / 2
-            tx, ty = cx + rm * _m.cos(a), cy + rm * _m.sin(a)
+            tx, ty = cx + rm * math.cos(a), cy + rm * math.sin(a)
             large, haut = s * .15, s * .11
-            ca, sa = _m.cos(a), _m.sin(a)
+            ca, sa = math.cos(a), math.sin(a)
             points = []
             for (dx, dy) in ((-large / 2, -haut / 2), (large / 2, -haut / 2),
                              (large / 2, haut / 2), (-large / 2, haut / 2)):
                 points.append((tx + dx * ca - dy * sa,
                                ty + dx * sa + dy * ca))
-            d.polygon(points, fill=self.ENCRE)
+            d.polygon(points, fill=encre)
         d.ellipse((cx - r_corps, cy - r_corps, cx + r_corps, cy + r_corps),
-                  fill=self.ENCRE)
+                  fill=encre)
         d.ellipse((cx - r_trou, cy - r_trou, cx + r_trou, cy + r_trou),
-                  fill=self.FOND_TUILE)
+                  fill=fond)
 
-    def _dess_plus(self, d, s):
+    def _dess_plus(self, img, d, s, encre, fond):
         """Croix épaisse à bouts arrondis (ajouter / préparer)."""
         e, l = s * .18, s * .58
         c = s / 2
         d.rounded_rectangle((c - l / 2, c - e / 2, c + l / 2, c + e / 2),
-                            e / 2, fill=self.ENCRE)
+                            e / 2, fill=encre)
         d.rounded_rectangle((c - e / 2, c - l / 2, c + e / 2, c + l / 2),
-                            e / 2, fill=self.ENCRE)
+                            e / 2, fill=encre)
 
-    def _dess_page(self, d, s):
+    def _dess_page(self, img, d, s, encre, fond):
         """Page de journal : bloc texte + lignes en creux."""
-        d.rounded_rectangle((s * .26, s * .14, s * .74, s * .86), s * .06,
-                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .26, s * .14, s * .74, s * .86), s * .10,
+                            fill=encre)
         for i, (x1, x2) in enumerate(((.34, .66), (.34, .66),
                                       (.34, .56))):
             ly = s * (.34 + .16 * i)
             d.rounded_rectangle((s * x1, ly, s * x2, ly + s * .05),
-                                s * .025, fill=self.FOND_TUILE)
+                                s * .025, fill=fond)
 
-    def _dess_livre(self, d, s):
+    def _dess_livre(self, img, d, s, encre, fond):
         """Livre ouvert : deux pages séparées par la reliure."""
-        d.rounded_rectangle((s * .16, s * .20, s * .485, s * .80), s * .05,
-                            fill=self.ENCRE)
-        d.rounded_rectangle((s * .515, s * .20, s * .84, s * .80), s * .05,
-                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .16, s * .20, s * .485, s * .80), s * .08,
+                            fill=encre)
+        d.rounded_rectangle((s * .515, s * .20, s * .84, s * .80), s * .08,
+                            fill=encre)
         d.rounded_rectangle((s * .25, s * .32, s * .41, s * .36), s * .02,
-                            fill=self.FOND_TUILE)
+                            fill=fond)
         d.rounded_rectangle((s * .59, s * .32, s * .75, s * .36), s * .02,
-                            fill=self.FOND_TUILE)
+                            fill=fond)
 
-    def _dess_segments(self, d, s):
+    def _dess_segments(self, img, d, s, encre, fond):
         """Écran à 7 segments affichant 8 8 (écran du boîtier)."""
-        d.rounded_rectangle((s * .12, s * .26, s * .88, s * .74), s * .07,
-                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .12, s * .26, s * .88, s * .74), s * .12,
+                            fill=encre)
         e = s * .035
         for dx in (.38, .62):
             x1, x2 = s * (dx - .10), s * (dx + .10)
             y1, ym, y2 = s * .34, s * .48, s * .62
             for yy in (y1, ym, y2):
                 d.rounded_rectangle((x1, yy - e / 2, x2, yy + e / 2),
-                                    e / 2, fill=self.FOND_TUILE)
+                                    e / 2, fill=fond)
             for xx in (x1, x2):
                 d.rounded_rectangle((xx - e / 2, y1, xx + e / 2, ym),
-                                    e / 2, fill=self.FOND_TUILE)
+                                    e / 2, fill=fond)
                 d.rounded_rectangle((xx - e / 2, ym, xx + e / 2, y2),
-                                    e / 2, fill=self.FOND_TUILE)
+                                    e / 2, fill=fond)
 
-    def _dess_oeil(self, d, s):
+    def _dess_oeil(self, img, d, s, encre, fond):
         """Œil (vidéosurveillance)."""
         d.ellipse((s * .14, s * .32, s * .86, s * .68),
-                  outline=self.ENCRE, width=int(s * .06))
+                  outline=encre, width=int(s * .06))
         r = s * .10
         d.ellipse((s / 2 - r, s / 2 - r, s / 2 + r, s / 2 + r),
-                  fill=self.ENCRE)
+                  fill=encre)
 
-    def _dess_image(self, d, s):
+    def _dess_image(self, img, d, s, encre, fond):
         """Photo : cadre + soleil + montagne en creux."""
-        d.rounded_rectangle((s * .16, s * .20, s * .84, s * .80), s * .07,
-                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .16, s * .20, s * .84, s * .80), s * .12,
+                            fill=encre)
         r = s * .07
         d.ellipse((s * .28 - r, s * .34 - r, s * .28 + r, s * .34 + r),
-                  fill=self.FOND_TUILE)
+                  fill=fond)
         d.polygon(((s * .24, s * .72), (s * .44, s * .48),
-                   (s * .60, s * .72)), fill=self.FOND_TUILE)
+                   (s * .60, s * .72)), fill=fond)
         d.polygon(((s * .50, s * .72), (s * .64, s * .56),
-                   (s * .78, s * .72)), fill=self.FOND_TUILE)
+                   (s * .78, s * .72)), fill=fond)
 
-    def _dess_lecture(self, d, s):
+    def _dess_lecture(self, img, d, s, encre, fond):
         """Bouton lecture (vidéos Discord)."""
-        d.rounded_rectangle((s * .18, s * .18, s * .82, s * .82), s * .12,
-                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .18, s * .18, s * .82, s * .82), s * .16,
+                            fill=encre)
         d.polygon(((s * .42, s * .34), (s * .42, s * .66),
-                   (s * .70, s * .50)), fill=self.FOND_TUILE)
+                   (s * .70, s * .50)), fill=fond)
 
-    def _dess_disquette(self, d, s):
+    def _dess_disquette(self, img, d, s, encre, fond):
         """Disquette (lanceur)."""
-        d.rounded_rectangle((s * .16, s * .16, s * .84, s * .84), s * .06,
-                            fill=self.ENCRE)
+        d.rounded_rectangle((s * .16, s * .16, s * .84, s * .84), s * .10,
+                            fill=encre)
         d.rounded_rectangle((s * .36, s * .16, s * .68, s * .38), 0,
-                            fill=self.FOND_TUILE)
+                            fill=fond)
         d.rounded_rectangle((s * .58, s * .20, s * .63, s * .34), 0,
-                            fill=self.ENCRE)
-        d.rounded_rectangle((s * .28, s * .50, s * .72, s * .84), s * .02,
-                            fill=self.FOND_TUILE)
+                            fill=encre)
+        d.rounded_rectangle((s * .28, s * .50, s * .72, s * .84), s * .04,
+                            fill=fond)
         d.rounded_rectangle((s * .33, s * .58, s * .67, s * .61), s * .015,
-                            fill=self.ENCRE)
+                            fill=encre)
         d.rounded_rectangle((s * .33, s * .65, s * .67, s * .68), s * .015,
-                            fill=self.ENCRE)
+                            fill=encre)
+
+    def _dess_climat(self, img, d, s, encre, fond):
+        """Tuile coupée en diagonale : froid (flocon) / chaud (cheminée)."""
+        froid = (33, 153, 145, 255)        # TEAL
+        chaud = (224, 138, 60, 255)        # orange chaud
+        blanc = (255, 255, 255, 255)
+        d.rounded_rectangle((0, 0, s - 1, s - 1), int(s * .32), fill=froid)
+        overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(overlay).polygon(((s, 0), (s, s), (0, s)),
+                                        fill=chaud)
+        masque = Image.new("L", img.size, 0)
+        ImageDraw.Draw(masque).rounded_rectangle(
+            (0, 0, s - 1, s - 1), int(s * .32), fill=255)
+        # On borne l'alpha de l'overlay par le masque arrondi puis on
+        # composite (paste effacerait la zone froide avec les pixels
+        # transparents de l'overlay).
+        overlay.putalpha(ImageChops.multiply(overlay.getchannel("A"),
+                                             masque))
+        img.alpha_composite(overlay)
+        # Flocon (zone froide)
+        cx, cy, r = s * .34, s * .30, s * .15
+        epais = max(2, s // 20)
+        for i in range(3):
+            a = math.radians(60 * i)
+            dx, dy = r * math.cos(a), r * math.sin(a)
+            d.line((cx - dx, cy - dy, cx + dx, cy + dy), fill=blanc,
+                   width=epais)
+        # Cheminée + fumée (zone chaude)
+        bx, by = s * .64, s * .62
+        d.rounded_rectangle((bx - s * .05, by - s * .08, bx + s * .05,
+                             by + s * .18), s * .03, fill=blanc)
+        d.ellipse((bx - s * .02, by - s * .18, bx + s * .07, by - s * .09),
+                  fill=blanc)
+        d.ellipse((bx + s * .03, by - s * .27, bx + s * .12, by - s * .18),
+                  outline=blanc, width=epais)
+
+    def _dess_objectif(self, img, d, s, encre, fond):
+        """Objectif de caméra (caméra IP)."""
+        d.ellipse((s * .14, s * .14, s * .86, s * .86), fill=encre)
+        d.ellipse((s * .26, s * .26, s * .74, s * .74), fill=fond)
+        d.ellipse((s * .36, s * .36, s * .64, s * .64), fill=encre)
+        r = s * .07
+        d.ellipse((s * .30 - r, s * .30 - r, s * .30 + r, s * .30 + r),
+                  fill=fond)
+
+    def _dess_doc(self, img, d, s, encre, fond):
+        """Document à lignes (captures / journal)."""
+        d.rounded_rectangle((s * .24, s * .14, s * .76, s * .86), s * .10,
+                            outline=encre, width=max(3, s // 12))
+        for i, x2 in enumerate((.64, .64, .48)):
+            ly = s * (.34 + .15 * i)
+            d.rounded_rectangle((s * .33, ly, s * x2, ly + s * .045),
+                                s * .02, fill=encre)
+
+    def _dess_eclair(self, img, d, s, encre, fond):
+        """Éclair (générateur)."""
+        d.polygon(((s * .56, s * .10), (s * .30, s * .52), (s * .46, s * .52),
+                   (s * .40, s * .90), (s * .70, s * .44), (s * .52, s * .44)),
+                  fill=encre)
+
+    def _dess_ondes(self, img, d, s, encre, fond):
+        """Ondes NFC : trois arcs + point."""
+        cx, cy = s * .5, s * .5
+        for r in (.15, .25, .35):
+            d.arc((cx - r * s, cy - r * s, cx + r * s, cy + r * s),
+                  -55, 55, fill=encre, width=max(3, s // 11))
+        r = s * .05
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=encre)
+
+    def _dess_compteur(self, img, d, s, encre, fond):
+        """Cadran avec aiguille (tableau de bord qBittorrent)."""
+        d.arc((s * .18, s * .18, s * .82, s * .82), 150, 390,
+              fill=encre, width=max(3, s // 11))
+        a = math.radians(150 + 240 * .62)
+        cx, cy = s / 2, s / 2
+        d.line((cx, cy, cx + s * .24 * math.cos(a),
+                cy + s * .24 * math.sin(a)), fill=encre,
+               width=max(3, s // 13))
+        r = s * .06
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=encre)
+
+    def _dess_piano(self, img, d, s, encre, fond):
+        """Clavier pianote (MIDI)."""
+        x0, x1, y0, y1 = s * .14, s * .86, s * .26, s * .74
+        d.rounded_rectangle((x0, y0, x1, y1), s * .12, fill=encre)
+        marge = s * .05
+        d.rounded_rectangle((x0 + marge, y0 + marge, x1 - marge, y1 - marge),
+                            s * .05, fill=fond)
+        inter = (x1 - x0 - 2 * marge) / 4
+        for i in range(1, 4):
+            xx = x0 + marge + inter * i
+            d.line((xx, y0 + marge, xx, y1 - marge), fill=encre,
+                   width=max(2, s // 26))
+        for i in (1, 2, 3):
+            xx = x0 + marge + inter * i
+            d.rounded_rectangle((xx - s * .028, y0 + marge,
+                                 xx + s * .028, y0 + s * .32), s * .015,
+                                fill=encre)
+
+    def _dess_crayon(self, img, d, s, encre, fond):
+        """Crayon (éditer les fiches)."""
+        d.polygon(((s * .28, s * .62), (s * .64, s * .20), (s * .78, s * .34),
+                   (s * .42, s * .76)), fill=encre)
+        d.polygon(((s * .28, s * .62), (s * .42, s * .76),
+                   (s * .22, s * .80)), fill=encre)
+
+    def _dess_w(self, img, d, s, encre, fond):
+        """W stylisé (Wikipédia)."""
+        d.line(((s * .20, s * .28), (s * .33, s * .74), (s * .48, s * .40),
+                (s * .63, s * .74), (s * .76, s * .28)), fill=encre,
+               width=max(3, s // 9), joint="curve")
+
+    def _dess_ampoule(self, img, d, s, encre, fond):
+        """Ampoule (éclairage)."""
+        d.ellipse((s * .24, s * .10, s * .76, s * .62), fill=encre)
+        d.rounded_rectangle((s * .36, s * .58, s * .64, s * .68), s * .03,
+                            fill=encre)
+        for i in range(3):
+            ly = s * (.72 + .07 * i)
+            d.rounded_rectangle((s * .38, ly, s * .62, ly + s * .04),
+                                s * .02, fill=encre)
+
+    def _dess_smartphone(self, img, d, s, encre, fond):
+        """Smartphone arrondi, écran en creux."""
+        d.rounded_rectangle((s * .28, s * .08, s * .72, s * .92), s * .12,
+                            fill=encre)
+        d.rounded_rectangle((s * .34, s * .17, s * .66, s * .74), s * .05,
+                            fill=fond)
+        r = s * .04
+        d.ellipse((s / 2 - r, s * .80 - r, s / 2 + r, s * .80 + r),
+                  fill=fond)
+
+    def _dess_appareil(self, img, d, s, encre, fond):
+        """Appareil photo arrondi, objectif à double anneau."""
+        d.rounded_rectangle((s * .34, s * .18, s * .66, s * .34), s * .04,
+                            fill=encre)
+        d.rounded_rectangle((s * .12, s * .28, s * .88, s * .82), s * .12,
+                            fill=encre)
+        d.ellipse((s * .34, s * .40, s * .66, s * .72), fill=fond)
+        d.ellipse((s * .40, s * .46, s * .60, s * .66), fill=encre)
+        r = s * .04
+        d.ellipse((s * .78 - r, s * .36 - r, s * .78 + r, s * .36 + r),
+                  fill=fond)
 
     def _lire_version(self):
         """Version et date affichées en bas à droite : lues dans les
