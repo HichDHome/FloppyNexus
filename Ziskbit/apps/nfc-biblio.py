@@ -313,8 +313,8 @@ def jeux_playnite() -> list[dict]:
         detail = resultat.stderr.decode("utf-8", "replace").strip()
         log(f"export Playnite en echec : {detail[:500]}")
         raise RuntimeError("L'export Playnite a echoue : ferme Playnite "
-                           "(il garde sa base ouverte pendant qu'il tourne) "
-                           "et reessaie.")
+                           "et reessaie (un message detaille est dans le "
+                           "journal %TEMP%\\nfc.log).")
     try:
         jeux = json.loads(resultat.stdout.decode("utf-8-sig"))
     except json.JSONDecodeError as exc:
