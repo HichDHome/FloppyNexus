@@ -101,7 +101,7 @@ def url_action(ip: str, port: int, token: str, nom: str) -> str:
 
 
 def construire_launch_cfg(type_action: str, champs: dict) -> str:
-    """Le contenu du launch.cfg, identique a ce qu'attend ziskbit-launcher.ps1."""
+    """Le contenu du launch.cfg, identique a ce qu'attend ziskbit-launcher.py."""
     lignes = ["# Genere par nfc-generateur.py le "
               f"{datetime.now():%d/%m/%Y %H:%M}", ""]
     if type_action == "steam":
@@ -190,7 +190,7 @@ def ecrire_qr(texte: str, cible: Path) -> bool:
 #  Enregistrement automatique d'une disquette (appele par le lanceur)
 # ---------------------------------------------------------------------
 def parser_launch_cfg(texte: str) -> dict:
-    """Les cles d'un launch.cfg, meme regles que ziskbit-launcher.ps1."""
+    """Les cles d'un launch.cfg, meme regles que ziskbit-launcher.py."""
     champs: dict[str, str] = {}
     for ligne in texte.splitlines():
         m = re.match(r"^\s*(\w+)\s*=\s*(.+?)\s*$", ligne)
@@ -229,7 +229,7 @@ def action_depuis_cfg(champs: dict, racine: str = "") -> dict | None:
 def enregistrer_disquette(nom: str, chemin_cfg: Path, racine: str = "", ip: str = "") -> int:
     """Conserve le launch.cfg d'une nouvelle disquette et cree son tag NFC + QR.
 
-    Appele sans interface par ziskbit-launcher.ps1 quand une cle USB presente
+    Appele sans interface par ziskbit-launcher.py quand une cle USB presente
     un launch.cfg encore inconnu (option --enregistrer-disquette). La page
     « Ecriture des tags » du serveur NFC liste automatiquement la nouvelle
     action, avec son QR code.
@@ -1011,7 +1011,7 @@ class Generateur:
 
 def main() -> int:
     if "--enregistrer-disquette" in sys.argv:
-        # Mode sans interface, appele par ziskbit-launcher.ps1 a l'insertion
+        # Mode sans interface, appele par ziskbit-launcher.py a l'insertion
         # d'une cle USB portant un launch.cfg encore inconnu.
         import argparse
         parser = argparse.ArgumentParser(

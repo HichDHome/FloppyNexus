@@ -537,7 +537,6 @@ Les journaux (`%TEMP%\*.log`) contiennent le détail de chaque action et erreur.
 Ziskbit/                                        # Le programme, à copier dans C:\Ziskbit
 ├── lanceur/                                   # Le lanceur résident
 │   ├── ziskbit-launcher.py                    #   lanceur (Python pur, ~42 Mo) : icône systray, scan USB, modes
-│   ├── ziskbit-launcher.ps1                   #   ancien lanceur PowerShell, gardé en secours
 │   ├── lance-silencieux.cs / lance-silencieux.exe   #   démarrage sans fenêtre (compilé localement)
 │   └── mettre-a-jour-cles-usb.ps1             #   migration des launch.cfg des clés USB
 ├── apps/                                      # Tous les modules (config JSON à côté de chaque script)
@@ -634,7 +633,6 @@ Idées prospectives, aucune n'est engagée — elles servent de feuille de route
 - **C411 sur le Python du système** : le service C411 embarque son propre interpréteur Python dédié (~35 Mo + duplication de l'exécutable). Le porter sur le Python 3.12 du système supprimerait cette duplication — au prix de perdre son isolation volontaire.
 - **Téléphone conditionnel** : la surveillance du téléphone (~25 Mo) tourne même quand aucun appareil n'est configuré ; la démarrer seulement si un appareil connu a déjà été appairé éviterait de la payer sur les installations sans téléphone.
 - **Panneau tkinter, encore plus léger** (~51 Mo aujourd'hui) : les six endpoints interrogés toutes les 2 s (`/systeme`, `/sante`, `/meteo`, `/stockage`, 8412, 8416) pourraient être agrégés en **un seul appel fusionné** côté superviseur (une connexion au lieu de six) ; les **frames météo** (60 images PIL par condition) pourraient être **mises en cache sur disque** (`%LOCALAPPDATA%\Ziskbit\meteo-cache\`) pour ne payer la génération qu'une fois par condition, et les **disques/c411/midi** rafraîchis à 5 s plutôt qu'à 2 s — un débit réseau ou un fader MIDI n'a pas besoin d'une seconde de latence.
-- **Suppression du lanceur PowerShell de secours** : `ziskbit-launcher.ps1` (73 Ko, gardé en filet de sécurité) peut partir une fois le lanceur Python validé sur quelques semaines — plus de double code à maintenir, et un dépôt 100 % Python côté résident.
 - **Mesure intégrée** : un bouton « Mesurer » dans le volet Configuration (ou une carte du panneau) qui affiche l'empreinte poste par poste en direct — pour repérer une dérive au lieu de la découvrir des semaines plus tard.
 
 **Fiabilité des services**

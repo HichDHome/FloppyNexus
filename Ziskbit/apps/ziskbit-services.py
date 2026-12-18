@@ -233,8 +233,7 @@ _lanceur_cache = (0.0, 0)
 
 
 def _lanceur_actif():
-    """Le Lanceur tourne soit en Ziskbit-Lanceur.exe (compilé), soit en
-    powershell.exe avec ziskbit-launcher.ps1 en ligne de commande. psutil
+    """Le Lanceur tourne en ziskbit-launcher.py (pythonw.exe). psutil
     est optionnel (sinon 0) ; résultat en cache 10 s pour ne pas scanner
     les processus à chaque appel."""
     global _lanceur_cache

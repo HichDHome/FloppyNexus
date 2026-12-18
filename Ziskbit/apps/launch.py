@@ -58,11 +58,9 @@ def est_racine_app(candidate):
         return False
     essais = [
         os.path.join(candidate, "lanceur", "lance-silencieux.exe"),
-        os.path.join(candidate, "lanceur", "ziskbit-launcher.ps1"),
         os.path.join(candidate, "apps", "lampe_gui.py"),
         os.path.join(candidate, "apps", "Ziskbit-Eclairage.exe"),
         os.path.join(candidate, "lanceur-disquettes.vbs"),
-        os.path.join(candidate, "ziskbit-launcher.ps1"),
         os.path.join(candidate, "lampe_gui.py"),
     ]
     return any(os.path.isfile(e) for e in essais)
@@ -78,8 +76,7 @@ def racine_depuis_registre():
                 commande = winreg.QueryValueEx(k, "")[0]
         except OSError:
             continue
-        for marqueur in ("ziskbit-launcher.ps1", "lanceur-disquettes.vbs",
-                         "lance-silencieux.exe"):
+        for marqueur in ("lanceur-disquettes.vbs", "lance-silencieux.exe"):
             p = commande.lower().find(marqueur)
             if p < 0:
                 continue
@@ -116,7 +113,7 @@ def racine_depuis_raccourci():
             texte = brut.decode(encodage, errors="ignore")
         except Exception:
             continue
-        for marqueur in ("ziskbit-launcher.ps1", "lance-silencieux.exe"):
+        for marqueur in ("lance-silencieux.exe",):
             p = texte.lower().find(marqueur)
             if p < 0:
                 continue
@@ -249,21 +246,13 @@ def action_camera():
 
 
 def action_ziskbit():
-    # Lanceur Python (même tray que la version PowerShell, ~3 fois moins
-    # de RAM), lancé sans fenêtre via lance-silencieux.exe ; repli sur le
-    # lanceur PowerShell historique si le .py est absent.
+    # Lanceur Python (tray, disquettes, menu), lancé sans fenêtre via
+    # lance-silencieux.exe.
     script_py = os.path.join(root, "lanceur", "ziskbit-launcher.py")
     silencieux = os.path.join(root, "lanceur", "lance-silencieux.exe")
     if os.path.isfile(script_py) and os.path.isfile(silencieux):
         subprocess.Popen([silencieux, script_py],
                          creationflags=subprocess.CREATE_NO_WINDOW)
-        return
-    script = os.path.join(root, "lanceur", "ziskbit-launcher.ps1")
-    if not os.path.isfile(script):
-        script = os.path.join(root, "ziskbit-launcher.ps1")
-    if os.path.isfile(script):
-        powershell_cache(["-STA", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                          "-File", script])
     else:
         message("Le lanceur de disquettes n'est pas présent dans cette installation.")
 

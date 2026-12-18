@@ -1,7 +1,7 @@
 ﻿# ============================================================
 # ipcamera_funcs.ps1 - Fenetre de controle du mode camera IP
 #
-#   Charge par ziskbit-launcher.ps1 (mode type=ipcamera).
+#   Chargé par ziskbit-launcher.py (mode type=ipcamera).
 #   Fournit la fenetre de controle affichee a cote du flux
 #   (VLC ou application dediee) :
 #     - fenetre redimensionnable, bordure rouge d'identification

@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 """ziskbit-launcher.py — Lanceur de Disquettes (Ziskbit Launcher).
 
-Portage fidèle de ziskbit-launcher.ps1 (PowerShell/WinForms) vers
 Python 3.12, bibliothèque standard uniquement.
 
-Points clés du portage :
+Points clés :
   - icône de tray en ctypes pur (Shell_NotifyIconW + fenêtre cachée +
     boucle GetMessage + menu natif CreatePopupMenu/TrackPopupMenu) :
     aucun framework GUI résident, l'objectif est < 40 Mo de RAM ;
