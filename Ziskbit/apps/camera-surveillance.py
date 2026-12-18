@@ -779,6 +779,11 @@ def main():
     except KeyboardInterrupt:
         surveillant.demander_arret()
     finally:
+        # Attendre la fin RÉELLE du fil de surveillance avant de rendre la
+        # main : sinon le superviseur décharge cv2 pendant que ce fil lit
+        # encore le flux RTSP, et le prochain démarrage hérite d'un état
+        # cassé (exception silencieuse de thread).
+        thread_surveillance.join(timeout=30)
         retirer_verrou()
 
 

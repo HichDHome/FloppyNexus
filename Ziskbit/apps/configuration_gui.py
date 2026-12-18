@@ -19,6 +19,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 import urllib.request
 from pathlib import Path
@@ -525,7 +526,79 @@ class Configuration:
             self._statut_camera("Réglages enregistrés, mais impossible de mettre à jour le démarrage auto : "
                                 + erreurs.court(exc), erreur=True)
             return
-        self._statut_camera("Réglages enregistrés ✓ — pris en compte au prochain démarrage du service.")
+        # Application immédiate (services à la demande, port 8420) : la case
+        # n'attend plus un redémarrage. Si la caméra tournait déjà, elle est
+        # redémarrée pour appliquer les nouveaux réglages, et OpenCV est
+        # libéré à l'arrêt. En thread : la séquence peut prendre quelques
+        # secondes, l'interface doit rester réactive.
+        threading.Thread(target=self._appliquer_camera,
+                         args=(bool(config["actif"]),),
+                         daemon=True).start()
+
+    def _appliquer_camera(self, actif):
+        """Démarre, arrête ou redémarre le service caméra via le superviseur
+        (port 8420), avec replis si le superviseur ne répond pas."""
+        def statut(message, erreur=False):
+            self.root.after(0, lambda: self._statut_camera(message,
+                             erreur=erreur))
+
+        def supervisor(url_sans_scheme, timeout=3):
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:8420" + url_sans_scheme,
+                    timeout=timeout) as reponse:
+                return json.loads(reponse.read().decode("utf-8"))
+
+        try:
+            etat_avant = supervisor("/etat", 2).get("camera", {})
+        except (OSError, ValueError):
+            etat_avant = None
+
+        if etat_avant is None:
+            # Pas de superviseur : replis directs (processus ou fichier stop).
+            try:
+                if actif:
+                    stop = DOSSIER_CONFIG / "camera-surveillance.stop"
+                    if stop.exists():
+                        stop.unlink()
+                    script = Path(__file__).with_name("ziskbit-services.py")
+                    pythonw = sys.executable.replace("python.exe", "pythonw.exe")
+                    subprocess.Popen([pythonw, str(script), "camera"],
+                                     creationflags=subprocess.CREATE_NO_WINDOW)
+                    statut("Réglages enregistrés ✓ — surveillance démarrée (service direct).")
+                else:
+                    (DOSSIER_CONFIG / "camera-surveillance.stop").write_text(
+                        "", encoding="ascii")
+                    statut("Réglages enregistrés ✓ — arrêt de la surveillance demandé.")
+            except OSError as exc:
+                statut("Réglages enregistrés, mais application impossible : "
+                       + erreurs.court(exc), erreur=True)
+            return
+
+        try:
+            if not actif:
+                if etat_avant.get("etat") == "actif":
+                    supervisor("/arreter/camera")
+                    statut("Réglages enregistrés ✓ — surveillance arrêtée, mémoire restituée.")
+                else:
+                    statut("Réglages enregistrés ✓ — la surveillance est déjà à l'arrêt.")
+                return
+            if etat_avant.get("etat") != "actif":
+                supervisor("/demarrer/camera")
+                statut("Réglages enregistrés ✓ — surveillance démarrée immédiatement.")
+                return
+            # Déjà active : redémarrage pour appliquer les nouveaux réglages.
+            statut("Réglages enregistrés — application en cours (redémarrage du service)…")
+            supervisor("/arreter/camera")
+            for _ in range(24):  # jusqu'à ~12 s : fin du service en cours
+                time.sleep(0.5)
+                etat = supervisor("/etat", 2).get("camera", {})
+                if etat.get("etat") != "actif":
+                    break
+            supervisor("/demarrer/camera")
+            statut("Réglages enregistrés ✓ — surveillance redémarrée avec les nouveaux réglages.")
+        except OSError as exc:
+            statut("Réglages enregistrés, mais application impossible : "
+                   + erreurs.court(exc), erreur=True)
 
     def tester_flux_camera(self):
         self._statut_camera("Test du flux… (jusqu'à 8 secondes)")

@@ -1,5 +1,32 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Caméra à la demande : OpenCV libéré à l'arrêt
+
+La surveillance caméra pesait OpenCV + modèles (~100-120 Mo) en
+permanence, même « arrêtée » dans le processus fusionné : les modules
+restaient chargés jusqu'au redémarrage complet. Désormais :
+
+- `/arreter/camera` (port 8420) restitue réellement la mémoire : le
+  superviseur décharge le module et OpenCV (numpy reste résident — son
+  extension C refuse de se charger deux fois par processus) ;
+  `/demarrer/camera` recharge tout frais. Vérifié sur deux cycles :
+  ~195 Mo → ~92 Mo → ~196 Mo.
+- Le superviseur efface le fichier d'arrêt résiduel avant de relancer la
+  caméra (un arrêt pouvait le laisser derrière lui et faire ressortir le
+  service aussitôt) — la GUI du volet Configuration faisait déjà pareil.
+- `camera-surveillance.py` attend la fin réelle de son fil de
+  surveillance avant de rendre la main : sinon cv2 était déchargé
+  pendant que le fil lisait encore le flux RTSP, et le redémarrage
+  échouait en silence (thread daemon).
+- La case « Activer la surveillance » du volet Configuration applique
+  tout de suite : démarrage, arrêt, ou redémarrage (pour appliquer les
+  nouveaux réglages sans attendre), via le port 8420, avec replis si le
+  superviseur ne répond pas. La séquence tourne dans un thread : pas
+  d'interface gelée.
+
+Au repos sans surveillance caméra, l'ensemble des services (écran
+boîtier, NFC, MIDI, téléphone) tient désormais sous les 100 Mo.
+
 ## 18 décembre 2026 — Vidéos du téléphone dans Discord
 
 Nouvelle app « Ziskbit · Vidéos Discord » : une petite fenêtre partage le

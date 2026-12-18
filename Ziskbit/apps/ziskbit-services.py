@@ -30,6 +30,7 @@ transmise au processus existant et celle-ci s'efface.
 Journal : %TEMP%\\ziskbit-services.log
 """
 
+import gc
 import importlib.util
 import json
 import os
@@ -55,6 +56,12 @@ SERVICES = {
 }
 ESSAIS_MAX = 5
 DELAI_RELANCÉ = 5.0
+
+# Dépendances de la caméra : OpenCV (~100 Mo avec les modèles chargés) se
+# décharge et se recharge bien ; numpy NON — son extension C refuse de se
+# charger deux fois par processus (« cannot load module more than once »),
+# il reste donc résident (~30 Mo) : c'est le compromis.
+DÉPENDANCES_DÉCHARGEABLES = ("cv2",)
 
 JOURNAL = os.path.join(
     os.environ.get("TEMP", DOSSIER), "ziskbit-services.log")
@@ -130,6 +137,7 @@ def _boucle_service(nom):
         if resultat.get("fin") == "propre":
             journaliser(nom, "Service arrêté proprement (plus de supervision).")
             _etats[nom] = "arrete"
+            decharger_module(nom)
             return
         essais += 1
         _etats[nom] = "crash"
@@ -137,6 +145,22 @@ def _boucle_service(nom):
                     % (resultat.get("erreur"), essais, ESSAIS_MAX, DELAI_RELANCÉ))
         time.sleep(DELAI_RELANCÉ)
     journaliser(nom, "Abandon : %d crashes consécutifs." % ESSAIS_MAX)
+    decharger_module(nom)
+
+
+def decharger_module(nom):
+    """Retire le module du service (et ses dépendances lourdes) de la
+    mémoire après un arrêt propre : la RAM redescend immédiatement, un
+    redémarrage recharge tout frais (charger_module recrée le module)."""
+    nom_module = "ziskbit_service_" + nom.replace("-", "_")
+    if sys.modules.pop(nom_module, None) is None:
+        return
+    if nom == "camera":
+        for cle in [c for c in list(sys.modules)
+                    if c.split(".")[0] in DÉPENDANCES_DÉCHARGEABLES]:
+            sys.modules.pop(cle, None)
+    gc.collect()
+    journaliser(nom, "Module déchargé, mémoire restituée.")
 
 
 def demarrer_service(nom):
@@ -144,6 +168,19 @@ def demarrer_service(nom):
         fil = _threads.get(nom)
         if fil is not None and fil.is_alive():
             return "deja-actif", None
+        if nom == "camera":
+            # Un arrêt précédent a pu laisser le fichier d'arrêt derrière
+            # lui (écrit après la dernière lecture de l'ancien processus) :
+            # le service sortirait aussitôt relancé. La GUI fait pareil.
+            stop = os.path.join(
+                os.environ.get("LOCALAPPDATA",
+                               os.path.expanduser("~")), "Ziskbit",
+                "camera-surveillance.stop")
+            try:
+                if os.path.exists(stop):
+                    os.remove(stop)
+            except OSError:
+                pass
         _etats[nom] = "actif"
         superviseur = threading.Thread(
             target=_boucle_service, name="sup-" + nom, daemon=True, args=(nom,))
