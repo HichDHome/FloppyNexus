@@ -229,6 +229,47 @@ def etat_services():
     return etat
 
 
+_lanceur_cache = (0.0, 0)
+
+
+def _lanceur_actif():
+    """Le Lanceur est un powershell.exe avec ziskbit-launcher en ligne de
+    commande. psutil est optionnel (sinon 0) ; résultat en cache 10 s pour
+    ne pas scanner les processus à chaque appel."""
+    global _lanceur_cache
+    maintenant = time.monotonic()
+    if maintenant - _lanceur_cache[0] < 10.0:
+        return _lanceur_cache[1]
+    actif = 0
+    try:
+        import psutil
+        for proc in psutil.process_iter(["name", "cmdline"]):
+            try:
+                if "powershell" in (proc.info["name"] or "").lower() and any(
+                        "ziskbit-launcher" in (arg or "").lower()
+                        for arg in (proc.info["cmdline"] or [])):
+                    actif = 1
+                    break
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+    except ImportError:
+        pass
+    _lanceur_cache = (maintenant, actif)
+    return actif
+
+
+def sante_services():
+    """État simplifié pour le panneau : texte plat « nom=0|1;… ».
+    reseau = le service des disques (stockage-service, port 8415)."""
+    return "lanceur=%d;reseau=%d;midi=%d;nfc=%d;c411=%d" % (
+        _lanceur_actif(),
+        int(port_repond(PORTS["stockage"])),
+        int(port_repond(PORTS["midi"])),
+        int(port_repond(PORTS["nfc"])),
+        int(port_repond(PORTS["c411"])),
+    )
+
+
 class ControleHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -245,6 +286,14 @@ class ControleHandler(BaseHTTPRequestHandler):
         chemin = self.path.split("?")[0].strip("/")
         if chemin == "etat":
             self._json(200, etat_services())
+            return
+        if chemin == "sante":
+            corps = sante_services().encode("ascii")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
             return
         parties = chemin.split("/")
         if len(parties) == 2 and parties[0] in ("demarrer", "arreter") \
