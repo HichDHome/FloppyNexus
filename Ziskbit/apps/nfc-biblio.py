@@ -23,6 +23,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -475,6 +476,79 @@ def jeux_pour_choix() -> list[dict]:
                             "url": f"playnite://playnite/startgame/{game_id}",
                             "installe": bool(j.get("installe")), "pegi": pegi})
     return entrees
+
+
+# ---------------------------------------------------------------------
+#  Jaquettes des jeux (affichees sur la page du telephone)
+# ---------------------------------------------------------------------
+def _donnees_jaquette_steam(appid: str, timeout: int = 8) -> bytes | None:
+    """Image de jaquette d'un jeu Steam connu, ou None.
+
+    Portrait 600x900 (jaquette de bibliotheque), sinon banniere 460x215
+    pour les vieux jeux sans portrait.
+    """
+    if not re.fullmatch(r"\d+", appid or ""):
+        return None
+    for url in (f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x900.jpg",
+                f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"):
+        try:
+            return _requete(url, timeout=timeout)
+        except Exception:
+            continue
+    return None
+
+
+def _appid_steam_par_nom(nom: str, timeout: int = 8) -> str:
+    """Appid du premier resultat d'une recherche du nom sur la boutique Steam."""
+    if not nom:
+        return ""
+    try:
+        url = ("https://store.steampowered.com/api/storesearch/?term="
+               + urllib.parse.quote(nom) + "&l=french&cc=FR")
+        donnees = json.loads(_requete(url, timeout=timeout).decode("utf-8", "replace"))
+        items = donnees.get("items") or []
+        return str(items[0].get("id", "")) if items else ""
+    except Exception:
+        return ""
+
+
+def telecharger_jaquette(nom_action: str, nom_jeu: str = "",
+                         appid: str = "", timeout: int = 8) -> Path | None:
+    """Enregistre la jaquette du jeu dans disquettes/<nom_action>/.
+
+    Sources, dans l'ordre : jaquette Steam de l'appid, sinon premier
+    resultat d'une recherche du nom sur la boutique Steam (couvre aussi
+    les jeux GOG, Epic, Amazon... passes par Playnite). Convertit en PNG
+    avec Pillow ; sans Pillow, garde le JPEG d'origine, que le telephone
+    affiche pareil. Renvoie le chemin ecrit, ou None (jamais d'erreur
+    bloquante : la jaquette est un plus, pas une condition).
+    """
+    donnees = _donnees_jaquette_steam(appid, timeout=timeout)
+    if donnees is None and nom_jeu:
+        donnees = _donnees_jaquette_steam(_appid_steam_par_nom(nom_jeu, timeout=timeout),
+                                          timeout=timeout)
+    if donnees is None:
+        return None
+    dossier = DOSSIER / "disquettes" / nom_action
+    try:
+        dossier.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        log(f"Jaquette '{nom_action}' : dossier impossible ({exc})")
+        return None
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(donnees)) as image:
+            image.save(dossier / "jaquette.png")
+        chemin = dossier / "jaquette.png"
+    except Exception:
+        chemin = dossier / "jaquette.jpg"
+        try:
+            chemin.write_bytes(donnees)
+        except OSError as exc:
+            log(f"Jaquette '{nom_action}' non enregistree : {exc}")
+            return None
+    log(f"Jaquette enregistree pour '{nom_action}' : {chemin.name}")
+    return chemin
 
 
 if __name__ == "__main__":

@@ -153,6 +153,21 @@ fonctionne immediatement, sans redemarrer le serveur.
 C'est ainsi qu'un simple scan QR ou un tap NFC lance un jeu Steam,
 un jeu Xbox ou n'importe quel programme, sans cable.
 
+JAQUETTES SUR LA PAGE DU TELEPHONE
+----------------------------------
+La page affichee sur le telephone apres un scan montre la jaquette du
+jeu (portrait, comme dans la bibliotheque Steam). Elle est telechargee
+automatiquement :
+    - a la generation d'un launcher de jeu (Steam, Xbox, ou lien
+      Playnite GOG/Epic/Amazon...) ;
+    - au premier scan des actions plus anciennes (rattrapage automatique,
+      une seule fois).
+Elle est conservee dans disquettes/<nom>/jaquette.png (renommage et
+suppression la suivent comme le reste). Sources : jaquette Steam de
+l'appid, sinon recherche du nom sur la boutique Steam ; les programmes
+et liens hors jeux n'ont pas de jaquette, la page reste alors celle
+d'origine. Sans Internet, tout marche pareil, juste sans l'image.
+
 A LA MAIN DANS nfc.json
 -----------------------
     "actions": {
