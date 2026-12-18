@@ -250,6 +250,43 @@ class EtatPartage:
             self.fenetres[0].root.destroy()
 
 
+def _nettoyer_photo_tfp(image):
+    """La photo du Trigger Finger Pro a un fond blanc autour du hardware
+    (marges, coins arrondis, liseré d'ombre) : le rendre transparent pour
+    que la fenêtre n'affiche que le matériel, sans bandes blanches. Seuls
+    les pixels blancs CONNECTÉS au bord sont effacés — les blancs du
+    hardware lui-même (labels des pads, texte…) sont préservés."""
+    from collections import deque
+    W, H = image.size
+    px = image.load()
+    alpha = Image.new("L", (W, H), 255)
+    ap = alpha.load()
+
+    def blanc(x, y):
+        c = px[x, y]
+        return c[0] > 244 and c[1] > 244 and c[2] > 244
+
+    file = deque()
+    for x in range(W):
+        for y in (0, H - 1):
+            if blanc(x, y) and ap[x, y]:
+                ap[x, y] = 0
+                file.append((x, y))
+    for y in range(H):
+        for x in (0, W - 1):
+            if blanc(x, y) and ap[x, y]:
+                ap[x, y] = 0
+                file.append((x, y))
+    while file:
+        x, y = file.popleft()
+        for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+            if 0 <= nx < W and 0 <= ny < H and ap[nx, ny] and blanc(nx, ny):
+                ap[nx, ny] = 0
+                file.append((nx, ny))
+    image.putalpha(alpha)
+    return image
+
+
 class VoletMidi:
     """Fenêtre d'un contrôleur : photo réelle, éditeur d'action et journal.
 
@@ -287,6 +324,11 @@ class VoletMidi:
         self._menu_volet = tk.Menu(root, tearoff=0, font=("Segoe UI", 9))
         self._menu_volet.add_command(label="Paramètres…",
                                      command=self.ouvrir_parametres)
+        self._menu_volet.add_separator()
+        self._menu_volet.add_command(label="Réduire",
+                                     command=self.root.iconify)
+        self._menu_volet.add_command(label="Agrandir / Restaurer",
+                                     command=self._basculer_agrandi)
         self._menu_volet.add_command(label="Fermer le volet",
                                      command=lambda: self.partage.fermer_volet(self))
         self._glisser = None
@@ -518,7 +560,9 @@ class VoletMidi:
         canvas.ratio = ratio
         canvas.items = {}
         canvas.bind("<Configure>", lambda event, cv=canvas: self._dessiner_appareil(cv))
-        canvas.bind("<Button-1>", lambda event, cv=canvas: self._clic_appareil(event, cv))
+        canvas.bind("<ButtonPress-1>", lambda event, cv=canvas: self._press_gauche(event, cv))
+        canvas.bind("<B1-Motion>", self._glisser_volet)
+        canvas.bind("<ButtonRelease-1>", lambda event, cv=canvas: self._fin_glisser(event, cv))
         canvas.bind("<ButtonPress-3>", lambda event, cv=canvas: self._debut_glisser(event))
         canvas.bind("<ButtonPress-2>", lambda event, cv=canvas: self._debut_glisser(event))
         canvas.bind("<B3-Motion>", self._glisser_volet)
@@ -669,6 +713,8 @@ class VoletMidi:
                             int(gauche[2] * (1 - t) + droite[2] * t),
                             255,
                         )
+        if "m-audio" in str(identifiant):
+            image = _nettoyer_photo_tfp(image)
         cache[identifiant] = image
         return image
 
@@ -1191,27 +1237,61 @@ class VoletMidi:
             return
         self._selectionner_controle(canvas, ctrl.get("id"))
 
+    def _basculer_agrandi(self):
+        self._agrandi = not getattr(self, "_agrandi", False)
+        try:
+            self.root.attributes("-zoomed", self._agrandi)
+        except Exception:
+            pass
+
+    def _press_gauche(self, event, canvas: tk.Canvas):
+        """Clic gauche : sur un contrôle, son action ; sur une zone vide,
+        glisser pour déplacer le volet ; près du bord droit ou du coin bas-
+        droit, glisser pour redimensionner (la hauteur suit le ratio)."""
+        larg = canvas.winfo_width()
+        haut = canvas.winfo_height()
+        marge = max(8, larg // 100)
+        if event.x >= larg - marge or event.y >= haut - marge:
+            self._glisser = {"x0": event.x_root, "y0": event.y_root,
+                             "wx": self.root.winfo_x(), "wy": self.root.winfo_y(),
+                             "largeur": larg, "moved": False, "mode": "redim",
+                             "ratio": canvas.ratio, "bouton": 1}
+            return
+        if not self._controle_sous(event, canvas):
+            self._glisser = {"x0": event.x_root, "y0": event.y_root,
+                             "wx": self.root.winfo_x(), "wy": self.root.winfo_y(),
+                             "moved": False, "mode": "deplace", "bouton": 1}
+            return
+        self._clic_appareil(event, canvas)
+
     def _debut_glisser(self, event):
         """Début d'un glisser (bouton droit ou milieu) pour déplacer le
         volet sans bandeau Windows."""
-        self._glisser = (event.x_root, event.y_root,
-                         self.root.winfo_x(), self.root.winfo_y(), False, event.button)
+        self._glisser = {"x0": event.x_root, "y0": event.y_root,
+                         "wx": self.root.winfo_x(), "wy": self.root.winfo_y(),
+                         "moved": False, "mode": "deplace", "bouton": event.num}
 
     def _glisser_volet(self, event):
         g = self._glisser
         if not g:
             return
-        dx, dy = event.x_root - g[0], event.y_root - g[1]
-        if not g[4] and abs(dx) + abs(dy) < 4:
+        dx, dy = event.x_root - g["x0"], event.y_root - g["y0"]
+        if not g["moved"] and abs(dx) + abs(dy) < 4:
             return
-        g[4] = True
-        self.root.geometry("+%d+%d" % (g[2] + dx, g[3] + dy))
+        g["moved"] = True
+        if g["mode"] == "redim":
+            ratio = g.get("ratio") or 3.0
+            pas = dx if abs(dx) >= abs(dy) * ratio else dy * ratio
+            largeur = max(360, int(g["largeur"] + pas))
+            self.root.geometry("%dx%d" % (largeur, self.root.winfo_height()))
+        else:
+            self.root.geometry("+%d+%d" % (g["wx"] + dx, g["wy"] + dy))
 
     def _fin_glisser(self, event, canvas: tk.Canvas):
         """Fin de glisser : un simple clic droit ouvre le menu du contrôle
         sous le curseur, ou le menu de la fenêtre sur une zone vide."""
         g, self._glisser = self._glisser, None
-        if not g or g[4] or g[5] == 2:
+        if not g or g["moved"] or g.get("bouton") != 3:
             return
         if self._controle_sous(event, canvas):
             self._clic_droit_appareil(event, canvas)
