@@ -1055,10 +1055,13 @@ class PictosVifs:
         # boutons redessinés : pilules grises nettes (les boutons bleus
         # de la photo sont crénelés) — l'allumage se fait par-dessus
         dessin_b = ImageDraw.Draw(toile)
+        # bande au-dessus des knobs remise au silver (la ligne intérieure
+        # du cadre, canvas y 12-14, reste visible) puis encoches moulées
+        # au-dessus de chaque knob effacées
+        dessin_b.rectangle((24, 3, 262, 11), fill=(216, 216, 219, 255))
         for bx in (116, 228, 342, 456):
-            # encoche moulée au-dessus du knob : effacée
             dessin_b.rectangle(
-                (bx - 6, 3, bx + 6, 23), fill=(216, 216, 219, 255))
+                (bx - 5, 15, bx + 5, 36), fill=(216, 216, 219, 255))
             dessin_b.rounded_rectangle(
                 (bx - 23, 452, bx + 23, 490), 9, fill=(114, 116, 124, 255))
         bx0 = ox + (52 - 46) * echelle - 4
