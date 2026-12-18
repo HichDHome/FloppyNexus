@@ -1991,10 +1991,10 @@ class Panneau:
             self.canvas.itemconfigure(id_fill, state="hidden")
             id_nom = self.canvas.create_text(
                 tx, y + 265, text="",
-                font=("Segoe UI", 7), fill="#dfe3f2")
+                font=("Segoe UI", 7), fill=MUTED)
             id_pct = self.canvas.create_text(
                 tx, y + 133, text="",
-                font=("Segoe UI", 7), fill="#dfe3f2")
+                font=("Segoe UI", 7), fill=MUTED)
             self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
                                 "x": tx - 3, "y": top,
@@ -2004,13 +2004,13 @@ class Panneau:
             kx = x + (84, 142, 201, 261)[i]
             id_img = self.canvas.create_image(kx, y + 83, image="")
             id_nom = self.canvas.create_text(
-                kx, y + 110, text="", font=("Segoe UI", 7), fill="#dfe3f2")
+                kx, y + 110, text="", font=("Segoe UI", 7), fill=MUTED)
             self.knobs.append({"img": id_img, "nom": id_nom,
                                "val": None, "image": None})
         self.id_midi_vide = self.canvas.create_text(
             x + 170, y + 200, anchor="center",
             text="Aucun fader ni knob assigné — MIDI Learn dans le volet MIDI",
-            font=("Segoe UI", 9), fill="#c3cade", state="hidden",
+            font=("Segoe UI", 9), fill=MUTED, state="hidden",
             width=300, justify="center")
 
     def _image_fond_midi(self, actif):
