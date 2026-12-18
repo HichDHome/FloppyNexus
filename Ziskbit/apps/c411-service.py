@@ -322,12 +322,33 @@ def lire_surveillances(store) -> list:
     return [s for s in data if isinstance(s, dict) and str(s.get("nom", "")).strip()]
 
 
+def lister_categories_qbittorrent() -> list:
+    """Catégories qBittorrent actuelles (noms triés) ; [] si non configuré ou injoignable."""
+    try:
+        from autodl.config import build_cfg
+        from autodl.reglages import ConfigStore
+    except ImportError:
+        return []
+    try:
+        store = ConfigStore()
+        cfg, _ = build_cfg(store.values())
+        if not cfg.get("qbit_url") or not cfg.get("qbit_user"):
+            return []
+        base = str(cfg["qbit_url"]).rstrip("/") + "/api/v2"
+        ouvrir = _session_qbittorrent(base, cfg)
+        cats = json.loads(ouvrir.open(base + "/torrents/categories", timeout=8).read().decode("utf-8"))
+        return sorted(str(n) for n in cats)
+    except Exception:
+        return []
+
+
 def surveillances_payload() -> dict:
     from autodl.reglages import ConfigStore
 
     store = ConfigStore()
     return {"ok": True, "surveillances": lire_surveillances(store), "max": MAX_SURVEILLANCES,
-            "arbre": ARBRE_C411, "categories_qbit": CATEGORIES_QBIT}
+            "arbre": ARBRE_C411, "categories_qbit": CATEGORIES_QBIT,
+            "qbit_disponibles": lister_categories_qbittorrent()}
 
 
 def _motif_exclusion(surveillances: list) -> str:
@@ -357,13 +378,16 @@ def valider_enregistrer_surveillances(liste) -> list:
             return ["Surveillance invalide."]
         nom = str(item.get("nom", "")).strip()
         categorie = str(item.get("categorie", "")).strip()
+        qbit = str(item.get("qbit", "")).strip()
         if not nom:
             return ["Chaque surveillance doit avoir un titre."]
+        if len(qbit) > 100 or "/" in qbit or "\\" in qbit:
+            return [f"Catégorie qBittorrent invalide : {qbit!r}"]
         cle = _normaliser(nom)
         if cle in vus:
             return [f"Surveillance en double : {nom}"]
         vus.add(cle)
-        nettoiees.append({"nom": nom, "categorie": categorie})
+        nettoiees.append({"nom": nom, "categorie": categorie, "qbit": qbit})
     motif = _motif_exclusion(nettoiees)
     if motif:
         try:
@@ -408,10 +432,11 @@ def _session_qbittorrent(base: str, cfg: dict):
 
 
 def sync_categories_qbittorrent() -> None:
-    """Range les torrents du tag géré dans la catégorie qBittorrent réelle
-    (FILMS, SERIES, ANIMES…) choisie via CATEGORIES_QBIT pour la surveillance
-    correspondante. Reprend aussi les torrents encore rangés dans une vieille
-    catégorie c411-*. Les catégories c411 sans correspondance ne sont pas rangées."""
+    """Range les torrents du tag géré dans la catégorie qBittorrent réelle :
+    le choix fait dans le volet (champ qbit) prime, sinon le mapping
+    automatique CATEGORIES_QBIT. Reprend aussi les torrents encore rangés
+    dans une vieille catégorie c411-*. Une catégorie absente est créée avec
+    son dossier ; les catégories c411 sans cible ne sont pas rangées."""
     try:
         from autodl.config import build_cfg
         from autodl.reglages import ConfigStore
@@ -420,9 +445,16 @@ def sync_categories_qbittorrent() -> None:
     try:
         store = ConfigStore()
         cfg, _ = build_cfg(store.values())
-        gerees = [(str(s["categorie"]).strip(), _normaliser(s["nom"]))
-                  for s in lire_surveillances(store) if str(s.get("categorie", "")).strip()]
-        gerees = [(cat, mot) for cat, mot in gerees if len(mot) >= 3 and cat in CATEGORIES_QBIT]
+        # Cible par surveillance : le choix manuel (qbit) prime, sinon le
+        # mapping automatique CATEGORIES_QBIT, sinon pas de rangement.
+        gerees = []
+        for s in lire_surveillances(store):
+            mot = _normaliser(s["nom"])
+            if len(mot) < 3:
+                continue
+            cible = str(s.get("qbit", "")).strip() or CATEGORIES_QBIT.get(str(s["categorie"]).strip(), "")
+            if cible:
+                gerees.append((cible, mot))
         if not gerees or not cfg.get("qbit_url") or not cfg.get("qbit_user"):
             return
         base = str(cfg["qbit_url"]).rstrip("/") + "/api/v2"
@@ -439,10 +471,9 @@ def sync_categories_qbittorrent() -> None:
             categorie = str(torrent.get("category") or "")
             # Une vieille catégorie c411-* doit être re-rangée elle aussi.
             if categorie and not categorie.lower().startswith("c411") \
-                    and categorie not in {CATEGORIES_QBIT[c] for c, _ in gerees}:
+                    and categorie not in {cible for cible, _ in gerees}:
                 continue
-            for cat, mot in gerees:
-                cible = CATEGORIES_QBIT[cat]
+            for cible, mot in gerees:
                 if mot in nom and categorie != cible:
                     if cible not in existantes:
                         _creer_categorie_qbittorrent(ouvrir, base, cible)
@@ -673,6 +704,7 @@ nav{display:flex;gap:8px;margin-bottom:18px}
 <input type="text" id="surv-nom" placeholder="Titre, série, saison, jeu… (ex : One Piece T101)">
 <select id="surv-domaine"></select>
 <select id="surv-sous" disabled></select>
+<select id="surv-qbit" title="Catégorie qBittorrent de rangement"></select>
 <input type="text" id="surv-libre" hidden placeholder="Ancienne catégorie (à rechoisir de préférence)">
 <button class="bouton" id="surv-add" type="button">＋ Ajouter</button>
 <button class="onglet" id="surv-annuler" type="button" hidden>Annuler</button>
@@ -713,25 +745,29 @@ el("ong-etat").onclick=()=>activerOnglet("etat");
 el("ong-surv").onclick=()=>{activerOnglet("surv");if(!SURV.charge){SURV.charge=true;chargerSurv()}};
 el("ong-avance").onclick=()=>{activerOnglet("avance");if(!REG.length)chargerReglages()};
 function smsg(t,ko){const m=el("surv-msg");m.textContent=t;m.className="msg"+(ko?" ko":"")}
-async function chargerSurv(){try{const r=await fetch("/surveillances",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");const d=await r.json();SURV=d.surveillances||[];CATQBIT=d.categories_qbit||{};el("surv-map").textContent=Object.entries(CATQBIT).map(([k,v])=>k.split(" · ")[1]+" → "+v).join(" · ");rendreSurv()}catch(e){el("surv-list").textContent="Surveillances indisponibles : "+e.message}}
+async function chargerSurv(){try{const r=await fetch("/surveillances",{cache:"no-store"});if(!r.ok)throw Error("Service indisponible");const d=await r.json();SURV=d.surveillances||[];CATQBIT=d.categories_qbit||{};
+const dq=d.qbit_disponibles||[],sq=el("surv-qbit");sq.innerHTML='<option value="">(automatique)</option>'+dq.map(c=>'<option>'+esc(c)+'</option>').join("");
+el("surv-map").textContent=Object.entries(CATQBIT).map(([k,v])=>k.split(" · ")[1]+" → "+v).join(" · ");rendreSurv()}catch(e){el("surv-list").textContent="Surveillances indisponibles : "+e.message}}
 function rendreSurv(){
 el("surv-compte").textContent=SURV.length+" / 15";
 const l=el("surv-list");l.className="";
 if(!SURV.length){l.innerHTML='<p class="vide">Aucune surveillance pour l\'instant. Ajoute un titre ci-dessus : série, saison, film, jeu…</p>';return}
-l.innerHTML=SURV.map((s,i)=>{const cible=CATQBIT[s.categorie||""];const cat=s.categorie?(esc(s.categorie)+(cible?' <b>→ '+esc(cible)+'</b>':' <i>(sans rangement)</i>')):'';return '<div class="surv"><div><span class="nom">'+esc(s.nom)+'</span>'+(cat?'<span class="cat">'+cat+'</span>':'')+'</div><div><button type="button" data-a="mod" data-i="'+i+'">Modifier</button> <button type="button" data-a="sup" data-i="'+i+'">Supprimer</button></div></div>'}).join("");}
+l.innerHTML=SURV.map((s,i)=>{const cible=(s.qbit||"").trim()||CATQBIT[s.categorie||""];const source=s.categorie||"";
+let cat="";if(cible)cat=(source?esc(source)+' <b>→ '+esc(cible)+'</b>':'<b>→ '+esc(cible)+'</b> (choix manuel)');else if(source)cat=esc(source)+' <i>(sans rangement)</i>';
+return '<div class="surv"><div><span class="nom">'+esc(s.nom)+'</span>'+(cat?'<span class="cat">'+cat+'</span>':'')+'</div><div><button type="button" data-a="mod" data-i="'+i+'">Modifier</button> <button type="button" data-a="sup" data-i="'+i+'">Supprimer</button></div></div>'}).join("");}
 el("surv-list").addEventListener("click",e=>{
 const b=e.target.closest("button");if(!b)return;const i=+b.dataset.i;
 if(b.dataset.a==="sup"){SURV.splice(i,1);envoyerSurv();return}
-EDITE=i;el("surv-nom").value=SURV[i].nom;choisirCategorie(SURV[i].categorie||"");
+EDITE=i;el("surv-nom").value=SURV[i].nom;choisirCategorie(SURV[i].categorie||"");el("surv-qbit").value=SURV[i].qbit||"";
 el("surv-add").textContent="Enregistrer";el("surv-annuler").hidden=false;el("surv-nom").focus();});
-el("surv-annuler").onclick=()=>{EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true;el("surv-nom").value="";choisirCategorie("");smsg("")};
+el("surv-annuler").onclick=()=>{EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true;el("surv-nom").value="";choisirCategorie("");el("surv-qbit").value="";smsg("")};
 el("surv-add").onclick=()=>{
-const nom=el("surv-nom").value.trim(),cat=el("surv-libre").hidden?categorieChoisie():el("surv-libre").value.trim();
+const nom=el("surv-nom").value.trim(),cat=el("surv-libre").hidden?categorieChoisie():el("surv-libre").value.trim(),qbit=el("surv-qbit").value;
 if(!nom){smsg("Indique d'abord un titre à surveiller.",true);return}
 if(EDITE<0&&SURV.length>=15){smsg("15 surveillances maximum (limite du moteur).",true);return}
-if(EDITE>=0){SURV[EDITE]={nom,categorie:cat};EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true}
-else SURV.push({nom,categorie:cat});
-el("surv-nom").value="";el("surv-cat").value="";envoyerSurv();};
+if(EDITE>=0){SURV[EDITE]={nom,categorie:cat,qbit};EDITE=-1;el("surv-add").textContent="＋ Ajouter";el("surv-annuler").hidden=true}
+else SURV.push({nom,categorie:cat,qbit});
+el("surv-nom").value="";el("surv-cat").value="";el("surv-qbit").value="";envoyerSurv();};
 async function envoyerSurv(){
 smsg("Enregistrement…");
 try{const r=await fetch("/surveillances",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Ziskbit-Token":JETON},body:JSON.stringify({surveillances:SURV})});
