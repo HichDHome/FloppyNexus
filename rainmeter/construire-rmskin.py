@@ -14,7 +14,7 @@ DOSSIER = Path(__file__).resolve().parent
 PAQUET = DOSSIER / "Ziskbit-Panel.rmskin"
 SKIN = "ZiskbitPanel"
 FICHIERS = ("ZiskbitPanel.ini", "Launch.py", "Camera.ps1", "MidiAppareil.ps1")
-VERSION = "1.16.34"
+VERSION = "1.16.36"
 
 RMSKIN_INI = f"""[rmskin]
 Name=Ziskbit Panel

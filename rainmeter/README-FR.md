@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.36
+
+- **Bouton « Vidéos Discord » simplifié** : l'app n'utilise plus de serveur ni de tunnel. Elle surveille le dossier des vidéos du téléphone et **envoie toute seule chaque nouvelle vidéo dans ton salon Discord** via un webhook (créé en 2 minutes, guide dans la fenêtre) — la vidéo reste hébergée par Discord, le PC peut s'éteindre après. Vidéos trop lourdes compressées automatiquement (ffmpeg).
+
 ## Nouveautés v1.16.35
 
 - **Outils rapides redessinés** : les 10 boutons deviennent des pilules arrondies à fond légèrement teinté (au lieu de rectangles blancs), avec des icônes uniformes (police Segoe MDL2 Assets) et une info-bulle + un léger éclaircissement au survol. Même grille 3 colonnes, même hauteur de panneau, actions inchangées.

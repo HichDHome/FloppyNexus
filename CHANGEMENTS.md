@@ -27,6 +27,25 @@ restaient chargés jusqu'au redémarrage complet. Désormais :
 Au repos sans surveillance caméra, l'ensemble des services (écran
 boîtier, NFC, MIDI, téléphone) tient désormais sous les 100 Mo.
 
+## 18 décembre 2026 — Vidéos Discord : webhook, plus de serveur
+
+L'app « Vidéos Discord » ne dépend plus d'un serveur de fichiers ni
+d'un tunnel : elle surveille le dossier des vidéos du téléphone et
+**envoie toute seule chaque nouvelle vidéo dans un salon Discord**
+via un **webhook** (2 minutes de réglage, guidé dans la fenêtre).
+
+- La vidéo est **hébergée par Discord** : elle reste lisible pour
+  toujours, le PC peut s'éteindre après l'envoi.
+- Vidéos trop lourdes (~10 Mo en compte gratuit) **compressées
+  automatiquement** avec ffmpeg (720p H.264) — `winget install
+  Gyan.FFmpeg` ; mémoire des envois par SHA-256, rien ne part deux
+  fois ; « Envoyer maintenant » réessaie les vidéos ignorées.
+- Clé du webhook secrète : config déplacée dans
+  `%LOCALAPPDATA%\Ziskbit\videosdiscord.json`.
+- `videosdiscord-serveur.py` supprimé (obsolète), service de bulle
+  « Vidéos Discord » ajouté au volet Configuration, panneau
+  Rainmeter v1.16.36 (info-bulle à jour).
+
 ## 18 décembre 2026 — Vidéos du téléphone dans Discord
 
 Nouvelle app « Ziskbit · Vidéos Discord » : une petite fenêtre partage le
