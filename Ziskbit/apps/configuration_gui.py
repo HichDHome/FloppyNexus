@@ -4,8 +4,9 @@
 Toutes les préférences et tous les réglages transverses du système,
 classés en 7 catégories (barre latérale) :
 
-  Général                météo du skin, bulles de notification
-  Appareils              écran du boîtier
+  Général                météo du skin, bulles de notification, pastilles
+                         d'action à l'écran (surcouche)
+  Appareils              écran du boîtier (zones LCD), éclairage
   Caméra & surveillance  surveillance caméra IP, identifiants RTSP
                          (chiffrés DPAPI), dossier des captures
   Réseau                 réveil serveur (Wake-on-LAN)
@@ -51,6 +52,8 @@ FICHIER_METEO = DOSSIER_CONFIG / "meteo.json"
 FICHIER_STOCKAGE = DOSSIER_CONFIG / "stockage.json"
 FICHIER_NOTIFS = DOSSIER_CONFIG / "notifications.json"
 FICHIER_CAMERA = DOSSIER_CONFIG / "camera-surveillance.json"
+FICHIER_BOITIER = DOSSIER_CONFIG / "lcd-soeyi.json"
+FICHIER_LAMPE = DOSSIER_CONFIG / "lampe.json"
 DOSSIER_RACINE = Path(__file__).resolve().parents[1]
 CHEMIN_JOURNAL = Path(os.environ.get("TEMP", "")) / "ziskbit-launcher.log"
 CHEMIN_TUTORIELS = DOSSIER_RACINE / "docs" / "TUTORIELS.md"
@@ -94,9 +97,11 @@ ETAT_LIBELLE = {
 CATEGORIES = (
     ("general", "⌂", "Général",
      "Réglages transverses du quotidien : la météo affichée à côté de la "
-     "date, et les bulles de notification de chaque service."),
+     "date, les bulles de notification de chaque service et les pastilles "
+     "d'action à l'écran."),
     ("appareils", "▤", "Appareils",
-     "Les écrans et périphériques du boîtier."),
+     "Les écrans et périphériques du boîtier : contenu de l'écran LCD et "
+     "éclairage (préréglages de blancs, luminosité au démarrage)."),
     ("camera", "◉", "Caméra & surveillance",
      "Surveillance de la caméra IP du portail, identifiants chiffrés et "
      "clips enregistrés."),
@@ -247,6 +252,7 @@ class Parametres:
         self._entete_categorie(page)
         self._carte_meteo(page)
         self._carte_notifications(page)
+        self._carte_pastilles(page)
         self._carte_demarrage(page)
         return hote
 
@@ -258,6 +264,102 @@ class Parametres:
         ("Ziskbit - Panneau du bureau.lnk", "Panneau du bureau (widget)"),
         ("Ziskbit - Gestion reseau.lnk", "Gestion réseau (disques surveillés)"),
     )
+
+    def _carte_pastilles(self, parent):
+        """Réglages des pastilles d'action à l'écran (surcouche.json).
+
+        Même fichier et mêmes clés que le volet MIDI (réglages « Pastilles ») :
+        les deux interfaces restent synchronisées. La durée d'affichage
+        n'était réglable nulle part, elle est exposée ici.
+        """
+        carte = _carte(parent, "PASTILLES À L'ÉCRAN")
+        tk.Label(carte.content, text="Quand un contrôle mappé agit (MIDI, boutons du panneau), une "
+                                     "pastille apparaît brièvement en bas de l'écran : picto, nom et "
+                                     "pourcentage animé. Réglages partagés avec le volet MIDI.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        try:
+            import surcouche
+        except Exception:
+            tk.Label(carte.content, text="Module surcouche indisponible (surcouche.py manquant).",
+                     bg=PANEL, fg=DANGER, font=("Segoe UI", 9)).pack(anchor="w")
+            return
+        cfg = surcouche.config_lire()
+        themes = list(surcouche.THEMES)
+
+        self.case_pastilles_actif = tk.BooleanVar(value=bool(cfg.get("actif", True)))
+        ttk.Checkbutton(carte.content, text="Afficher les pastilles d'action",
+                        variable=self.case_pastilles_actif).pack(anchor="w", pady=1)
+
+        rangee_theme = tk.Frame(carte.content, bg=PANEL)
+        rangee_theme.pack(anchor="w", pady=(8, 0))
+        tk.Label(rangee_theme, text="Thème", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(side="left")
+        self.var_pastilles_theme = tk.StringVar(
+            value=cfg.get("theme") if cfg.get("theme") in themes else "Nuit")
+        combo_theme = ttk.Combobox(rangee_theme, textvariable=self.var_pastilles_theme,
+                                   state="readonly", values=themes, width=12)
+        combo_theme.pack(side="left", padx=(10, 0))
+        apercu = tk.Frame(rangee_theme, bg=PANEL)
+        apercu.pack(side="left", padx=(12, 0))
+
+        def maj_apercu(_e=None):
+            for enfant in apercu.winfo_children():
+                enfant.destroy()
+            coul = surcouche.THEMES.get(self.var_pastilles_theme.get(), {})
+            tk.Label(apercu, text="  🎚️  Volume  ", bg=coul.get("fond", "#10141c"),
+                     fg=coul.get("texte", "#f2f5fb"), font=("Segoe UI", 9),
+                     relief="groove", bd=1).pack()
+
+        combo_theme.bind("<<ComboboxSelected>>", maj_apercu)
+        maj_apercu()
+
+        def rangee_curseur(texte, de, a, valeur, fmt):
+            rangee = tk.Frame(carte.content, bg=PANEL)
+            rangee.pack(fill="x", pady=(6, 0))
+            tk.Label(rangee, text=texte, bg=PANEL, fg=MUTED,
+                     font=("Segoe UI", 9), width=24, anchor="w").pack(side="left")
+            var = tk.DoubleVar(value=valeur)
+            etiquette = tk.Label(rangee, text=fmt(valeur), bg=PANEL, fg=TEXT,
+                                 font=("Segoe UI", 9), width=7)
+            curseur = ttk.Scale(rangee, from_=de, to=a, variable=var, length=240,
+                                command=lambda _v: etiquette.config(text=fmt(var.get())))
+            curseur.pack(side="left")
+            etiquette.pack(side="left", padx=(10, 0))
+            return var
+
+        self.var_pastilles_echelle = rangee_curseur(
+            "Taille de la pastille", 0.5, 2.0, float(cfg.get("echelle", 1.0)),
+            lambda v: "%d %%" % round(v * 100))
+        self.var_pastilles_duree = rangee_curseur(
+            "Durée d'affichage", 0.5, 5.0, float(cfg.get("duree", 1.4)),
+            lambda v: "%.1f s" % v)
+
+        rangee_boutons = tk.Frame(carte.content, bg=PANEL)
+        rangee_boutons.pack(anchor="w", pady=(10, 2))
+        resultat = tk.Label(rangee_boutons, text="", bg=PANEL, fg=ui_commun.VERT,
+                            font=("Segoe UI", 9))
+        etiquette = tk.Label(rangee_boutons, text="", bg=PANEL, fg=MUTED,
+                             font=("Segoe UI", 8))
+
+        def appliquer():
+            ok = surcouche.config_ecrire({
+                "actif": bool(self.case_pastilles_actif.get()),
+                "theme": self.var_pastilles_theme.get(),
+                "echelle": round(float(self.var_pastilles_echelle.get()), 2),
+                "duree": round(float(self.var_pastilles_duree.get()), 2),
+            })
+            resultat.config(text="Enregistré" if ok else "Échec de l'enregistrement",
+                            fg=ui_commun.VERT if ok else DANGER)
+            etiquette.config(text="Appliqué en ~1 s, sans redémarrage — partagé avec le volet MIDI.")
+
+        def tester():
+            surcouche.SURCOUCHE.afficher("🎚️", 64, "Aperçu pastille")
+
+        PillButton(rangee_boutons, "Tester", tester, "quiet").pack(side="left", padx=(0, 8))
+        PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
+        resultat.pack(side="left", padx=(12, 0))
+        etiquette.pack(anchor="w", pady=(2, 0))
 
     def _carte_demarrage(self, parent):
         carte = _carte(parent, "DÉMARRAGE AVEC WINDOWS")
@@ -389,22 +491,240 @@ class Parametres:
     def _page_appareils(self):
         hote, page = self._nouvelle_page()
         self._entete_categorie(page)
-        carte = _carte(page, "ÉCRAN DU BOÎTIER")
-        tk.Label(carte.content, text="L'écran LCD du boîtier (températures, lecture en cours, messages). "
-                                     "Le volet règle la luminosité, le contraste et le contenu affiché.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
-                 justify="left").pack(anchor="w", pady=(4, 8))
-        PillButton(carte.content, "Ouvrir l'écran du boîtier",
-                   self.ouvrir_ecran_boitier, variant="accent").pack(anchor="w")
+        self._carte_zones_boitier(page)
+        self._carte_eclairage(page)
         return hote
 
-    def ouvrir_ecran_boitier(self):
-        script = str(Path(__file__).with_name("ecran-boitier_gui.py"))
-        try:
-            subprocess.Popen([sys.executable, script],
-                             creationflags=subprocess.CREATE_NO_WINDOW)
-        except OSError as exc:
-            messagebox.showerror("Ziskbit", "Ouverture impossible : " + erreurs.court(exc))
+    # Sources de l'écran du boîtier — miroir de lcd-soeyi.py (SOURCES_2_CHIFFRES
+    # / SOURCES_4_CHIFFRES). Ne pas renommer les clés : ce sont celles du JSON.
+    SOURCES_BOITIER_2 = (
+        ("cpu_temp", "Température CPU (°C)"),
+        ("gpu_temp", "Température GPU (°C)"),
+        ("cpu_usage", "Utilisation CPU (%)"),
+        ("gpu_usage", "Utilisation GPU (%)"),
+        ("ram_usage", "Utilisation RAM (%)"),
+    )
+    SOURCES_BOITIER_4 = (
+        ("cpu_mhz", "Fréquence CPU (MHz)"),
+        ("gpu_mhz", "Fréquence GPU (MHz)"),
+        ("cpu_w", "Puissance CPU (W)"),
+        ("gpu_w", "Puissance GPU (W)"),
+        ("ram_mo", "RAM utilisée (Mo)"),
+        ("fan_rpm", "Ventilateur (RPM)"),
+        ("net_down", "Réseau descendant (Mb/s)"),
+        ("net_up", "Réseau montant (Mb/s)"),
+        ("heure", "Heure (HH:MM)"),
+    )
+
+    def _carte_zones_boitier(self, parent):
+        """Contenu des 3 zones de l'écran LCD du boîtier (lcd-soeyi.json).
+
+        Fusion de l'outil « Écran du boîtier » (ecran-boitier_gui.py) :
+        zones, case d'activation, test, journal, valeurs et état du service
+        en direct (API http://127.0.0.1:8415/lcd, rafraîchie toutes les 2 s
+        quand la page est affichée).
+        """
+        carte = _carte(parent, "ÉCRAN DU BOÎTIER")
+        tk.Label(carte.content, text="L'écran LCD du boîtier affiche 3 mesures en permanence : "
+                                     "2 chiffres en haut, 4 chiffres en bas à gauche et 2 chiffres "
+                                     "en bas à droite. Le réglage s'applique en direct, au prochain "
+                                     "rafraîchissement de l'écran.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        config = lire_json(FICHIER_BOITIER)
+        sources_2 = [libelle for _cle, libelle in self.SOURCES_BOITIER_2]
+        sources_4 = [libelle for _cle, libelle in self.SOURCES_BOITIER_4]
+        libelle_vers_cle = {libelle: cle for cle, libelle in
+                            self.SOURCES_BOITIER_2 + self.SOURCES_BOITIER_4}
+        cle_vers_libelle = {cle: libelle for cle, libelle in
+                            self.SOURCES_BOITIER_2 + self.SOURCES_BOITIER_4}
+
+        self.case_boitier_actif = tk.BooleanVar(value=bool(config.get("actif", True)))
+        ttk.Checkbutton(carte.content, text="Écran activé (sinon toutes les zones affichent 0)",
+                        variable=self.case_boitier_actif).pack(anchor="w", pady=(0, 2))
+
+        zone_valeurs = {}
+        for texte, cle, var_nom, sources, defaut in (
+                ("Zone haute (2 chiffres)", "haut", "var_boitier_haut", sources_2,
+                 "Température CPU (°C)"),
+                ("Bas-gauche (4 chiffres)", "quatre", "var_boitier_quatre", sources_4,
+                 "Fréquence CPU (MHz)"),
+                ("Bas-droite (2 chiffres)", "bas", "var_boitier_bas", sources_2,
+                 "Température GPU (°C)")):
+            rangee = tk.Frame(carte.content, bg=PANEL)
+            rangee.pack(anchor="w", pady=2)
+            tk.Label(rangee, text=texte, bg=PANEL, fg=MUTED,
+                     font=("Segoe UI", 9), width=22, anchor="w").pack(side="left")
+            var = tk.StringVar(value=cle_vers_libelle.get(config.get(cle), defaut))
+            setattr(self, var_nom, var)
+            ttk.Combobox(rangee, textvariable=var, state="readonly",
+                         values=sources, width=26).pack(side="left")
+            valeur = tk.Label(rangee, text="—", bg=PANEL, fg=TEXT,
+                              font=("Segoe UI", 9, "bold"), width=8, anchor="e")
+            valeur.pack(side="left", padx=(12, 0))
+            zone_valeurs[cle] = valeur
+
+        self.etat_boitier = tk.Label(carte.content, text="", bg=PANEL, fg=MUTED,
+                                     font=("Segoe UI", 8))
+        self.etat_boitier.pack(anchor="w", pady=(6, 0))
+
+        rangee_boutons = tk.Frame(carte.content, bg=PANEL)
+        rangee_boutons.pack(anchor="w", pady=(10, 2))
+        resultat = tk.Label(rangee_boutons, text="", bg=PANEL, fg=ui_commun.VERT,
+                            font=("Segoe UI", 9))
+
+        def appliquer():
+            data = lire_json(FICHIER_BOITIER)
+            data["actif"] = bool(self.case_boitier_actif.get())
+            for cle, var in (("haut", self.var_boitier_haut),
+                             ("quatre", self.var_boitier_quatre),
+                             ("bas", self.var_boitier_bas)):
+                data[cle] = libelle_vers_cle.get(var.get(), "cpu_temp")
+            ok = ecrire_json(FICHIER_BOITIER, data)
+            resultat.config(text="Enregistré — appliqué en direct" if ok
+                            else "Échec de l'enregistrement",
+                            fg=ui_commun.VERT if ok else DANGER)
+
+        def tester():
+            data = lire_json(FICHIER_BOITIER)
+            data["test_jusqua"] = time.time() + 5
+            ecrire_json(FICHIER_BOITIER, data)
+            resultat.config(text="Test en cours (tous les 8) pendant 5 s",
+                            fg=ui_commun.VERT)
+
+        def journal():
+            fichier = Path(os.environ.get("TEMP", str(Path.home()))) / "ziskbit-lcd-soeyi.log"
+            if fichier.exists():
+                subprocess.Popen(["notepad.exe", str(fichier)])
+            else:
+                messagebox.showinfo(
+                    "Ziskbit · Écran du boîtier",
+                    "Le journal n'existe pas encore : l'écran n'a jamais tourné.")
+
+        PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
+        PillButton(rangee_boutons, "Test (tous les 8)", tester, "quiet").pack(
+            side="left", padx=(8, 0))
+        PillButton(rangee_boutons, "Journal", journal, "quiet").pack(
+            side="left", padx=(8, 0))
+        resultat.pack(side="left", padx=(12, 0))
+
+        # Valeurs et état du service en direct (2 s), seulement si affichée.
+        def rafraichir_boitier():
+            try:
+                if carte.winfo_ismapped():
+                    try:
+                        with urllib.request.urlopen("http://127.0.0.1:8415/lcd",
+                                                    timeout=1.5) as reponse:
+                            etat = json.loads(reponse.read().decode("utf-8"))
+                    except Exception:
+                        etat = None
+                    if etat is None:
+                        self.etat_boitier.config(text="Service Gestion réseau arrêté",
+                                                 fg=MUTED)
+                    elif etat.get("absent"):
+                        self.etat_boitier.config(text="Écran non détecté sur ce PC",
+                                                 fg=MUTED)
+                    elif etat.get("connecte") and etat.get("ecriture_ok", False):
+                        self.etat_boitier.config(
+                            text="Connecté — dernière trame %s" % etat.get("derniere", ""),
+                            fg=ui_commun.VERT)
+                    else:
+                        self.etat_boitier.config(text="Écran présent mais écriture en échec",
+                                                 fg="#a07637")
+                    mesures = (etat or {}).get("mesures", {})
+                    for cle, etiquette in zone_valeurs.items():
+                        valeur = mesures.get(lire_json(FICHIER_BOITIER).get(cle))
+                        if isinstance(valeur, (int, float)):
+                            etiquette.config(text="%g" % valeur, fg=TEXT)
+                        else:
+                            etiquette.config(text="—", fg=MUTED)
+            finally:
+                self.root.after(2000, rafraichir_boitier)
+
+        self.root.after(2000, rafraichir_boitier)
+
+    def _carte_eclairage(self, parent):
+        """Préréglages de blancs et état au démarrage (lampe.json → lampe.py).
+
+        lampe.py embarquait ces valeurs en dur (WHITES, ETAT_LUMIERE) ;
+        il les lit désormais dans lampe.json, écrites ici.
+        """
+        carte = _carte(parent, "ÉCLAIRAGE")
+        tk.Label(carte.content, text="Les préréglages de blancs « Travail » et « Normal » (voix, "
+                                     "panneau, contrôles mappés) et la luminosité appliquée au "
+                                     "démarrage. S'appliquent à la prochaine commande lumière.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        prefs = lire_json(FICHIER_LAMPE)
+        blancs = prefs.get("blancs") or {}
+        demarrage = prefs.get("demarrage") or {}
+
+        def valeur_blanc(nom, index, defaut):
+            valeurs = blancs.get(nom)
+            try:
+                return max(0, min(100, int(valeurs[index])))
+            except (TypeError, ValueError, IndexError):
+                return defaut
+
+        def valeur_demarrage(cle, defaut):
+            try:
+                return max(0, min(100, int(demarrage.get(cle, defaut))))
+            except (TypeError, ValueError):
+                return defaut
+
+        self.champ_blancs = {}
+        grille = tk.Frame(carte.content, bg=PANEL)
+        grille.pack(fill="x")
+        lignes = (
+            ("Travail — luminosité (%)", "travail", 0, valeur_blanc("travail", 0, 90)),
+            ("Travail — température (%)", "travail", 1, valeur_blanc("travail", 1, 80)),
+            ("Normal — luminosité (%)", "normal", 0, valeur_blanc("normal", 0, 100)),
+            ("Normal — température (%)", "normal", 1, valeur_blanc("normal", 1, 50)),
+            ("Au démarrage — luminosité (%)", "demarrage", None,
+             valeur_demarrage("luminosite", 70)),
+        )
+        for rangee, (libelle, nom, index, valeur) in enumerate(lignes):
+            tk.Label(grille, text=libelle, bg=PANEL, fg=MUTED,
+                     font=("Segoe UI", 9)).grid(row=rangee, column=0, sticky="w", pady=1)
+            champ = ttk.Entry(grille, style="Champ.TEntry", width=6)
+            champ.grid(row=rangee, column=1, sticky="w", padx=(10, 0))
+            champ.insert(0, str(valeur))
+            self.champ_blancs[(nom, index)] = champ
+        tk.Label(grille, text="Température : 0 = blanc froid, 100 = blanc chaud.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(
+            row=len(lignes), column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+        rangee_boutons = tk.Frame(carte.content, bg=PANEL)
+        rangee_boutons.pack(anchor="w", pady=(10, 2))
+        resultat = tk.Label(rangee_boutons, text="", bg=PANEL, fg=ui_commun.VERT,
+                            font=("Segoe UI", 9))
+
+        def appliquer():
+            data = lire_json(FICHIER_LAMPE)
+            try:
+                travail = [int(self.champ_blancs[("travail", 0)].get()),
+                           int(self.champ_blancs[("travail", 1)].get())]
+                normal = [int(self.champ_blancs[("normal", 0)].get()),
+                          int(self.champ_blancs[("normal", 1)].get())]
+                dem = int(self.champ_blancs[("demarrage", None)].get())
+            except ValueError:
+                resultat.config(text="Valeurs invalides : nombres entiers attendus",
+                                fg=DANGER)
+                return
+            data["blancs"] = {"travail": [max(0, min(100, travail[0])),
+                                          max(0, min(100, travail[1]))],
+                              "normal": [max(0, min(100, normal[0])),
+                                         max(0, min(100, normal[1]))]}
+            data["demarrage"] = {"luminosite": max(0, min(100, dem)),
+                                 "temperature": (data.get("demarrage") or {}).get(
+                                     "temperature", 50)}
+            ok = ecrire_json(FICHIER_LAMPE, data)
+            resultat.config(text="Enregistré — appliqué à la prochaine commande lumière" if ok
+                            else "Échec de l'enregistrement",
+                            fg=ui_commun.VERT if ok else DANGER)
+
+        PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
+        resultat.pack(side="left", padx=(12, 0))
 
     # ------------------------------------------------------------------
     #  Page Caméra & surveillance
