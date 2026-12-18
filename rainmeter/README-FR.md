@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.29
+
+- **Outils rapides recentrés** : les 9 boutons passent à une largeur unique de 220 px répartis en 3 colonnes égales (X 28 / 270 / 512) — le bloc occupe désormais exactement la largeur des cartes, au lieu de laisser un grand vide à droite.
+
 ## Nouveautés v1.16.28
 
 - **Carte Surveillance C411 aérée** : bouton remonté, texte d'état (« Au repos… ») descendu et dégagé du bouton, carte 132 → 148 px ; tout ce qui suit descend de 16 px.
