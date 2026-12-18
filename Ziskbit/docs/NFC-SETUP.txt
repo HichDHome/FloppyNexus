@@ -166,13 +166,19 @@ Les actions qui ne sont pas des jeux ont aussi leur image :
     - Programme (fichier .exe, script...) : l'icone du programme est
       extraite du fichier et posee sur un fond de sa couleur ;
     - Lien web : le favicon du site.
-Le volet "Tags NFC et QR codes" gere tout ca : chaque carte affiche
-l'image de l'action et un bouton "Jaquette" avec trois choix :
+Le volet "Tags NFC et QR codes" gere tout ca : chaque tag est une
+BULLE (une grille de bulles, qui se replace toute seule quand on
+redimensionne la fenetre). Chaque bulle montre l'image de l'action
+EN GRAND (184x276 pixels) et un bouton "Jaquette" avec trois choix :
     - Generer automatiquement : jaquette Steam de l'appid (jeux),
       icone du programme (fichier .exe) ou favicon du site (lien web) ;
     - Choisir une image... : n'importe quelle image du PC (redimensionnee
       en 600x900 max) ;
     - Supprimer la jaquette.
+Si l'icone d'un programme sort vide ou toute noire (vieilles icones
+sans canal alpha), elle est reconstruite depuis le masque monochrome
+de l'icone : le picto reste lisible. Pour regenerer les pictos des
+actions existantes : bouton "Jaquette" puis "Generer automatiquement".
 L'image est conservee dans disquettes/<nom>/jaquette.png (renommage et
 suppression la suivent comme le reste). Sans Internet, tout marche
 pareil, juste sans l'image. Si le volet affiche un probleme, il est

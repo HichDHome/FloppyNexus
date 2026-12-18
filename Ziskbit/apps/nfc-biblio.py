@@ -658,6 +658,42 @@ def _icone_exe(chemin_exe: str, taille: int = 256) -> bytes | None:
                 return None
             image = Image.frombytes("RGBA", (largeur, hauteur),
                                     tampon.raw, "raw", "BGRA")
+            # Beaucoup d'icones n'ont pas de canal alpha (tout a 0) :
+            # l'opacite est alors dans le masque monochrome hbmMask
+            # (bit = 0 -> pixel opaque). Sans ca, l'icone ressort vide.
+            try:
+                if image.getchannel("A").getextrema()[1] == 0 and info.hbmMask:
+                    bmp_masque = BITMAP()
+                    if gdi32.GetObjectW(info.hbmMask, ctypes.sizeof(bmp_masque),
+                                        ctypes.byref(bmp_masque)):
+                        mh, mw = bmp_masque.bmHeight, bmp_masque.bmWidth
+                        mots = (mw + 31) // 32           # lignes alignees 32 bits
+                        entete_m = BITMAPINFOHEADER()
+                        entete_m.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+                        entete_m.biWidth = mw
+                        entete_m.biHeight = -mh
+                        entete_m.biPlanes = 1
+                        entete_m.biBitCount = 1
+                        entete_m.biCompression = 0
+                        tampon_m = ctypes.create_string_buffer(mots * 4 * mh)
+                        # DC frais : celui de la lecture couleur a deja
+                        # ete relache (ReleaseDC), GetDIBits echouerait.
+                        hdc_m = user32.GetDC(None)
+                        try:
+                            lues_m = gdi32.GetDIBits(
+                                hdc_m, info.hbmMask, 0, mh, tampon_m,
+                                ctypes.byref(entete_m), 0)
+                        finally:
+                            user32.ReleaseDC(None, hdc_m)
+                        if lues_m:
+                            points = image.load()
+                            for y in range(min(hauteur, mh)):
+                                ligne = tampon_m.raw[y * mots * 4:(y + 1) * mots * 4]
+                                for x in range(min(largeur, mw)):
+                                    if not (ligne[x >> 3] >> (7 - (x & 7))) & 1:
+                                        points[x, y] = points[x, y][:3] + (255,)
+            except Exception as exc:
+                log(f"Masque d'icone de '{chemin_exe}' : {exc}")
             sortie = io.BytesIO()
             image.save(sortie, "PNG")
             return sortie.getvalue()
@@ -713,23 +749,52 @@ def picto_depuis_favicon(url: str, timeout: int = 8) -> bytes | None:
 
 
 def _composer_picto(donnees: bytes) -> bytes | None:
-    """Icone carree centree sur un fond portrait 600x900 (couleur dominante)."""
+    """Icone centree sur un fond portrait 600x900, lisible meme en petit.
+
+    - l'icone remplit au moins 420 px (les petites icones 32 px sont
+      agrandies, sinon elles restent illisibles une fois reduites) ;
+    - le fond reprend la couleur dominante des pixels opaques (un fond
+      noir signifiait juste "icone entierement transparente") ;
+    - une icone sans canal alpha utilisable (artefact d'extraction) est
+      aplatit sur fond neutre au lieu de produire une image noire.
+    """
     try:
         from PIL import Image
         with Image.open(io.BytesIO(donnees)) as source:
             source.load()
             icone = source.convert("RGBA")   # palette -> RGBA, sans perte
-            echantillon = icone.resize((1, 1))
-            r, v, b, _a = echantillon.getpixel((0, 0))
+    except Exception as exc:
+        log(f"Pictogramme impossible : {exc}")
+        return None
+    try:
+        pixels = icone.getdata()
+        opaques = [(r, g, b) for r, g, b, a in pixels if a > 128]
+        if not opaques:
+            # Alpha inutilisable : l'icone existe mais sans transparence
+            # exploitable, on l'aplatit telle quelle.
+            icone = Image.alpha_composite(
+                Image.new("RGBA", icone.size, (238, 240, 246, 255)), icone)
+            opaques = [(r, g, b) for r, g, b, _a in icone.getdata()]
+        if not opaques:
+            fond = (32, 36, 44)
+        else:
+            pas = max(1, len(opaques) // 500)
+            echantillon = opaques[::pas]
+            r = sum(c[0] for c in echantillon) // len(echantillon)
+            v = sum(c[1] for c in echantillon) // len(echantillon)
+            b = sum(c[2] for c in echantillon) // len(echantillon)
             fond = (r // 4, v // 4, b // 4)
-            toile = Image.new("RGB", (600, 900), fond)
-            grand = icone.copy()
-            grand.thumbnail((360, 360))
-            toile.paste(grand, ((600 - grand.width) // 2,
-                                (900 - grand.height) // 2 - 30), grand)
-            sortie = io.BytesIO()
-            toile.save(sortie, "PNG")
-            return sortie.getvalue()
+        if max(icone.size) < 420:
+            cote = min(420, max(icone.size) * 4)
+            icone = icone.resize((cote, cote), Image.LANCZOS)
+        else:
+            icone.thumbnail((420, 420), Image.LANCZOS)
+        toile = Image.new("RGB", (600, 900), fond)
+        toile.paste(icone, ((600 - icone.width) // 2,
+                            (900 - icone.height) // 2 - 20), icone)
+        sortie = io.BytesIO()
+        toile.save(sortie, "PNG")
+        return sortie.getvalue()
     except Exception as exc:
         log(f"Pictogramme impossible : {exc}")
         return None
