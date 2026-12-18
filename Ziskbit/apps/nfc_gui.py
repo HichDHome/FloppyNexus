@@ -458,7 +458,10 @@ class TagsNfc:
             return None
         try:
             image = qrcode.make(url, error_correction=qrcode.constants.ERROR_CORRECT_M,
-                                box_size=2, border=2)
+                                box_size=3, border=2)
+            if image.width > IMAGE_LARGEUR:
+                # URL tres longue : on reste dans la largeur de la bulle
+                image = image.resize((IMAGE_LARGEUR, image.height), Image.LANCZOS)
             photo = ImageTk.PhotoImage(image, master=self.root)
             self.qr_images.append(photo)
             return photo
