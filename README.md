@@ -260,7 +260,7 @@ Avec une **sortie MIDI virtuelle [loopMIDI](https://www.tobias-erichsen.de/softw
 ### Service et configuration
 
 - Le volet démarre tout seul **`midi-nexus.py`** (service résident, port **8416**, `127.0.0.1` uniquement) qui écoute les contrôleurs et sert l'état au volet et au skin (`/etat`, `/rainmeter` : banque active, dernier déclenchement, activité des contrôles).
-- **Surcouche visuelle** (`surcouche.py`) : à chaque déclenchement, une **pastille flottante** apparaît en bas-centre de l'écran — pictogramme de l'action, titre, arc animé avec le pourcentage pour faders/knobs — et s'efface seule après ~1,4 s. Le fil Tk tourne en tâche de fond du service : la pastille s'affiche même quand les volets sont fermés.
+- **Surcouche visuelle** (`surcouche.py`) : quand un **signal MIDI mappé** agit sur un paramètre (pad, fader, knob), une **pastille flottante** apparaît en bas-centre de l'écran — pictogramme de l'action, titre, arc animé avec le pourcentage pour faders/knobs — et s'efface seule après ~1,4 s. On voit donc d'un coup d'œil quel mapping vient de jouer, même fenêtres fermées. Le fil Tk tourne en tâche de fond du service : la pastille s'affiche même quand les volets sont fermés.
 - Layouts calibrés : [`Ziskbit/apps/layouts/`](Ziskbit/apps/layouts/) (`m-audio-trigger-finger-pro.json`, `arturia-keylab-essential-49-mk4.json`) ; cartes MIDI par défaut, numéros de notes/CC et réglages matériel documentés.
 - L'ancien `C:\Ziskbit\midi-deck.json` est **importé automatiquement** au premier lancement.
 - Fiches techniques complètes du matériel (dimensions, messages MIDI par défaut, réglage des couleurs sur le matériel, manuels PDF) : [`Ziskbit/docs/materiel/MIDI-MATERIEL.md`](Ziskbit/docs/materiel/MIDI-MATERIEL.md).

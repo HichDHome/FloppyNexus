@@ -49,6 +49,14 @@ lancement bloqué). Le chemin est désormais normalisé dans la signature.
 - `c411_gui.py` reste lancé à la demande depuis le menu (aucun démarrage
   automatique).
 
+### Volet MIDI : pastille de contrôle mappé
+
+Chaque fois qu'un signal MIDI mappé contrôle un paramètre (pad déclenché,
+fader ou knob déplacé), une pastille flottante s'affiche en bas de l'écran :
+pictogramme de l'action, titre et arc animé avec le pourcentage, puis effacement
+automatique (~1,4 s). Elle fonctionne même quand les volets sont fermés et rend
+visible, d'un coup d'œil, quel mapping vient de s'appliquer.
+
 ### Pistes pour aller plus loin (non appliquées)
 
 Réduire la consommation RAM de l'ensemble (~570 Mo) d'un facteur 5 en
