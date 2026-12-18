@@ -171,7 +171,12 @@ BULLE (une grille de bulles, qui se replace toute seule quand on
 redimensionne la fenetre). Chaque bulle montre l'image de l'action
 EN GRAND (184x276 pixels) et un bouton "Jaquette" avec trois choix :
     - Generer automatiquement : jaquette Steam de l'appid (jeux),
-      icone du programme (fichier .exe) ou favicon du site (lien web) ;
+      icone du programme (fichier .exe) ou favicon du site (lien web).
+      Pour un script qui lance un interpreteur (Python, wscript,
+      PowerShell...), l'icone de l'interpreteur ne dirait rien :
+      une couverture est generee a la place (degrade de couleurs
+      + grande lettre initiale, meme nom = meme couverture).
+      Pareil si l'icone extraite ressort illisible (quasi noire).
     - Choisir une image... : n'importe quelle image du PC (redimensionnee
       en 600x900 max) ;
     - Supprimer la jaquette.

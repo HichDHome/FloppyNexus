@@ -23,6 +23,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -800,13 +801,108 @@ def _composer_picto(donnees: bytes) -> bytes | None:
         return None
 
 
+# Programmes qui ne disent rien sur l'action : si un script lance
+# python/wscript/powershell..., l'icone extraite serait celle de
+# l'interpreteur (fenetre Python, cube wscript...) et non de l'action.
+# Dans ce cas on genere une couverture lisible a la place.
+_EXE_GENERIQUES = {
+    "python", "pythonw", "py", "pyw",
+    "wscript", "cscript", "cmd", "conhost",
+    "powershell", "pwsh", "wt", "bash", "sh",
+}
+
+
+def _exe_generique(chemin_exe: str) -> bool:
+    """Vrai si l'exe est un interpreteur/shell dont l'icone est generique."""
+    if not chemin_exe:
+        return True
+    return Path(chemin_exe).stem.lower() in _EXE_GENERIQUES
+
+
+# Degrades (haut, bas) des couvertures generees : choisies selon le nom
+# de l'action (stable : le meme nom donne toujours la meme couverture).
+_PALETTE_COUVERTURES = [
+    ((94, 96, 206), (44, 40, 104)),     # indigo
+    ((56, 132, 222), (24, 58, 122)),    # bleu
+    ((38, 166, 154), (16, 74, 70)),     # turquoise
+    ((67, 160, 71), (22, 68, 26)),      # vert
+    ((251, 140, 0), (130, 60, 0)),      # orange
+    ((235, 77, 61), (120, 24, 16)),     # rouge
+    ((236, 64, 122), (110, 22, 56)),    # rose
+    ((142, 36, 170), (60, 12, 74)),     # violet
+    ((121, 85, 72), (50, 32, 28)),      # brun
+    ((69, 90, 100), (26, 36, 42)),      # ardoise
+]
+
+
+def _police(taille: int):
+    """Police TrueType de Windows, avec repli sur la police par defaut."""
+    from PIL import ImageFont
+    for nom in ("segoeuib.ttf", "arialbd.ttf", "arial.ttf"):
+        try:
+            return ImageFont.truetype(nom, taille)
+        except Exception:
+            continue
+    return ImageFont.load_default()
+
+
+def _image_trop_sombre(donnees: bytes) -> bool:
+    """Vrai si l'image est quasi noire (icone extraite ratee)."""
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(donnees)) as image:
+            petite = image.convert("L").resize((60, 90))
+            total = sum(petite.getdata())
+        return total / (60 * 90) < 30
+    except Exception:
+        return False
+
+
+def _couverture_lettre(nom_action: str) -> bytes:
+    """Couverture 600x900 generee : degrade + grande lettre initiale.
+
+    Utilisee quand l'action n'a pas d'icone parlante (scripts lancant
+    un interpreteur, icone extraite illisible). Le meme nom donne
+    toujours la meme couverture.
+    """
+    from PIL import Image, ImageDraw
+    nom = str(nom_action or "").strip().replace("-", " ").replace("_", " ")
+    cle = (nom or "?").lower().encode("utf-8")
+    haut, bas = _PALETTE_COUVERTURES[
+        int(hashlib.sha256(cle).hexdigest(), 16) % len(_PALETTE_COUVERTURES)]
+    toile = Image.new("RGB", (600, 900))
+    dessin = ImageDraw.Draw(toile)
+    for y in range(900):
+        part = y / 899
+        couleur = tuple(round(h + (b - h) * part) for h, b in zip(haut, bas))
+        dessin.line([(0, y), (600, y)], fill=couleur)
+    lettre = (nom[:1] or "?").upper()
+    police = _police(360)
+    boite = dessin.textbbox((0, 0), lettre, font=police)
+    x = (600 - (boite[2] - boite[0])) // 2 - boite[0]
+    y = (900 - (boite[3] - boite[1])) // 2 - boite[1] - 30
+    dessin.text((x + 4, y + 6), lettre, fill=(0, 0, 0), font=police)  # ombre
+    dessin.text((x, y), lettre, fill=(255, 255, 255), font=police)
+    # Nom de l'action en petit, tout en bas (utile sur la page telephone)
+    police_nom = _police(40)
+    nom_court = nom if len(nom) <= 24 else nom[:23] + "…"
+    boite_n = dessin.textbbox((0, 0), nom_court, font=police_nom)
+    xn = (600 - (boite_n[2] - boite_n[0])) // 2 - boite_n[0]
+    dessin.text((xn + 2, 830 + 2), nom_court, fill=(0, 0, 0), font=police_nom)
+    dessin.text((xn, 830), nom_court, fill=(255, 255, 255), font=police_nom)
+    sortie = io.BytesIO()
+    toile.save(sortie, "PNG")
+    return sortie.getvalue()
+
+
 def jaquette_action(nom_action: str, action: dict, timeout: int = 8) -> Path | None:
     """Jaquette ou pictogramme d'une action, selon son type.
 
     Jeux (steam, xbox, lien Playnite) : jaquette de la boutique Steam
     (appid direct, sinon recherche du nom). Programmes : icone extraite
-    du fichier .exe. Autres liens web : favicon du site. Renvoie le
-    chemin ecrit, ou None.
+    du fichier .exe, sauf interpreteur generique (python, wscript...) ou
+    icone ratee : couverture generee degrade + lettre initiale. Autres
+    liens web : favicon du site. Renvoie le chemin ecrit, ou None.
     """
     type_action = str((action or {}).get("type", "script")).lower()
     if type_action == "steam":
@@ -836,12 +932,18 @@ def jaquette_action(nom_action: str, action: dict, timeout: int = 8) -> Path | N
                 return enregistrer_jaquette(nom_action, donnees)
     else:
         chemin_exe = _premier_exe(action.get("run") if isinstance(action, dict) else None)
-        if chemin_exe:
+        picto = None
+        if chemin_exe and not _exe_generique(chemin_exe):
             icone = _icone_exe(chemin_exe, taille=256)
             if icone:
                 picto = _composer_picto(icone)
-                if picto:
-                    return enregistrer_jaquette(nom_action, picto)
+                if picto and _image_trop_sombre(picto):
+                    picto = None    # icone ratee (noire) -> couverture generee
+        if picto is None:
+            # Script lancant un interpreteur, exe sans icone ou echec
+            # d'extraction : couverture generee degrade + lettre.
+            picto = _couverture_lettre(nom_action)
+        return enregistrer_jaquette(nom_action, picto)
     return None
 
 
