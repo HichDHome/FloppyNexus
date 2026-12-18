@@ -788,6 +788,8 @@ class Panneau:
 
     # --- jalon 3 : cartes -------------------------------------------------
     XL, XR = 28, 392           # colonnes gauche / droite (comme le skin)
+    FOND_TUILE = (232, 236, 253, 255)      # fond des tuiles PIL (#e8ecfd)
+    ENCRE = (88, 104, 245, 255)            # encre des pictos PIL (ACCENT)
     Y1 = 304                   # haut de la grille (sous l'en-tête)
 
     def _cible(self, ids, commande):
@@ -1272,6 +1274,15 @@ class Panneau:
         return "", ""
 
     # --- actions des cartes ---
+    def _ouvrir_parametres(self):
+        journaliser("Carte : ouverture des Paramètres")
+        script = Path(__file__).with_name("configuration_gui.py")
+        try:
+            subprocess.Popen([sys.executable, str(script)],
+                             close_fds=True, creationflags=DETACHE)
+        except OSError as exc:
+            journaliser("Échec ouverture Paramètres : %s" % exc)
+
     def _lancer_module(self, module):
         journaliser("Carte : module %s" % module)
         try:
