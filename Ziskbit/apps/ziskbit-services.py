@@ -233,9 +233,10 @@ _lanceur_cache = (0.0, 0)
 
 
 def _lanceur_actif():
-    """Le Lanceur est un powershell.exe avec ziskbit-launcher en ligne de
-    commande. psutil est optionnel (sinon 0) ; résultat en cache 10 s pour
-    ne pas scanner les processus à chaque appel."""
+    """Le Lanceur tourne soit en Ziskbit-Lanceur.exe (compilé), soit en
+    powershell.exe avec ziskbit-launcher.ps1 en ligne de commande. psutil
+    est optionnel (sinon 0) ; résultat en cache 10 s pour ne pas scanner
+    les processus à chaque appel."""
     global _lanceur_cache
     maintenant = time.monotonic()
     if maintenant - _lanceur_cache[0] < 10.0:
@@ -245,9 +246,9 @@ def _lanceur_actif():
         import psutil
         for proc in psutil.process_iter(["name", "cmdline"]):
             try:
-                if "powershell" in (proc.info["name"] or "").lower() and any(
-                        "ziskbit-launcher" in (arg or "").lower()
-                        for arg in (proc.info["cmdline"] or [])):
+                nom = (proc.info["name"] or "").lower()
+                ligne = " ".join(proc.info["cmdline"] or []).lower()
+                if "ziskbit-lanceur" in nom or "ziskbit-launcher" in ligne:
                     actif = 1
                     break
             except (psutil.NoSuchProcess, psutil.AccessDenied):
