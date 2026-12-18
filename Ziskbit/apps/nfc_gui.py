@@ -429,7 +429,10 @@ class TagsNfc:
         url = f"http://{ip}:{self.port}/launch/{nom}?t={config.get('token', '')}"
         apercu = self._qr_photo(url)
         if apercu is not None:
-            tk.Label(interieur, image=apercu, bg=PANEL).pack(pady=(8, 0))
+            etiquette_qr = tk.Label(interieur, image=apercu, bg=PANEL, cursor="hand2")
+            etiquette_qr.pack(pady=(8, 0))
+            etiquette_qr.bind("<Button-1>",
+                              lambda e, n=nom, u=url: self.imprimer_qr(n, u))
 
         boutons = tk.Frame(interieur, bg=PANEL)
         boutons.pack(fill="x", pady=(8, 0))
@@ -441,17 +444,73 @@ class TagsNfc:
         PillButton(boutons, "Copier l'URL", lambda u=url: self.copier(u),
                    width=86, height=26, police=8).grid(row=1, column=0, columnspan=3,
                                                        sticky="ew", pady=(0, 3))
+        PillButton(boutons, "Imprimer le QR", lambda n=nom, u=url: self.imprimer_qr(n, u),
+                   width=86, height=26, police=8).grid(row=2, column=0, columnspan=3,
+                                                       sticky="ew", pady=(0, 3))
         PillButton(boutons, "Renommer", lambda n=nom: self.renommer(n),
-                   width=58, height=26, police=8).grid(row=2, column=0, sticky="ew")
+                   width=58, height=26, police=8).grid(row=3, column=0, sticky="ew")
         bouton_jaquette = PillButton(boutons, "Jaquette", lambda: None,
                                      width=58, height=26, police=8)
         bouton_jaquette.command = (lambda n=nom, a=action, b=bouton_jaquette:
                                    self.jaquette_menu(n, a, b))
-        bouton_jaquette.grid(row=2, column=1, sticky="ew", padx=(2, 2))
+        bouton_jaquette.grid(row=3, column=1, sticky="ew", padx=(2, 2))
         PillButton(boutons, "Supprimer", lambda n=nom: self.supprimer(n),
                    variant="danger", width=58, height=26, police=8
-                   ).grid(row=2, column=2, sticky="ew")
+                   ).grid(row=3, column=2, sticky="ew")
         return bulle
+
+    def imprimer_qr(self, nom: str, url: str):
+        """Ouvre une page prete a imprimer : le QR en grand + le nom.
+
+        Page HTML dans %TEMP% : le navigateur ouvre le dialogue
+        d'impression tout seul (sinon Ctrl+P). Le QR est genere en
+        haute resolution pour rester net sur le papier.
+        """
+        if qrcode is None:
+            self._statut("Module qrcode manquant : pip install qrcode")
+            return
+        try:
+            import base64
+            import html as module_html
+            import tempfile
+            image = qrcode.make(url,
+                                error_correction=qrcode.constants.ERROR_CORRECT_M,
+                                box_size=10, border=4)
+            tampon = io.BytesIO()
+            image.save(tampon, "PNG")
+            data_uri = ("data:image/png;base64,"
+                        + base64.b64encode(tampon.getvalue()).decode("ascii"))
+            nom_sure = module_html.escape(nom)
+            url_sure = module_html.escape(url)
+            page = f"""<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Ziskbit — QR {nom_sure}</title>
+<style>
+  body {{ font-family: "Segoe UI", Arial, sans-serif; text-align: center;
+         margin: 24px; }}
+  img {{ width: 400px; height: 400px; image-rendering: pixelated; }}
+  h1 {{ font-size: 24px; margin: 10px 0; }}
+  p {{ color: #555; font-size: 13px; }}
+  .noprint {{ display: none; }}
+  @media screen {{ .noprint {{ display: block; color: #999; font-size: 12px; }} }}
+</style></head>
+<body onload="window.print()">
+<h1>{nom_sure}</h1>
+<img src="{data_uri}" alt="QR code de {nom_sure}">
+<p>Scannez ce code avec la caméra du téléphone pour lancer « {nom_sure} ».</p>
+<p style="font-size: 11px">{url_sure}</p>
+<p class="noprint">Si le dialogue d'impression ne s'est pas ouvert,
+appuyez sur Ctrl+P.</p>
+</body></html>"""
+            sans_risque = "".join(
+                c if c.isalnum() or c in "._-" else "_" for c in nom) or "action"
+            chemin = Path(tempfile.gettempdir()) / f"Ziskbit-QR-{sans_risque}.html"
+            chemin.write_text(page, encoding="utf-8")
+            os.startfile(str(chemin))
+            self._statut(f"QR de « {nom} » prêt à imprimer "
+                         "(le dialogue s'ouvre dans le navigateur).")
+        except Exception as exc:
+            self._statut(f"Impression du QR impossible : {exc}")
 
     def _qr_photo(self, url: str):
         if qrcode is None or ImageTk is None:
