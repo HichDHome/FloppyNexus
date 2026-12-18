@@ -32,6 +32,7 @@ from pathlib import Path
 
 import psutil
 import tkinter as tk
+from PIL import Image, ImageDraw, ImageTk
 
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -157,43 +158,63 @@ def arrondi(canvas, x1, y1, x2, y2, rayon, **kwargs):
 
 
 class Jauge:
-    """Arc de progression 270° avec valeur et libellé."""
+    """Arc de progression 270°, rendu PIL antialiasé (le Canvas tkinter
+    pixelise), anneau et texte parfaitement concentriques."""
+
+    LARGEUR_TRAIT = 9
+    RAYON = 36
+    SUR_ECHANTILLONNAGE = 4
+    ANGLE_DEBUT = 130            # ouverture symétrique vers le bas
+    AMPLITUDE = 280
 
     def __init__(self, canvas, cx, cy, titre):
         self.canvas = canvas
         self.cx, self.cy = cx, cy
-        self.r = 36
         self.titre = titre
-        self.valeur = None
-        self.base = 130            # angle de départ (0° = 3 h)
-        self.amplitude = 280
-        rayon = self.r
-        self.id_piste = canvas.create_arc(
-            cx - rayon, cy - rayon, cx + rayon, cy + rayon,
-            start=self.base, extent=self.amplitude, style="arc",
-            outline=LINE, width=9)
-        self.id_valeur_arc = canvas.create_arc(
-            cx - rayon, cy - rayon, cx + rayon, cy + rayon,
-            start=self.base, extent=0.01, style="arc",
-            outline=ACCENT, width=9)
+        self.derniere_valeur = None
+        self.derniere_image = None      # référence PhotoImage (anti-GC)
+        cote = 2 * (self.RAYON + self.LARGEUR_TRAIT // 2 + 2)
+        self.cote = cote
+        self.id_anneau = canvas.create_image(cx, cy, image="")
         self.id_texte = canvas.create_text(
             cx, cy, text="—", font=("Segoe UI Semibold", 15), fill=TEXT)
         self.id_titre = canvas.create_text(
-            cx, cy + rayon + 14, text=titre,
+            cx, cy + self.RAYON + 16, text=titre,
             font=("Segoe UI", 10), fill=MUTED)
 
+    def _rendre(self, valeur, couleur):
+        """Dessine l'anneau à 4x puis réduit (antialiasing)."""
+        ech = self.SUR_ECHANTILLONNAGE
+        cote = self.cote * ech
+        img = Image.new("RGBA", (cote, cote), (0, 0, 0, 0))
+        dessin = ImageDraw.Draw(img)
+        marge = (self.LARGEUR_TRAIT // 2 + 2) * ech
+        boite = (marge, marge, cote - marge, cote - marge)
+        fin = self.ANGLE_DEBUT + self.AMPLITUDE
+        dessin.arc(boite, self.ANGLE_DEBUT, fin,
+                   fill=LINE, width=self.LARGEUR_TRAIT * ech)
+        if valeur > 0:
+            dessin.arc(boite, self.ANGLE_DEBUT,
+                       self.ANGLE_DEBUT + max(1.0, self.AMPLITUDE * valeur / 100.0),
+                       fill=couleur, width=self.LARGEUR_TRAIT * ech)
+        img = img.resize((self.cote, self.cote), Image.LANCZOS)
+        self.derniere_image = ImageTk.PhotoImage(img)
+        self.canvas.itemconfigure(self.id_anneau, image=self.derniere_image)
+
     def mettre(self, valeur, sous_texte=None):
-        self.valeur = valeur
         if valeur is None:
+            if self.derniere_valeur is not None:
+                self._rendre(0, LINE)
+                self.derniere_valeur = None
             self.canvas.itemconfigure(self.id_texte, text="—", fill=MUTED)
-            self.canvas.itemconfigure(self.id_valeur_arc, extent=0.01)
         else:
-            couleur = ACCENT if valeur < 85 else DANGER
+            if (self.derniere_valeur is None
+                    or abs(valeur - self.derniere_valeur) >= 1.0):
+                couleur = ACCENT if valeur < 85 else DANGER
+                self._rendre(valeur, couleur)
+                self.derniere_valeur = valeur
             self.canvas.itemconfigure(self.id_texte,
                                       text="%d%%" % round(valeur), fill=TEXT)
-            self.canvas.itemconfigure(self.id_valeur_arc,
-                                      extent=max(0.01, self.amplitude * valeur / 100.0),
-                                      outline=couleur)
         if sous_texte is not None:
             self.canvas.itemconfigure(self.id_titre,
                                       text="%s  %s" % (self.titre, sous_texte))
@@ -239,9 +260,9 @@ class Panneau:
         self.cond_chargee = None
 
         # Jauges
-        self.jauge_cpu = Jauge(self.canvas, 120, 190, "CPU")
-        self.jauge_ram = Jauge(self.canvas, 250, 190, "RAM")
-        self.jauge_gpu = Jauge(self.canvas, 380, 190, "GPU")
+        self.jauge_cpu = Jauge(self.canvas, 190, 195, "CPU")
+        self.jauge_ram = Jauge(self.canvas, 380, 195, "RAM")
+        self.jauge_gpu = Jauge(self.canvas, 570, 195, "GPU")
 
         # Pastilles services
         self.pastille_ids = {}
@@ -380,28 +401,48 @@ class Panneau:
         if hwnd:
             ctypes.windll.user32.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0013)
 
+    PERIODE_METEO_MS = 70       # 32 frames interpolées x 70 ms ≈ 2,2 s / cycle
+
     def _meteo(self, cond):
-        """Charge les 8 frames de la condition et anime l'icône."""
+        """Charge la condition et anime l'icône en fondu enchaîné : les 8
+        frames sources sont interpolées par PIL (4 étapes entre chaque),
+        ce qui donne 32 images jouées à 70 ms — beaucoup plus fluide que
+        les 8 frames sèches de Rainmeter."""
         if cond != self.cond_chargee:
             self.cond_chargee = cond
             self.frames_meteo = ()
+            self.frame_courant = 0
             if cond:
                 dossier = DOSSIER_ICONES / cond
-                frames = []
+                sources = []
                 for i in range(8):
                     try:
-                        frames.append(tk.PhotoImage(
-                            file=str(dossier / ("%d.png" % i))))
-                    except tk.TclError:
+                        sources.append(Image.open(
+                            str(dossier / ("%d.png" % i))).convert("RGBA"))
+                    except (OSError, ValueError):
                         break
-                self.frames_meteo = tuple(frames)
+                if len(sources) >= 2:
+                    etapes = 4
+                    frames = []
+                    for i in range(len(sources)):
+                        a = sources[i]
+                        b = sources[(i + 1) % len(sources)]
+                        for t in range(etapes):
+                            frames.append(ImageTk.PhotoImage(
+                                Image.blend(a, b, t / etapes)))
+                    self.frames_meteo = tuple(frames)
+                elif sources:
+                    self.frames_meteo = tuple(
+                        ImageTk.PhotoImage(img) for img in sources)
         if not self.frames_meteo:
             self.canvas.itemconfigure(self.id_meteo_img, image="")
+            self.racine.after(1000, lambda: self._meteo(self.cond_chargee))
             return
         self.frame_courant = (self.frame_courant + 1) % len(self.frames_meteo)
         self._image_courante = self.frames_meteo[self.frame_courant]
         self.canvas.itemconfigure(self.id_meteo_img, image=self._image_courante)
-        self.racine.after(250, lambda: self._meteo(self.cond_chargee))
+        self.racine.after(self.PERIODE_METEO_MS,
+                          lambda: self._meteo(self.cond_chargee))
 
 
 def main():
