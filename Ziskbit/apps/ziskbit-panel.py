@@ -58,6 +58,9 @@ VERT = "#2e9e6b"
 
 # Couleur-clé : rendue totalement transparente et cliquable à travers.
 TRANSPARENCE = "#010203"
+# Translucide globale du panneau (0-255) : combinée à la couleur-clé via
+# SetLayeredWindowAttributes(LWA_COLORKEY | LWA_ALPHA).
+ALPHA_PANNEAU = 238
 
 LARGEUR = 760
 HAUTEUR = 1164
@@ -503,7 +506,7 @@ class Panneau:
                                 bg=TRANSPARENCE, highlightthickness=0)
         self.canvas.pack()
 
-        arrondi(self.canvas, 2, 2, LARGEUR - 2, HAUTEUR - 2, 20,
+        arrondi(self.canvas, 2, 2, LARGEUR - 2, HAUTEUR - 2, 24,
                 fill=PANEL, outline=LINE)
 
         # Horloge + date
@@ -534,7 +537,7 @@ class Panneau:
         self.pastille_ids = {}
         x = 34
         for nom in PASTILLES:
-            id_fond = arrondi(self.canvas, x, 268, x + 130, 296, 13,
+            id_fond = arrondi(self.canvas, x, 268, x + 130, 296, 14,
                               fill=BG, outline=LINE)
             id_point = self.canvas.create_oval(
                 x + 12, 276, x + 22, 286, fill=MUTED, outline="")
@@ -585,7 +588,7 @@ class Panneau:
                police=14, action=None):
         """Petit carré arrondi avec un glyphe ; l'action rend la tuile
         entière cliquable."""
-        id_fond = arrondi(self.canvas, x, y, x + taille, y + taille, 14,
+        id_fond = arrondi(self.canvas, x, y, x + taille, y + taille, 16,
                           fill=fond, outline="")
         id_glyphe = self.canvas.create_text(
             x + taille / 2, y + taille / 2, text=glyphe,
@@ -597,7 +600,7 @@ class Panneau:
 
     def _pilule(self, x, y, largeur, texte, couleur, action):
         """Bouton pilule plein (fond coloré, texte blanc)."""
-        id_fond = arrondi(self.canvas, x, y, x + largeur, y + 29, 14,
+        id_fond = arrondi(self.canvas, x, y, x + largeur, y + 29, 15,
                           fill=couleur, outline="")
         id_texte = self.canvas.create_text(
             x + largeur / 2, y + 14, text=texte,
@@ -619,7 +622,7 @@ class Panneau:
     def _icone_lampe(self, x, y):
         """Petite lampe dessinée comme le LightDot du skin (tuile 40x40)."""
         c = self.canvas
-        arrondi(c, x, y, x + 40, y + 40, 14, fill="#eef0ff", outline="")
+        arrondi(c, x, y, x + 40, y + 40, 16, fill="#eef0ff", outline="")
         c.create_oval(x + 11.5, y + 6.5, x + 28.5, y + 23.5,
                       fill=ACCENT, outline="")
         c.create_rectangle(x + 15, y + 21, x + 25, y + 29,
@@ -642,10 +645,19 @@ class Panneau:
         self._carte_midi()
         self._carte_stockage()
         self._carte_fiches()
+        self._carte_outils()
+
+        # Note de version discrète, en bas à droite (comme le skin).
+        version, datemaj = self._lire_version()
+        etiquette = "Ziskbit %s — %s" % (version, datemaj) if version \
+            else "Ziskbit"
+        self.canvas.create_text(
+            LARGEUR - 26, HAUTEUR - 14, anchor="e", text=etiquette,
+            font=("Segoe UI", 8), fill=MUTED)
 
     def _carte_eclairage(self):
         y = self.Y1
-        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 132, 20,
+        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
         self._icone_lampe(self.XL + 17, y + 18)
         self._titre_carte(self.XL, y, "Éclairage",
@@ -655,7 +667,7 @@ class Panneau:
 
     def _carte_climat(self):
         y = self.Y1
-        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 20,
+        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
         self._tuile(self.XR + 17, y + 18, "❄", TEAL, "#e6f6f7")
         self._titre_carte(self.XR, y, "Climatisation",
@@ -665,7 +677,7 @@ class Panneau:
 
     def _carte_camera(self):
         y = self.Y1 + 152
-        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 132, 20,
+        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
         self._tuile(self.XL + 17, y + 18, "◉", ACCENT, "#ebf2fa")
         self._titre_carte(self.XL, y, "Caméra IP",
@@ -680,7 +692,7 @@ class Panneau:
 
     def _carte_lanceur(self):
         y = self.Y1 + 152
-        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 20,
+        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
         self._tuile(self.XR + 17, y + 18, "▣", OR, "#f7f1e7")
         self._titre_carte(self.XR, y, "Lanceur",
@@ -693,7 +705,7 @@ class Panneau:
 
     def _carte_c411(self):
         y = self.Y1 + 304
-        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 148, 20,
+        arrondi(self.canvas, self.XL, y, self.XL + 340, y + 148, 24,
                 fill=PANEL, outline=LINE)
         self._tuile(self.XL + 17, y + 18, "≡", TEAL, "#e8f4f0")
         self._titre_carte(self.XL, y, "Surveillance C411",
@@ -704,10 +716,40 @@ class Panneau:
             self.XL + 71, y + 116, anchor="w", text="—",
             font=("Segoe UI", 9), fill=MUTED)
 
+    def _icone_telephone(self, x, y, action=None):
+        """Tuile 40×40 : smartphone dessiné (corps accent, écran en creux)."""
+        c = self.canvas
+        ids = [arrondi(c, x, y, x + 40, y + 40, 16,
+                       fill="#e8ecfd", outline=""),
+               arrondi(c, x + 13, y + 6, x + 27, y + 34, 4,
+                       fill=ACCENT, outline=""),
+               arrondi(c, x + 15, y + 10, x + 25, y + 27, 2,
+                       fill="#e8ecfd", outline=""),
+               c.create_oval(x + 18.5, y + 29.5, x + 21.5, y + 32.5,
+                             fill="#e8ecfd", outline="")]
+        if action:
+            self._cible(ids, action)
+
+    def _icone_photo(self, x, y, action=None):
+        """Tuile 40×40 : appareil photo dessiné (corps teal, objectif)."""
+        c = self.canvas
+        ids = [arrondi(c, x, y, x + 40, y + 40, 16,
+                       fill="#e4f0ee", outline=""),
+               c.create_rectangle(x + 14, y + 10, x + 26, y + 15,
+                                  fill=TEAL, outline=""),
+               arrondi(c, x + 7, y + 13, x + 33, y + 31, 4,
+                       fill=TEAL, outline=""),
+               c.create_oval(x + 15, y + 17, x + 25, y + 27,
+                             fill="#e4f0ee", outline=""),
+               c.create_oval(x + 17.5, y + 19.5, x + 22.5, y + 24.5,
+                             fill=TEAL, outline="")]
+        if action:
+            self._cible(ids, action)
+
     def _carte_midi(self):
         y = self.Y1 + 468
         x = self.XL
-        arrondi(self.canvas, x, y, x + 340, y + 320, 20,
+        arrondi(self.canvas, x, y, x + 340, y + 320, 24,
                 fill=PANEL, outline=LINE)
         self._tuile(x + 17, y + 18, "♪", VIOLET, "#f0eefa")
         self.id_midi_sub = self._titre_carte(
@@ -752,7 +794,7 @@ class Panneau:
 
     def _badge_appareil(self, x, y, appareil):
         """Badge M-Audio : 4 pastilles carrées, violet si actif."""
-        ids = [arrondi(self.canvas, x, y, x + 40, y + 40, 14,
+        ids = [arrondi(self.canvas, x, y, x + 40, y + 40, 16,
                        fill="#edeff4", outline="")]
         for (dx, dy) in ((10, 10), (21, 10), (10, 21), (21, 21)):
             ids.append(self.canvas.create_rectangle(
@@ -763,7 +805,7 @@ class Panneau:
 
     def _badge_arturia(self, x, y, appareil):
         """Badge Arturia : petit clavier, violet si actif."""
-        ids = [arrondi(self.canvas, x, y, x + 40, y + 40, 14,
+        ids = [arrondi(self.canvas, x, y, x + 40, y + 40, 16,
                        fill="#edeff4", outline="")]
         ids.append(self.canvas.create_rectangle(
             x + 7, y + 11, x + 33, y + 29, fill="#ffffff",
@@ -778,14 +820,15 @@ class Panneau:
     def _carte_stockage(self):
         y = self.Y1 + 304
         x = self.XR
-        ids_carte = [arrondi(self.canvas, x, y, x + 340, y + 258, 20,
+        ids_carte = [arrondi(self.canvas, x, y, x + 340, y + 258, 24,
                              fill=PANEL, outline=LINE)]
         self._tuile(x + 17, y + 18, "▤", "#646e96", "#eef0fa")
         self._titre_carte(x, y, "Gestion réseau", "Disques réseau et locaux")
-        self._tuile(x + 235, y + 18, "☎", ACCENT, "#e8ecfd", taille=40,
-                    action=lambda: self._lancer_module("telephone-assistant"))
-        self._tuile(x + 283, y + 18, "❖", TEAL, "#e4f0ee", taille=40,
-                    action=lambda: self._lancer_module("photos"))
+        self._icone_telephone(x + 235, y + 18,
+                              action=lambda: self._lancer_module(
+                                  "telephone-assistant"))
+        self._icone_photo(x + 283, y + 18,
+                          action=lambda: self._lancer_module("photos"))
         self.id_net = self.canvas.create_text(
             x + 17, y + 232, anchor="w", text="",
             font=("Segoe UI", 9), fill=MUTED)
@@ -794,7 +837,7 @@ class Panneau:
 
     def _carte_fiches(self):
         y = self.Y1 + 582
-        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 20,
+        arrondi(self.canvas, self.XR, y, self.XR + 340, y + 132, 24,
                 fill=PANEL, outline=LINE)
         self._tuile(self.XR + 17, y + 18, "Ψ", TEAL, "#e4f0ee")
         self._titre_carte(self.XR, y, "Fiches-révision",
@@ -808,6 +851,66 @@ class Panneau:
         self._pilule(self.XR + 71, y + 75, 130, "Ouvrir les fiches  ›",
                      TEAL, lambda: self._lancer_python(
                          FICHES_REVISION / "interface.py"))
+
+    def _carte_outils(self):
+        """Outils rapides (comme le bas du skin Rainmeter) : une rangée
+        de tuiles discrètes, alignées à droite ; l'étiquette devient le
+        nom de l'outil au survol."""
+        y = self.Y1 + 736          # 1092 : sous la carte Fiches-révision
+        self.id_outils_titre = self.canvas.create_text(
+            self.XR + 340, 1078, anchor="e", text="OUTILS RAPIDES",
+            font=("Segoe UI Semibold", 8), fill=MUTED)
+        outils = (
+            ("⚙", "configuration", "Configuration"),
+            ("✚", "setup", "Préparer les appareils"),
+            ("▤", "log", "Journal"),
+            ("?", "tutoriels", "Tutoriels"),
+            ("▣", "ziskbit", "Lanceur"),
+            ("❐", "captures", "Dossier des captures"),
+        )
+        x = LARGEUR - 28 - (6 * 44 + 5 * 12)
+        for glyphe, module, astuce in outils:
+            ids = self._tuile(x, y, glyphe, ACCENT, "#e8ecfd", taille=44,
+                              police=15,
+                              action=lambda m=module: self._lancer_module(m))
+            for identifiant in ids:
+                self.canvas.tag_bind(identifiant, "<Enter>",
+                                     lambda e, t=astuce: self.canvas.itemconfigure(
+                                         self.id_outils_titre, text=t))
+                self.canvas.tag_bind(identifiant, "<Leave>",
+                                     lambda e: self.canvas.itemconfigure(
+                                         self.id_outils_titre,
+                                         text="OUTILS RAPIDES"))
+            x += 44 + 12
+
+    def _lire_version(self):
+        """Version et date affichées en bas à droite : lues dans les
+        [Variables] du skin déployé (source unique, mise à jour par le
+        même bump que Rainmeter). Repli : l'ini du dépôt, puis « — »."""
+        candidats = [
+            DOSSIER_SKIN / "ZiskbitPanel.ini",
+            Path(__file__).parents[2] / "rainmeter" / "ZiskbitPanel.ini",
+        ]
+        for ini in candidats:
+            try:
+                brut = ini.read_bytes().decode("utf-16-le")
+            except (OSError, UnicodeDecodeError):
+                continue
+            vars_txt = {}
+            dans_variables = False
+            for ligne in brut.splitlines():
+                ligne = ligne.strip()
+                if ligne.startswith("["):
+                    dans_variables = (ligne.lower() == "[variables]")
+                    continue
+                if dans_variables and "=" in ligne:
+                    cle, valeur = ligne.split("=", 1)
+                    vars_txt[cle.strip()] = valeur.strip()
+            version = vars_txt.get("Version", "")
+            datemaj = vars_txt.get("DateMAJ", "")
+            if version or datemaj:
+                return version, datemaj
+        return "", ""
 
     # --- actions des cartes ---
     def _lancer_module(self, module):
@@ -915,13 +1018,7 @@ class Panneau:
             m = dict(ETAT.midi)
         if not m:
             return
-        # Sous-titre : banque · profil (changé seulement si différent)
-        banque, profil = m.get("banque", ""), m.get("profil", "")
-        sous = " · ".join(partie for partie in (banque, profil) if partie) \
-            if (banque or profil) else "Volet MIDI : banques et profils"
-        if sous != getattr(self, "_midi_sub_txt", None):
-            self._midi_sub_txt = sous
-            self.canvas.itemconfigure(self.id_midi_sub, text=sous)
+        # Sous-titre fixe (banque/profil jugés inutiles ici).
         # Badges appareils (changés seulement si l'état change)
         actif_m, actif_a = m.get("maudio") == "1", m.get("arturia") == "1"
         if (actif_m, actif_a) != getattr(self, "_etat_badges", None):
@@ -1028,6 +1125,13 @@ class Panneau:
     def _hwnd(self):
         return ctypes.windll.user32.GetParent(self.racine.winfo_id())
 
+    def _appliquer_alpha(self):
+        """Translucide globale (mode --dessus : sans la boucle _fond_bureau)."""
+        hwnd = self._hwnd()
+        if hwnd:
+            ctypes.windll.user32.SetLayeredWindowAttributes(
+                hwnd, 0x020301, ALPHA_PANNEAU, 0x1 | 0x2)
+
     def _fond_bureau(self):
         """Envoie la fenêtre tout au fond, sans jamais voler le focus."""
         hwnd = self._hwnd()
@@ -1039,6 +1143,10 @@ class Panneau:
         style = user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
         user32.SetWindowLongPtrW(
             hwnd, GWL_EXSTYLE, style | 0x08000000 | 0x00000080)  # NOACTIVATE|TOOLWINDOW
+        # Translucide globale : l'attribut -transparentcolor de tkinter pose
+        # déjà LWA_COLORKEY ; on y ajoute LWA_ALPHA (fond + couleur-clé).
+        user32.SetLayeredWindowAttributes(
+            hwnd, 0x020301, ALPHA_PANNEAU, 0x1 | 0x2)
         user32.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0013)  # HWND_BOTTOM|NOMOVE|NOSIZE|NOACTIVATE
         self.racine.after(5000, self._fond_bureau)
 
@@ -1157,9 +1265,10 @@ def main():
     except Exception:
         pass
     racine = tk.Tk()
-    Panneau(racine, essai_au_dessus=essai_au_dessus)
+    panneau = Panneau(racine, essai_au_dessus=essai_au_dessus)
     if essai_au_dessus:
         racine.attributes("-topmost", True)
+        racine.after(400, panneau._appliquer_alpha)
     threading.Thread(target=boucle_mesures, daemon=True).start()
     threading.Thread(target=boucle_midi, daemon=True).start()
     racine.mainloop()
