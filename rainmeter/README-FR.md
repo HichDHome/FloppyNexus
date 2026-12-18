@@ -25,6 +25,10 @@ La carte **Surveillance C411** ouvre la **fenêtre de bureau C411** (état du mo
 
 À côté de la date, le panneau affiche la **température et un picto** (☀ éclaircies ☁ 🌫 🌧 ❄ ⛈) du moment, servis par le service de stockage (`/meteo`, Open-Meteo — sans clé API, rafraîchi toutes les 10 minutes). Réglage : bouton **⚙ Configuration** du panneau (ou menu de l'icône du Lanceur) → section **Météo** → code postal → choisir sa commune. Rien ne s'affiche tant qu'aucune commune n'est choisie.
 
+## Nouveautés v1.16.32
+
+- **Bascule Ko/s → Mo/s réparée** : la v1.16.31 n'activait jamais la bascule — les conditions modernes `IfCondition` ne s'exécutent pas avec ce build Rainmeter (4.5.28). Remplacement par les conditions historiques `IfAboveValue`/`IfBelowValue` (même seuil : 5000 Ko/s), testé et fonctionnel.
+
 ## Nouveautés v1.16.31
 
 - **Débit réseau en Mo/s dès 5000 Ko/s** : l'indicateur ↓/↑ de la carte Gestion réseau bascule automatiquement en Mo/s lorsque le débit total atteint 5000 Ko/s (le seuil précédent, 1 Go/s, n'était jamais atteint).
