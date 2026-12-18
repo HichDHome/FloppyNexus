@@ -64,6 +64,30 @@ CANDIDATES = [
 WHITES    = {"travail": (90, 80), "normal": (100, 50)}   # (luminosite %, temperature %)
 PAUSE_RGB = (60, 200, 120)
 
+# Préférences utilisateur (Paramètres → Appareils → Éclairage) :
+# %LOCALAPPDATA%\Ziskbit\lampe.json écrase les préréglages ci-dessus
+# et l'état appliqué au démarrage. Fichier optionnel, relu à chaque
+# lancement de lampe.py (une commande = un processus, donc à chaud).
+LAMPE_PREFS = {}
+try:
+    _PREFS_FILE = os.path.join(
+        os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
+        "Ziskbit", "lampe.json")
+    with open(_PREFS_FILE, "r", encoding="utf-8") as _f:
+        _prefs = json.load(_f)
+    if isinstance(_prefs, dict):
+        LAMPE_PREFS = _prefs
+except (OSError, ValueError):
+    pass
+
+for _nom, _valeurs in (LAMPE_PREFS.get("blancs") or {}).items():
+    if _nom in WHITES and isinstance(_valeurs, (list, tuple)) and len(_valeurs) == 2:
+        try:
+            WHITES[_nom] = (max(0, min(100, int(_valeurs[0]))),
+                            max(0, min(100, int(_valeurs[1]))))
+        except (TypeError, ValueError):
+            pass
+
 TUYA_DIR     = os.path.join(os.path.expanduser("~"), "tuya")
 DEVICES_FILE = os.path.join(TUYA_DIR, "devices.json")
 PROTO_FILE   = os.path.join(TUYA_DIR, "lampe_proto.json")
@@ -455,7 +479,17 @@ def toute_luminosite(niveau, connections=None):
 
 # Derniers réglages connus, pour combiner les paramètres entre eux (la
 # saturation s'applique à la teinte choisie au knob « couleur », etc.).
-ETAT_LUMIERE = {"luminosite": 70, "temperature": 50, "hue": 0, "sat": 100}
+# Luminosité/température de départ : réglées dans Paramètres (lampe.json).
+def _valeur_demarrage(cle, defaut):
+    try:
+        return max(0, min(100, int((LAMPE_PREFS.get("demarrage") or {}).get(cle, defaut))))
+    except (TypeError, ValueError):
+        return defaut
+
+
+ETAT_LUMIERE = {"luminosite": _valeur_demarrage("luminosite", 70),
+                "temperature": _valeur_demarrage("temperature", 50),
+                "hue": 0, "sat": 100}
 
 
 def appliquer_lumiere(parametre, valeur, connections=None):
