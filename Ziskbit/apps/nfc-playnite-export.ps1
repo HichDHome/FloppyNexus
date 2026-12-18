@@ -34,29 +34,52 @@ if (-not (Test-Path -LiteralPath $fichierJeux)) {
     Ecrire-Erreur "Base Playnite introuvable : $fichierJeux"
 }
 
-function Ouvrir-Biblio([string]$fichier) {
-    $cs = New-Object LiteDB.ConnectionString("Filename=$fichier;ReadOnly=true")
+# --- copie de travail -----------------------------------------------------
+# On ne lit JAMAIS la base de Playnite en place : une copie temporaire
+# evite tout contact entre LiteDB et Playnite (verrous, ecriture), meme
+# si Playnite tourne. Les copies sont supprimees a la fin.
+$travail = Join-Path $env:TEMP ("PlayniteExport-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $travail -Force | Out-Null
+foreach ($nom in @('games.db', 'ageratings.db', 'sources.db')) {
+    $src = Join-Path $baseBiblio $nom
+    if (Test-Path -LiteralPath $src) {
+        try {
+            Copy-Item -LiteralPath $src -Destination (Join-Path $travail $nom) -Force
+        } catch {
+            Nettoyer-Travail
+            Ecrire-Erreur "Copie de $nom impossible : Playnite refuse l'acces. Ferme Playnite puis relance l'export. ($($_.Exception.Message))"
+        }
+    }
+}
+
+function Nettoyer-Travail {
+    Remove-Item -LiteralPath $travail -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+function Ouvrir-Biblio([string]$nom) {
+    $cs = New-Object LiteDB.ConnectionString("Filename=$(Join-Path $travail $nom);ReadOnly=true")
     return New-Object LiteDB.LiteDatabase($cs)
 }
 
 try {
-    $dbJeux = Ouvrir-Biblio $fichierJeux
+    $dbJeux = Ouvrir-Biblio 'games.db'
 } catch {
-    Ecrire-Erreur "La base Playnite est occupee : ferme Playnite puis relance l'export. ($($_.Exception.Message))"
+    Nettoyer-Travail
+    Ecrire-Erreur "La copie de la base Playnite est illisible : relance l'export (relance aussi Playnite une fois s'il restait des restes d'un arret brutal). ($($_.Exception.Message))"
 }
 
 # --- correspondances nom -> GUID ----------------------------------------
 $pegis = @{}
 $sources = @{}
 try {
-    $dbAges = Ouvrir-Biblio (Join-Path $baseBiblio 'ageratings.db')
+    $dbAges = Ouvrir-Biblio 'ageratings.db'
     foreach ($d in $dbAges.GetCollection('AgeRating').FindAll()) {
         $pegis[$d.AsDocument['_id'].AsGuid.ToString()] = $d.AsDocument['Name'].AsString
     }
 } catch { Write-Output '' | Out-Null }   # classifications absentes : pas grave
 
 try {
-    $dbSources = Ouvrir-Biblio (Join-Path $baseBiblio 'sources.db')
+    $dbSources = Ouvrir-Biblio 'sources.db'
     foreach ($d in $dbSources.GetCollection('GameSource').FindAll()) {
         $sources[$d.AsDocument['_id'].AsGuid.ToString()] = $d.AsDocument['Name'].AsString
     }
@@ -109,4 +132,9 @@ foreach ($d in $dbJeux.GetCollection('Game').FindAll()) {
 }
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+# fermer les bases avant de supprimer les copies
+foreach ($db in @($dbJeux, $dbAges, $dbSources)) {
+    if ($db) { try { $db.Dispose() } catch { Write-Output '' | Out-Null } }
+}
+Nettoyer-Travail
 $jeux | ConvertTo-Json -Depth 2 -Compress
