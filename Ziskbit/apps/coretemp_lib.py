@@ -51,7 +51,7 @@ def _declarer(kernel32):
 
 def lire_infos_coretemp():
     """Infos Core Temp : {'nom', 'temperature' (max des cœurs, °C), 'mhz',
-    'coeurs'} ; None si Core Temp est absent ou muet."""
+    'coeurs', 'puissance' (W)} ; None si Core Temp est absent ou muet."""
     kernel32 = ctypes.windll.kernel32
     _declarer(kernel32)
     h_map = h_vue = None
@@ -76,11 +76,17 @@ def lire_infos_coretemp():
         mhz = data.f_cpu_speed
         if not (mhz == mhz and 0 < mhz < 10000):
             mhz = 0
+        puissance = 0
+        if data.uc_power_supported:
+            w = data.f_power[0]
+            if w == w and 0 < w < 1000:
+                puissance = int(round(w))
         return {
             "nom": data.s_cpu_name.decode(errors="replace").strip("\x00 "),
             "temperature": int(round(temperature)),
             "mhz": int(round(mhz)),
             "coeurs": nb,
+            "puissance": puissance,
         }
     except Exception:
         return None

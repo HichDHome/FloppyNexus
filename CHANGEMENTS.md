@@ -1,5 +1,19 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — LibreHardwareMonitor abandonné : Core Temp + nvidia-smi + WMI natif
+
+- **Plus aucune dépendance à LibreHardwareMonitor** dans le code Python :
+  `stockage-service.py` et `lcd-soeyi.py` lisent le CPU via **Core Temp**
+  (température max des cœurs, fréquence, puissance — lecture `coretemp_lib.py`),
+  le GPU via **nvidia-smi**, et l'usage CPU, la RAM et le réseau via le
+  **WMI Windows natif** (compteurs PerfOS, GlobalMemoryStatusEx). Le repli
+  zones thermiques ACPI pour le CPU est conservé.
+- L'application LHM est arrêtée (**48,7 Mo libérés**) ; la tâche planifiée
+  « Ziskbit - LibreHardwareMonitor » reste à supprimer (nécessite élévation).
+- Le skin Rainmeter, officiellement abandonné, n'a plus de dépendance LHM
+  à porter dans le code Python.
+
+
 ## 18 décembre 2026 — Température CPU enfin lisible : Core Temp en source
 
 - **Nouvelle librairie `apps/coretemp_lib.py`** : lit la mémoire partagée

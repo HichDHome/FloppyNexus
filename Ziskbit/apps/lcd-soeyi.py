@@ -4,8 +4,9 @@
 Ziskbit remplace l'application MARS GAMING (LCD-CS.exe) pour piloter l'écran
 du boîtier : un thread écrit une fois par seconde le rapport HID de 65 octets
 que l'écran décode (températures, fréquence CPU, puissances). Les mesures
-viennent de LibreHardwareMonitor (WMI, comme pour le skin) et de nvidia-smi.
-Aucune dépendance : accès USB direct via ctypes (SetupAPI + hid.dll + WriteFile).
+viennent de Core Temp (CPU), de nvidia-smi (GPU) et du WMI Windows natif
+(usage CPU, RAM, réseau). Aucune dépendance : accès USB direct via ctypes
+(SetupAPI + hid.dll + WriteFile).
 
 Pour que l'écran reste à Ziskbit, l'autostart du logiciel du constructeur
 (tâche planifiée « SoeyiAutomaticStartTask » qui lance LCD-CS.exe) doit rester
@@ -42,7 +43,6 @@ VID = 0x5131
 PID = 0x2007
 INTERVALLE_ECRITURE = 1.0
 INTERVALLE_MESURES = 5.0
-TACHE_LHM = "Ziskbit - LibreHardwareMonitor"
 FICHIER_LOG = os.path.join(
     os.environ.get("TEMP", os.path.expanduser("~")), "ziskbit-lcd-soeyi.log"
 )
@@ -73,7 +73,6 @@ CONFIG_DEFAUT = {"actif": True, "haut": "cpu_temp", "quatre": "cpu_mhz", "bas": 
 
 _stop = threading.Event()
 _verrou_relance = threading.Lock()
-_derniere_relance_lhm = 0.0
 _verrou_etat = threading.Lock()
 _etat = {"connecte": False, "ecriture_ok": True, "derniere": "", "mesures": {}, "config": dict(CONFIG_DEFAUT)}
 
@@ -252,7 +251,7 @@ def ecrire_trame(handle, trame: bytes) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Mesures (LibreHardwareMonitor via WMI + nvidia-smi)
+# Mesures (Core Temp + nvidia-smi + WMI Windows natif)
 # ---------------------------------------------------------------------------
 
 def _clampler(valeur: int, maximum: int) -> int:
@@ -261,20 +260,44 @@ def _clampler(valeur: int, maximum: int) -> int:
     return min(valeur, maximum)
 
 
-def _lire_lhm() -> dict:
-    """Tous les capteurs utiles en UNE requête WMI + débit réseau."""
+def _lire_systeme() -> dict:
+    """Mesures système de base, sans LibreHardwareMonitor.
+
+    CPU : Core Temp (température max des cœurs, fréquence, puissance).
+    GPU : nvidia-smi, appelé dans lire_mesures. Usage CPU, RAM et réseau :
+    WMI Windows natif. Renvoie le dictionnaire de mesures de base.
+    """
     mesures = {
         "cpu_temp": -1, "cpu_mhz": 0, "cpu_w": 0, "cpu_usage": -1,
         "gpu_temp": -1, "gpu_mhz": 0, "gpu_w": 0, "gpu_usage": -1,
         "ram_usage": -1, "ram_mo": 0, "fan_rpm": 0,
-        "net_down": 0.0, "net_up": 0.0, "lhm_ok": False,
+        "net_down": 0.0, "net_up": 0.0,
     }
+    # Core Temp : température, fréquence et puissance CPU.
+    if lire_infos_coretemp:
+        try:
+            infos = lire_infos_coretemp()
+        except Exception:
+            infos = None
+        if infos:
+            if infos.get("temperature", -1) > 0:
+                mesures["cpu_temp"] = infos["temperature"]
+            if infos.get("mhz", 0) > 0:
+                mesures["cpu_mhz"] = infos["mhz"]
+            if infos.get("puissance", 0) > 0:
+                mesures["cpu_w"] = infos["puissance"]
+    # RAM via GlobalMemoryStatusEx (aussi ram_mo).
+    total, utilise = _ram_totale_utilisee_mo()
+    if total > 0:
+        mesures["ram_mo"] = utilise
+        mesures["ram_usage"] = int(round(utilise * 100 / total))
+    # WMI Windows natif : usage CPU (_Total) et compteurs réseau.
     requete = (
         "$ErrorActionPreference='SilentlyContinue';"
-        "Get-CimInstance -Namespace root\\LibreHardwareMonitor -ClassName Sensor | "
-        "ForEach-Object { \"{0}|{1}|{2}\" -f $_.SensorType,$_.Name,$_.Value };"
-        "Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface | "
-        "ForEach-Object { \"NET|{0}|{1}\" -f $_.BytesReceivedPersec,$_.BytesSentPersec }"
+        "Get-CimInstance -ClassName Win32_PerfFormattedData_PerfOS_Processor "
+        "-Filter \"Name='_Total'\" | ForEach-Object { 'CPU|{0}' -f $_.PercentProcessorTime };"
+        "Get-CimInstance -ClassName Win32_PerfFormattedData_Tcpip_NetworkInterface | "
+        "ForEach-Object { 'NET|{0}|{1}' -f $_.BytesReceivedPersec,$_.BytesSentPersec }"
     )
     try:
         sortie = subprocess.run(
@@ -283,74 +306,25 @@ def _lire_lhm() -> dict:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         ).stdout
     except Exception:
-        return mesures
-
-    prio_cpu = 0
+        sortie = ""
     for ligne in sortie.splitlines():
-        morceaux = ligne.split("|", 2)
-        if len(morceaux) != 3:
-            continue
-        type_capteur, nom, brut = morceaux
-        try:
-            # PowerShell en locale FR écrit les décimales avec une virgule.
-            valeur = float(brut.replace(",", "."))
-        except ValueError:
-            continue
-        # NaN et infinis (capteurs AMD non lus en WMI) : int() planterait.
-        if not -1e30 < valeur < 1e30:
-            continue
-        valeur = int(round(valeur))
-        n = nom.lower()
-        if type_capteur == "Temperature":
-            if "gpu" in n:
-                if mesures["gpu_temp"] < 0 and "memory" not in n and "hot spot" not in n:
-                    mesures["gpu_temp"] = valeur
-            elif "cpu package" in n and prio_cpu < 3:
-                mesures["cpu_temp"], prio_cpu = valeur, 3
-            elif "tctl" in n and prio_cpu < 2:
-                mesures["cpu_temp"], prio_cpu = valeur, 2
-            elif "cpu" in n and prio_cpu < 2:
-                mesures["cpu_temp"], prio_cpu = valeur, 2
-            elif ("tdie" in n or "ccd" in n) and prio_cpu < 1:
-                mesures["cpu_temp"], prio_cpu = valeur, 1
-        elif type_capteur == "Clock":
-            if "cpu" in n or "core" in n:
-                if "bus" not in n:
-                    mesures["cpu_mhz"] = max(mesures["cpu_mhz"], valeur)
-            elif "gpu" in n and "core" in n:
-                mesures["gpu_mhz"] = max(mesures["gpu_mhz"], valeur)
-        elif type_capteur == "Power":
-            if "gpu" in n:
-                mesures["gpu_w"] = max(mesures["gpu_w"], valeur)
-            elif "package" in n or "cpu" in n:
-                mesures["cpu_w"] = max(mesures["cpu_w"], valeur)
-        elif type_capteur == "Load":
-            if n.startswith("cpu core #") and valeur >= 0:
-                # Pas de capteur « CPU Total » selon les versions : moyenne
-                # des charges par cœur, acquise au fil des lignes.
-                coeur = mesures.get("_cores", [])
-                coeur.append(valeur)
-                mesures["_cores"] = coeur
-                mesures["cpu_usage"] = int(round(sum(coeur) / len(coeur)))
-            elif n == "gpu core" and mesures["gpu_usage"] < 0:
-                mesures["gpu_usage"] = valeur
-            elif n == "memory":
-                mesures["ram_usage"] = valeur
-        elif type_capteur == "Fan":
-            mesures["fan_rpm"] = max(mesures["fan_rpm"], int(valeur))
-        elif morceaux[0] == "NET" and len(morceaux) == 3:
-            # type_capteur est ici « NET » avec nom = octets/s reçus, valeur
-            # = octets/s envoyés (lignes du compteur réseau Windows).
+        morceaux = ligne.split("|")
+        if morceaux[0] == "CPU" and len(morceaux) == 2:
             try:
-                receptions, envois = float(nom), float(brut)
-                # octets/s → Mb/s
+                # PowerShell en locale FR écrit les décimales avec une virgule.
+                valeur = float(morceaux[1].replace(",", "."))
+                if -1e30 < valeur < 1e30 and valeur >= 0:
+                    mesures["cpu_usage"] = int(round(valeur))
+            except ValueError:
+                pass
+        elif morceaux[0] == "NET" and len(morceaux) == 3:
+            # NET|octets/s reçus|octets/s envoyés → Mb/s.
+            try:
+                receptions, envois = float(morceaux[1]), float(morceaux[2])
                 mesures["net_down"] = round(receptions * 8 / 1_000_000, 1)
                 mesures["net_up"] = round(envois * 8 / 1_000_000, 1)
             except ValueError:
                 pass
-    mesures["lhm_ok"] = bool(sortie.strip() and "NET" in sortie)
-    mesures.pop("_cores", None)
-    mesures["ram_mo"] = _ram_utilisee_mo()
     return mesures
 
 
@@ -366,6 +340,17 @@ class _MemoireStatut(ctypes.Structure):
         ("ullAvailVirtual", ctypes.c_ulonglong),
         ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
     ]
+
+
+def _ram_totale_utilisee_mo() -> tuple[int, int]:
+    """(total Mo, utilisé Mo) via GlobalMemoryStatusEx (aucune dépendance)."""
+    statut = _MemoireStatut()
+    statut.dwLength = ctypes.sizeof(_MemoireStatut)
+    if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(statut)):
+        total = int(statut.ullTotalPhys / (1024 * 1024))
+        utilise = int((statut.ullTotalPhys - statut.ullAvailPhys) / (1024 * 1024))
+        return total, utilise
+    return 0, 0
 
 
 def _ram_utilisee_mo() -> int:
@@ -404,48 +389,10 @@ def _lire_nvidia(mesures: dict) -> None:
 
 
 def lire_mesures() -> dict:
-    """Un relevé complet, avec relance de LibreHardwareMonitor si nécessaire."""
-    global _derniere_relance_lhm
-    mesures = _lire_lhm()
-    if not mesures["lhm_ok"]:
-        with _verrou_relance:
-            if time.time() - _derniere_relance_lhm > 600:
-                _derniere_relance_lhm = time.time()
-                relancer = True
-                try:
-                    deja_lance = "LibreHardwareMonitor.exe" in subprocess.run(
-                        ["tasklist", "/fi", "IMAGENAME eq LibreHardwareMonitor.exe"],
-                        capture_output=True, text=True, timeout=10,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                    ).stdout
-                    relancer = not deja_lance
-                except Exception:
-                    pass
-                if relancer:
-                    ecrire_log("LibreHardwareMonitor absent : relance via la tâche planifiée.")
-                    try:
-                        subprocess.run(
-                            ["schtasks", "/run", "/tn", TACHE_LHM],
-                            capture_output=True, timeout=10,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                        )
-                        time.sleep(12)
-                        mesures = _lire_lhm()
-                    except Exception:
-                        pass
+    """Un relevé complet : Core Temp (CPU), nvidia-smi (GPU), WMI Windows
+    natif (usage CPU, RAM, réseau)."""
+    mesures = _lire_systeme()
     _lire_nvidia(mesures)
-    # Core Temp est la référence CPU quand elle tourne (LHM ne lit pas les
-    # Ryzen récents en WMI) : température max des cœurs et fréquence.
-    if lire_infos_coretemp:
-        try:
-            infos = lire_infos_coretemp()
-        except Exception:
-            infos = None
-        if infos:
-            if infos.get("temperature", -1) > 0:
-                mesures["cpu_temp"] = infos["temperature"]
-            if infos.get("mhz", 0) > 0:
-                mesures["cpu_mhz"] = infos["mhz"]
     return mesures
 
 
@@ -566,7 +513,7 @@ def _boucle() -> None:
                         handle = None
                         ecrire_log("Écritures en échec : reconnexion prévue.")
             elif mesures and mesures["cpu_temp"] < 0 and mesures["gpu_temp"] < 0:
-                ecrire_log("Aucune mesure disponible (ni LHM ni nvidia-smi).")
+                ecrire_log("Aucune mesure disponible (ni Core Temp ni nvidia-smi).")
         except Exception as exc:
             ecrire_log(f"Erreur boucle écran : {exc}")
         _stop.wait(INTERVALLE_ECRITURE)
