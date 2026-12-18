@@ -1,0 +1,58 @@
+# Ziskbit — Journal des changements
+
+## 18 décembre 2026 — Sécurité, fiabilité et réactivité
+
+### Vie privée
+
+Ce dépôt ne contient aucune donnée personnelle : les captures publiées sont
+anonymisées, et les fichiers de configuration locaux (`nfc.json`,
+`telephone.json`, `camera.json`) ainsi que les exécutables reconstruits par
+l'installeur sont ignorés par Git.
+
+### Correction : le serveur NFC ne répondait plus (critique)
+
+Depuis le 17/12 14:22, toute requête HTTP vers le serveur NFC (tags NFC et QR
+codes) recevait une connexion vide : le commit qui a transformé la page des
+tags en volet tkinter avait supprimé les fonctions `page()`, `qr_svg()` et
+`page_ecriture()` sans supprimer leurs appels. Les fonctions sont restaurées ;
+les tags refonctionnent.
+
+### Correction : instances fantômes du serveur NFC
+
+Le serveur acceptait plusieurs processus sur le même port (SO_REUSEADDR sous
+Windows) : 4 instances s'étaient empilées au fil des redémarrages, sans erreur
+et avec un routage imprévisible des requêtes. Désormais le port est réservé
+exclusivement (`SO_EXCLUSIVEADDRUSE`) : une deuxième instance refuse de
+démarrer avec un message clair dans `%TEMP%\nfc.log`.
+
+### Correction : disquette reconnue à chaque insertion
+
+La signature d'une disquette incluait le chemin complet de `pythonw.exe` : un
+chemin de Python différent entre la clé et la copie enregistrée faisait
+reconsidérer la disquette comme inconnue (boîte de nommage à chaque insertion,
+lancement bloqué). Le chemin est désormais normalisé dans la signature.
+
+### Réactivité : insertion de disquette → action
+
+- Le scan périodique compare d'abord une empreinte légère (disques physiques +
+  lecteurs logiques) et ne refait les requêtes WMI d'association, lourdes, que
+  lorsqu'un périphérique apparaît ou disparaît.
+- Période du scan : 2 s → 1 s.
+- Résultat : l'action suit l'insertion en 1 à 3 s environ, avec moins de
+  travail WMI en veille et une consommation RAM inchangée.
+
+### Ressources
+
+- Skin Rainmeter : ventilateurs et GPU rafraîchis toutes les 2 s au lieu d'1 s
+  (aucune différence visible, environ moitié moins de CPU sur ces anneaux).
+- Surveillance du téléphone : boucle de 20 s → 60 s.
+- `c411_gui.py` reste lancé à la demande depuis le menu (aucun démarrage
+  automatique).
+
+### Pistes pour aller plus loin (non appliquées)
+
+Réduire la consommation RAM de l'ensemble (~570 Mo) d'un facteur 5 en
+supprimant les runtimes dupliqués : lanceur réécrit hors PowerShell (~100 Mo
+gagnés), services Python fusionnés en un processus supervisé (~90 Mo),
+surveillance du téléphone intégrée au même processus (~90 Mo), modules
+réservés à la demande (MIDI, OpenRGB).

@@ -22,6 +22,7 @@ Le projet est volontairement **sans service Windows, sans tâche planifiée et s
 12. [Dépannage](#dépannage)
 13. [Structure du dépôt](#structure-du-dépôt)
 14. [Pistes et idées d'améliorations à venir](#pistes-et-idées-daméliorations-à-venir)
+15. [Journal des changements](CHANGEMENTS.md)
 
 ---
 
