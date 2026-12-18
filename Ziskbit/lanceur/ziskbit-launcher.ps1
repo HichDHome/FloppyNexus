@@ -1,4 +1,4 @@
-﻿# ============================================================
+# ============================================================
 #  Lanceur de Disquettes (Ziskbit Launcher)
 # ============================================================
 #        Ouvrir le journal  /  Redemarrer  /  Quitter
@@ -413,6 +413,15 @@ function Start-ScanDrives {
     [void]$ps.AddScript({
         param($etat)
         try {
+            # Detection rapide d'un changement : deux requetes legeres (disques
+            # physiques + lecteurs logiques). Si rien n'a bouge depuis le
+            # dernier scan, on reutilise le resultat complet sans refaire les
+            # requetes d'association (lourdes) : la reaction a une insertion
+            # reste rapide sans consommer CPU en veille.
+            $empreinte = (@(Get-CimInstance Win32_DiskDrive | ForEach-Object { $_.DeviceID }) -join ';')                 + '##' + (@(Get-CimInstance Win32_LogicalDisk | ForEach-Object { "{0}|{1}" -f $_.DeviceID, $_.Size }) -join ';')
+            if ($empreinte -eq $etat.Thumb -and $etat.Drives) { $etat.Busy = $false; return }
+            $etat.Thumb = $empreinte
+
             # Disques amovibles + cles USB declarees comme disques fixes
             # (nombreuses cles USB 3.0 et SSD externes) : on relie les lecteurs
             # logiques aux disques physiques d'interface USB via les partitions.
@@ -1254,7 +1263,7 @@ $notify.Add_DoubleClick({ Start-Process "notepad.exe" -ArgumentList ('"{0}"' -f 
 
 # --- Minuteurs et boucle de messages ---
 $timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = 2000
+$timer.Interval = 1000
 $timer.Add_Tick({ try { Start-ScanDrives; Check-Floppies } catch { Write-Log "  -> ERREUR scan : $($_.Exception.Message)" } })
 
 $uiTimer = New-Object System.Windows.Forms.Timer
