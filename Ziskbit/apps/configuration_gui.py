@@ -356,11 +356,11 @@ class Configuration:
         self.champ_taille.insert(0, str(config_camera.get("taille_max_mo", 2048)))
         tk.Label(lignes_cam, text="Au-delà, les clips les plus anciens sont supprimés",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=11, column=1, sticky="w", padx=(10, 0))
-        chemin_demarrage = (Path(os.environ.get("APPDATA", "")) /
-                            "Microsoft/Windows/Start Menu/Programs/Startup/camera-demarrer.vbs")
-        self.case_demarrage_auto = tk.BooleanVar(value=chemin_demarrage.exists())
-        ttk.Checkbutton(camera.content, text="Démarrer automatiquement avec Windows",
-                        variable=self.case_demarrage_auto).pack(anchor="w", pady=(6, 0))
+        # Le démarrage avec Windows est piloté par la case « Activer la
+        # surveillance » (config actif) : l'ancienne case, qui copiait un
+        # camera-demarrer.vbs (VBScript déprécié) dans shell:startup, a été
+        # retirée — le fichier n'existe plus et le superviseur des services
+        # s'occupe du démarrage.
         actions_cam = tk.Frame(camera.content, bg=PANEL)
         actions_cam.pack(anchor="w", pady=(10, 0))
         PillButton(actions_cam, "Enregistrer", self.enregistrer_camera, variant="primary").pack(side="left")
@@ -512,21 +512,9 @@ class Configuration:
         if not ecrire_json(FICHIER_CAMERA, config):
             self._statut_camera("Écriture du fichier camera-surveillance.json impossible.", erreur=True)
             return
-        # Case « démarrage auto » : copie ou retire le lanceur de shell:startup.
-        source = Path(__file__).with_name("camera-demarrer.vbs")
-        destination = (Path(os.environ.get("APPDATA", "")) /
-                       "Microsoft/Windows/Start Menu/Programs/Startup/camera-demarrer.vbs")
-        try:
-            if self.case_demarrage_auto.get():
-                if source.is_file():
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    destination.write_bytes(source.read_bytes())
-            elif destination.exists():
-                destination.unlink()
-        except OSError as exc:
-            self._statut_camera("Réglages enregistrés, mais impossible de mettre à jour le démarrage auto : "
-                                + erreurs.court(exc), erreur=True)
-            return
+        # (L'ancienne case « démarrage auto » qui copiait un .vbs dans
+        # shell:startup a été retirée : le superviseur des services démarre
+        # la caméra au boot quand la config actif est vraie.)
         # Application immédiate (services à la demande, port 8420) : la case
         # n'attend plus un redémarrage. Si la caméra tournait déjà, elle est
         # redémarrée pour appliquer les nouveaux réglages, et OpenCV est

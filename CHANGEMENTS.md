@@ -10,6 +10,30 @@ visée (25 Mo par défaut, réglable), et le résultat `nom_discord.mp4`
 est posé à côté de l'original : il ne reste qu'à le glisser dans
 le salon. Plus de webhook, plus d'envoi automatique, plus de
 réglage à faire côté Discord. Panneau Rainmeter v1.16.37.
+## 18 décembre 2026 — Adieu VBScript : les derniers rebondissements partis
+
+Nettoyage de fin de refonte RAM, sans changement de comportement :
+
+- **Volet Configuration** (`configuration_gui.py`) : la case « Démarrer
+  automatiquement avec Windows » de la caméra est retirée — elle copiait
+  un `camera-demarrer.vbs` (fichier disparu) dans shell:startup et ne
+  faisait donc plus rien. Le démarrage au boot reste piloté par la case
+  « Activer la surveillance » : le superviseur des services démarre la
+  caméra quand la config `actif` est vraie, et la caméra se décharge
+  elle-même quand elle est fausse.
+- **Installeur** : `construire-exe.ps1` ne compile plus
+  `Ziskbit-Lanceur.exe` (ps2exe) — le lanceur Python l'a remplacé.
+  `Ziskbit.nsi` rebranché dessus partout (page de fin, raccourci
+  Startup, menu Démarrer) : tous les points d'entrée utilisent désormais
+  `lance-silencieux.exe` + `ziskbit-launcher.py`.
+- **README** : la référence à `Desinstaller Ziskbit.vbs` (méthode 2,
+  fichier disparu depuis le passage au désinstalleur NSIS) pointe vers
+  `Desinstaller.exe` / menu Démarrer.
+- **Ziskbit.nsi** : triples BOM en tête de fichier réduits à un (makensis
+  refusait de lire), et les chemins relatifs des directives `File /r`
+  passent en backslashes — le compilateur NSIS 3.13 ne trouve aucun
+  fichier avec des slashes. Script validé par une compilation complète
+  (avec placeholders de build).
 
 ## 18 décembre 2026 — Pastilles services : déplacées en bas, Lanceur compilé détecté
 

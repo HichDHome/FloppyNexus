@@ -1,4 +1,4 @@
-﻿﻿﻿; =====================================================================
+﻿; =====================================================================
 ;  Ziskbit.nsi - Installeur Windows .exe de Ziskbit (NSIS)
 ;
 ;  Compile avec makensis depuis la racine du depot :
@@ -40,14 +40,15 @@ VIAddVersionKey /LANG=1036 "FileVersion" "${APPVERSION}"
 VIAddVersionKey /LANG=1036 "LegalCopyright" "${PUBLISHER}"
 
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\lanceur\Ziskbit-Lanceur.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\lanceur\lance-silencieux.exe"
 !define MUI_FINISHPAGE_RUN_FUNCTION "LancerApresInstall"
 !define MUI_FINISHPAGE_RUN_TEXT "Lancer Ziskbit maintenant"
 
 Function LancerApresInstall
-    ; Ziskbit-Lanceur.exe : meme lanceur, mais visible dans le Gestionnaire
-    ; des taches sous son propre nom et sa propre icone (et non powershell.exe).
-    Exec '"$INSTDIR\lanceur\Ziskbit-Lanceur.exe"'
+    ; Lanceur Python : lance-silencieux.exe (sans console) demarre
+    ; ziskbit-launcher.py ; le lanceur refusera un second demarrage
+    ; grace a son mutex si l'icone est deja en place.
+    Exec '"$INSTDIR\lanceur\lance-silencieux.exe" "$INSTDIR\lanceur\ziskbit-launcher.py"'
 FunctionEnd
 
 !insertmacro MUI_PAGE_WELCOME
@@ -68,7 +69,7 @@ Var PKG_LIST
 Section "${APPNAME} (obligatoire)" SEC_PROG
     SectionIn RO
     SetOutPath "$INSTDIR"
-    File /r "build/programme/*.*"
+    File /r "build\programme\*.*"
     File /r "qr-apps"
     WriteUninstaller "$INSTDIR\Desinstaller.exe"
 SectionEnd
@@ -99,7 +100,7 @@ SectionEnd
 
 Section /o "Rainmeter (panneau de bureau)" SEC_RAINMETER
     SetOutPath "$INSTDIR\build"
-    File "build/Rainmeter.exe"
+    File "build\Rainmeter.exe"
     DetailPrint "Installation silencieuse de Rainmeter..."
     ExecWait '"$INSTDIR\build\Rainmeter.exe" /S'
     Delete "$INSTDIR\build\Rainmeter.exe"
@@ -113,9 +114,9 @@ SectionEnd
 Section "-Moteur Python embarque" SEC_PY
     StrCmp "$PKG_LIST" "" fin_python
     SetOutPath "$INSTDIR\build\wheels"
-    File /r "build/wheels/*.*"
+    File /r "build\wheels\*.*"
     SetOutPath "$INSTDIR\runtime\Python"
-    File /r "build/python/*.*"
+    File /r "build\python\*.*"
     DetailPrint "Activation de pip (Python embarque)..."
     nsExec::ExecToLog '"$INSTDIR\runtime\Python\python.exe" "$INSTDIR\build\get-pip.py" --no-index --find-links "$INSTDIR\build\wheels" --no-warn-script-location pip'
     Pop $0
@@ -135,10 +136,11 @@ fin_python:
 SectionEnd
 
 Section "Demarrage automatique avec Windows" SEC_STARTUP
-    ; Lanceur compile : apparaît comme Ziskbit-Lanceur.exe (et non
-    ; powershell.exe) dans le Gestionnaire des taches.
-    CreateShortCut "$SMSTARTUP\Ziskbit.lnk" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" \
-        "" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" 0 "" "" "Demarre Ziskbit avec Windows"
+    ; Lanceur Python via lance-silencieux.exe (sans console, icone Ziskbit) ;
+    ; le processus apparait comme pythonw.exe dans le Gestionnaire des taches.
+    CreateShortCut "$SMSTARTUP\Ziskbit.lnk" "$INSTDIR\lanceur\lance-silencieux.exe" \
+        '"$INSTDIR\lanceur\ziskbit-launcher.py"' "$INSTDIR\apps\ziskbit-lightbulb.ico" 0 \
+        "" "" "Demarre Ziskbit avec Windows"
     ; Service Gestion reseau : il porte aussi l'ecran du boitier (lcd-soeyi).
     ; lance-silencieux.exe (natif, remplace le wrapper VBScript) : le
     ; service refuse lui-meme un second demarrage si le port repond deja.
@@ -150,8 +152,8 @@ SectionEnd
 
 Section "Raccourcis menu Demarrer" SEC_MENU
     CreateDirectory "$SMPROGRAMS\Ziskbit"
-    CreateShortCut "$SMPROGRAMS\Ziskbit\Ziskbit.lnk" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" \
-        "" "$INSTDIR\lanceur\Ziskbit-Lanceur.exe" 0
+    CreateShortCut "$SMPROGRAMS\Ziskbit\Ziskbit.lnk" "$INSTDIR\lanceur\lance-silencieux.exe" \
+        '"$INSTDIR\lanceur\ziskbit-launcher.py"' "$INSTDIR\apps\ziskbit-lightbulb.ico" 0
     CreateShortCut "$SMPROGRAMS\Ziskbit\Ziskbit - Configuration.lnk" "$INSTDIR\apps\Ziskbit.exe" \
         "" "$INSTDIR\apps\Ziskbit.exe" 0
     CreateShortCut "$SMPROGRAMS\Ziskbit\Desinstaller Ziskbit.lnk" "$INSTDIR\Desinstaller.exe"
@@ -169,7 +171,7 @@ SectionEnd
 
 Section /o "Installer Rainmeter (personnalisation du bureau)" SEC_RM
     SetOutPath "$TEMP"
-    File "build/Rainmeter.exe"
+    File "build\Rainmeter.exe"
     DetailPrint "Lancement de l'installeur Rainmeter (suivez ses ecrans)..."
     ExecWait '"$TEMP\Rainmeter.exe"' $0
     DetailPrint "Installeur Rainmeter termine (code $0)."

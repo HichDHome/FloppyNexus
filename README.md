@@ -67,7 +67,7 @@ Chaque fonctionnalité est isolée dans son propre script : insérer une disquet
 
 > La version `.exe` est construite **en local** depuis le script NSIS [`installateur/Ziskbit.nsi`](installateur/Ziskbit.nsi) (la compilation par GitHub Actions a été retirée, trop peu fiable sur les runners) ; elle exige que l'utilisateur confirme l'élévation admin (UAC) car elle écrit dans `C:\Ziskbit`. Le fichier exe n'est pas signé : Windows SmartScreen peut afficher un avertissement — « Informations complémentaires » → « Exécuter quand même ».
 
-Pour tout retirer proprement : **`Desinstaller Ziskbit.vbs`** (méthode 2) ou l'entrée **Ziskbit** dans Paramètres → Applications (méthode 1).
+Pour tout retirer proprement : **`Desinstaller.exe`** dans `C:\Ziskbit` (ou le raccourci **Desinstaller Ziskbit** du menu Démarrer), ou l'entrée **Ziskbit** dans Paramètres → Applications.
 
 ### Installation manuelle
 
