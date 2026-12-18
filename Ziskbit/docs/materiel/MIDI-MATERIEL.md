@@ -36,17 +36,29 @@ Format « boîte à rythmes » posé à plat : moitié gauche = contrôles (knob
 | Écran | LCD monochrome 68×4 |
 | Sorties | USB + MIDI Out 5 broches |
 
-### Carte MIDI par défaut (utilisée par le layout `m-audio-trigger-finger-pro.json`)
+### Carte MIDI réelle (mesurée sur le matériel le 18/12/2026, capture live banque A)
+
+C'est **cette carte** que le layout `m-audio-trigger-finger-pro.json` utilise par défaut :
+
+| Contrôles | Messages réels |
+|---|---|
+| Pads 1–4 (rangée du bas) | Note On canal 1, notes 48–51 |
+| Pads 5–8 (2e rangée) | Note On canal 1, notes 52–55 |
+| Pads 9–12 (3e rangée) | Note On canal 1, notes 60–63 |
+| Pads 13–16 (rangée du haut) | Note On canal 1, notes 64–67 |
+
+> Les notes 56–59 ne sont **pas utilisées** par les pads en banque A : l'ancienne table (36–51) décalait les trois rangées du haut — c'est corrigé. Si tu changes de banque de pads sur le matériel, recapture les notes (**clic droit → Mapper ce contrôle…** ou MIDI Learn).
+
+Carte constructeur (documentation M-Audio, pour mémoire — non vérifiée sur notre unité) :
 
 | Contrôles | Messages |
 |---|---|
-| Pads (banque A) | Note On canal 1, notes 36–51 (pad 13 = 36 … pad 4 = 51) |
 | Faders 1–4 | CC 20–23 (canal 1) |
 | Knobs 1–4 | CC 30–33 (canal 1) |
-| Transport (Rew/FF/Stop/Play/Rec) | CC 110–114 |
 | Step switches 1–16 | CC 60–75 |
+| Transport (Stop/Play/Rec/Loop) | à capturer au cas par cas (clic droit → Mapper) |
 
-Le numéro de note et la vélocité min/max de chaque pad se règlent **sur le matériel** en mode **Pad** (par banque). Le pressure sensor envoie du CC ou de l'aftertouch au choix (mode Pad, par banque).
+Le numéro de note et la vélocité min/max de chaque pad se règlent **sur le matériel** en mode **Pad** (par banque). Le pressure sensor envoie du CC ou de l'aftertouch au choix (mode Pad, par banque) — Ziskbit filtre l'aftertouch et les notes dupliquées.
 
 ### Changer les couleurs des pads (sur le matériel)
 
@@ -84,17 +96,22 @@ Format clavier maître : panneau de contrôles (pads 2×4, écran + molette, kno
 | Roues | Pitch bend + Modulation |
 | Écran | Écran central + molette de navigation (presets Analog Lab / DAW) |
 
-### Carte MIDI par défaut
+### Carte MIDI réelle (mesurée sur le matériel le 18/12/2026, capture live, mode User)
 
-| Contrôles | Messages |
+C'est **cette carte** que le layout `arturia-keylab-essential-49-mk4.json` utilise par défaut (port `MIDI 3`) :
+
+| Contrôles | Messages réels |
 |---|---|
-| Pads 1–8 | Note On **canal 10**, notes 36–43 (Do1 → Sol1) |
-| Knobs 1–9 | CC 70–78 (canal 1) |
-| Faders 1–9 | CC 80–88 (canal 1) |
-| Pitch / Mod | Pitch bend / CC 1 |
+| Knobs 1–9 | CC 74, 71, 76, 77, 93, 18, 19, 16, 17 (canal 1) |
+| Faders 1–9 | CC 73, 75, 79, 72, 80, 81, 82, 83, 85 (canal 1) |
+| Gros encoder (sous l'écran) | CC 114 (canal 1) |
+| Transport | Play CC 21 · Stop CC 20 · Rec CC 22 · Loop CC 24 (canal 1) |
+| Pads 1–8 | Note On **canal 10** : pads 1–4 = notes 40–43, pads 5–8 = notes 36–39 (+ aftertouch polyphonique) |
+| Pitch | Pitch bend |
+| Molette Mod | **NRPN** : CC 99 + CC 98 + CC 6 + CC 38 (non assignable simplement dans Ziskbit) |
 | Clavier 49 touches | Note On canal 1, notes 36–84 |
 
-Les pads sont réassignables (note, CC, changement de patch) via le **MIDI Control Center** d'Arturia (section 3.3 du manuel). Les contrôles génériques transmettent des CC MIDI standard non personnalisables.
+> Attention : cette carte n'a **rien à voir** avec les CC Mackie du port MCU/HUI (réservé au DAW). Les anciennes tables (knobs 70–78, faders 80–88, pads 36–43) étaient fausses — d'où des contrôles « mal mappés » dans le volet avant recalage. Si le matériel est reprogrammé via MIDI Control Center, recapture (**clic droit → Mapper ce contrôle…** ou MIDI Learn).
 
 ## Utilisation simultanée avec FL Studio (ou tout autre DAW)
 
