@@ -1,5 +1,19 @@
 # Ziskbit — Journal des changements
 
+## 18 décembre 2026 — Pastilles services : déplacées en bas, Lanceur compilé détecté
+
+Suite au retour : les 5 pastilles d'état quittaient l'en-tête (trop
+collées aux jauges CPU/GPU) pour une **rangée dédiée en bas du panneau**,
+dans la zone Outils rapides — une pilule large sous « Vidéos Discord »
+avec les 5 pastilles vert/rouge et leur nom (Lanceur, Réseau, MIDI,
+NFC, C411).
+
+- La détection du Lanceur couvre désormais le **lanceur compilé**
+  (Ziskbit-Lanceur.exe, mis en place par l'updater) en plus du
+  powershell.exe + ziskbit-launcher.ps1 d'origine — sans ça, la
+  pastille restait rouge alors que tout tournait.
+- Version 1.16.37.
+
 ## 18 décembre 2026 — État des 5 services dans l'en-tête du panneau
 
 Le panneau Rainmeter affiche désormais **5 pastilles vert/rouge** dans
