@@ -390,14 +390,31 @@ Chaque application de bureau ouvre un **volet** : une fenêtre tkinter dans le s
 4. Tableau de bord web et démarrage du service.
 4. Téléchargements qBittorrent en direct : catégorie, vitesse, ratio.
 
-### Configuration — `configuration_gui.py`
+### Paramètres — `configuration_gui.py` (ex-Configuration)
 
 ![Volet Configuration](docs/captures-volets/configuration.png)
 
-1. **Code postal → commune** (météo du skin).
-2. Enregistre la commune (met le skin à jour).
-3. MAC du PC serveur, bouton **Tester le réveil** (Wake-on-LAN).
-4. Bulles : quels services peuvent notifier.
+Fenêtre unifiée à 7 catégories (barre latérale) : **Général** (météo du
+skin, bulles de notification), **Appareils** (écran du boîtier),
+**Caméra & surveillance** (surveillance, identifiants RTSP chiffrés
+DPAPI, dossier des clips), **Réseau** (Wake-on-LAN), **Média** (vidéos
+Discord), **Sécurité** et **Système & aide** (journal, tutoriels,
+redémarrage du lanceur). Les outils rapides de l'ancien panneau y ont
+tous migré.
+
+### Sécurité — `securite.py`
+
+Moteur d'audit et d'actions affiché dans Paramètres → Sécurité :
+
+1. **Audit en direct** : secrets des configs (DPAPI ou en clair), ports
+   en écoute (LAN voulu vs accidentel, filtrage des services internes
+   de Windows), caméra, Syncthing, pare-feu, Defender, BitLocker, UAC.
+2. **Actions correctives** : chiffrement DPAPI d'un clic pour les
+   secrets restés en clair (les services lisent le préfixe `dpapi:`),
+   commandes Windows guidées avec confirmation et élévation UAC quand
+   il le faut, liens vers les réglages (`ms-settings:`).
+3. Les identifiants de la caméra s'enregistrent depuis la fenêtre au
+   même format `Export-Clixml` que le script PowerShell d'origine.
 
 ### Assistant téléphone — `telephone_gui.py`
 

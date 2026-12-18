@@ -1,11 +1,24 @@
 # -*- coding: utf-8 -*-
-"""Interface locale « Configuration » de Ziskbit : réglages transverses.
+"""Paramètres de Ziskbit — fenêtre unifiée (ex-« Configuration »).
 
-Regroupe les préférences qui ne dépendent d'aucun module unique :
-la météo affichée sur le skin (code postal -> commune, Open-Meteo) et
-l'adresse MAC du serveur pour le réveil réseau (Wake-on-LAN). Chaque
-section lit et écrit directement les fichiers de configuration dans
-%LOCALAPPDATA%\\Ziskbit, partagés avec les services et le skin.
+Toutes les préférences et tous les réglages transverses du système,
+classés en 7 catégories (barre latérale) :
+
+  Général                météo du skin, bulles de notification
+  Appareils              écran du boîtier
+  Caméra & surveillance  surveillance caméra IP, identifiants RTSP
+                         (chiffrés DPAPI), dossier des captures
+  Réseau                 réveil serveur (Wake-on-LAN)
+  Média                  vidéos Discord
+  Sécurité               audit complet du système + actions correctives
+                         (moteur : securite.py)
+  Système & aide         journal du lanceur, tutoriels, redémarrage
+
+Chaque section lit et écrit directement les fichiers de configuration
+dans %LOCALAPPDATA%\\Ziskbit, partagés avec les services et le skin.
+Les catégories sont construites à la demande (premier affichage) et
+gardées en mémoire ensuite ; l'audit Sécurité tourne dans un thread de
+fond pour ne jamais bloquer l'interface.
 """
 
 import json
@@ -26,13 +39,21 @@ import urllib.request
 import ui_commun
 from ui_commun import RoundedPanel, PillButton, _iconer
 from pathlib import Path
-from tkinter import ttk
+from tkinter import ttk, messagebox
+
+try:
+    import securite
+except Exception:                                     # pragma: no cover
+    securite = None
 
 DOSSIER_CONFIG = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Ziskbit"
 FICHIER_METEO = DOSSIER_CONFIG / "meteo.json"
 FICHIER_STOCKAGE = DOSSIER_CONFIG / "stockage.json"
 FICHIER_NOTIFS = DOSSIER_CONFIG / "notifications.json"
 FICHIER_CAMERA = DOSSIER_CONFIG / "camera-surveillance.json"
+DOSSIER_RACINE = Path(__file__).resolve().parents[1]
+CHEMIN_JOURNAL = Path(os.environ.get("TEMP", "")) / "ziskbit-launcher.log"
+CHEMIN_TUTORIELS = DOSSIER_RACINE / "docs" / "TUTORIELS.md"
 
 try:
     import notifications as _module_notifs
@@ -58,6 +79,38 @@ ACCENT = "#5868f5"
 DANGER = "#d65e7c"
 LINE = "#e1e5ef"
 
+# Couleurs d'état de l'audit (alignées sur le kit graphique).
+ETAT_COULEUR = {
+    "ok": ui_commun.VERT,
+    "attention": "#a07637",
+    "danger": ui_commun.DANGER,
+    "inconnu": MUTED,
+}
+ETAT_LIBELLE = {
+    "ok": "OK", "attention": "Vigilance", "danger": "Danger", "inconnu": "?",
+}
+
+# Les 7 catégories de la barre latérale : (clé, glyphe, titre, description).
+CATEGORIES = (
+    ("general", "⌂", "Général",
+     "Réglages transverses du quotidien : la météo affichée à côté de la "
+     "date, et les bulles de notification de chaque service."),
+    ("appareils", "▤", "Appareils",
+     "Les écrans et périphériques du boîtier."),
+    ("camera", "◉", "Caméra & surveillance",
+     "Surveillance de la caméra IP du portail, identifiants chiffrés et "
+     "clips enregistrés."),
+    ("reseau", "≋", "Réseau",
+     "Le réveil du PC serveur depuis le réseau local."),
+    ("media", "▶", "Média",
+     "Les outils vidéos et médias."),
+    ("securite", "✓", "Sécurité",
+     "Audit du système : secrets, services, réseau et sécurité Windows, "
+     "avec les corrections possibles d'un clic."),
+    ("systeme", "⚙", "Système & aide",
+     "Le journal du lanceur, les tutoriels et le redémarrage du lanceur."),
+)
+
 
 def lire_json(chemin: Path) -> dict:
     try:
@@ -75,18 +128,26 @@ def ecrire_json(chemin: Path, data: dict) -> bool:
         return False
 
 
-class Configuration:
+def _carte(parent, titre):
+    """Carte blanche standard avec son petit titre de section."""
+    carte = RoundedPanel(parent, pad=16)
+    carte.pack(fill="x", padx=18, pady=8)
+    tk.Label(carte.content, text=titre, bg=PANEL, fg=MUTED,
+             font=("Segoe UI Semibold", 9)).pack(anchor="w")
+    return carte
+
+
+class Parametres:
     def __init__(self, root: tk.Tk):
         self.root = root
-        root.title("Ziskbit · Configuration")
+        root.title("Ziskbit · Paramètres")
         _iconer(root, "ziskbit-config.ico", "Ziskbit.Configuration")
         root.configure(bg=BG)
-        root.geometry("720x820")
-        root.minsize(440, 360)
+        root.geometry("940x700")
+        root.minsize(760, 480)
 
         self._style()
         self._construire()
-        self._afficher_meteo_actuelle()
 
     def _style(self):
         style = ttk.Style(self.root)
@@ -98,112 +159,192 @@ class Configuration:
                         foreground=TEXT, bordercolor=LINE, lightcolor=LINE, darkcolor=LINE,
                         padding=6)
 
+    # ------------------------------------------------------------------
+    #  Squelette : barre latérale + pages
+    # ------------------------------------------------------------------
+
     def _construire(self):
-        parent = interface.volet_defilant(self.root)
+        barre = tk.Frame(self.root, bg=PANEL, width=200)
+        barre.pack(side="left", fill="y")
+        barre.pack_propagate(False)
+        tk.Frame(barre, bg=LINE, width=1).pack(side="right", fill="y")
+
+        tk.Label(barre, text="Paramètres", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 15)).pack(anchor="w", padx=18,
+                                                      pady=(20, 4))
+        tk.Label(barre, text="Ziskbit", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w", padx=18, pady=(0, 14))
+
+        self.entrees_categorie = {}
+        self.pages = {}
+        self.categorie_active = None
+        for cle, glyphe, titre, _description in CATEGORIES:
+            entree = tk.Label(
+                barre, text="  %s  %s" % (glyphe, titre), bg=PANEL, fg=TEXT,
+                font=("Segoe UI", 10), anchor="w", padx=10, pady=9)
+            entree.pack(fill="x", padx=8, pady=1)
+            entree.bind("<Button-1>", lambda _e, c=cle: self.afficher_categorie(c))
+            entree.bind("<Enter>", lambda e, w=entree: self._survol_entree(w, True))
+            entree.bind("<Leave>", lambda e, w=entree: self._survol_entree(w, False))
+            self.entrees_categorie[cle] = entree
+
+        conteneur = tk.Frame(self.root, bg=BG)
+        conteneur.pack(side="right", fill="both", expand=True)
+        self.conteneur = conteneur
+        self.afficher_categorie("general")
+
+    def _survol_entree(self, widget, survol):
+        if self.categorie_active and \
+                self.entrees_categorie[self.categorie_active] is widget:
+            return                       # la catégorie active garde son style
+        widget.configure(bg="#f1f3fb" if survol else PANEL)
+
+    def afficher_categorie(self, cle):
+        self.categorie_active = cle
+        for autre, entree in self.entrees_categorie.items():
+            if autre == cle:
+                entree.configure(bg="#e8ecfd", fg=ACCENT,
+                                 font=("Segoe UI Semibold", 10))
+            else:
+                entree.configure(bg=PANEL, fg=TEXT, font=("Segoe UI", 10))
+        if cle not in self.pages:
+            constructeur = getattr(self, "_page_" + cle)
+            self.pages[cle] = constructeur()
+        page = self.pages[cle]
+        if getattr(self, "_page_visible", None) is not None \
+                and self._page_visible is not page:
+            self._page_visible.pack_forget()
+        page.pack(fill="both", expand=True)
+        self._page_visible = page
+        page.tkraise()
+
+    def _nouvelle_page(self):
+        """Hôte + corps défilant d'une catégorie. On retourne l'HÔTE
+        (l'unique enfant de conteneur) : ainsi, basculer de catégorie
+        retire bien canvas et barre de défilement avec lui."""
+        hote = tk.Frame(self.conteneur, bg=BG)
+        corps = interface.volet_defilant(hote)
+        return hote, corps
+
+    def _entete_categorie(self, parent):
+        cle = self.categorie_active
+        _c, _g, titre, description = next(
+            c for c in CATEGORIES if c[0] == cle)
         entete = RoundedPanel(parent, pad=16)
         entete.pack(fill="x", padx=18, pady=(18, 8))
-        tk.Label(entete.content, text="Configuration", bg=PANEL, fg=TEXT,
+        tk.Label(entete.content, text=titre, bg=PANEL, fg=TEXT,
                  font=("Segoe UI Semibold", 17)).pack(anchor="w")
-        tk.Label(entete.content, text="Réglages transverses de Ziskbit : la météo affichée à côté de la date "
-                                      "sur le skin, le réveil réseau du PC serveur, les bulles de notification "
-                                      "et la surveillance de la caméra IP.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(2, 0))
+        tk.Label(entete.content, text=description, bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9), wraplength=640,
+                 justify="left").pack(anchor="w", pady=(2, 0))
 
-        meteo = RoundedPanel(parent, pad=16)
-        meteo.pack(fill="x", padx=18, pady=8)
-        tk.Label(meteo.content, text="MÉTÉO DU SKIN", bg=PANEL, fg=MUTED,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
-        self.meteo_actuelle = tk.Label(meteo.content, text=" ", bg=PANEL, fg="#4a5578",
+    # ------------------------------------------------------------------
+    #  Page Général : météo + notifications
+    # ------------------------------------------------------------------
+
+    def _page_general(self):
+        hote, page = self._nouvelle_page()
+        self._entete_categorie(page)
+        self._carte_meteo(page)
+        self._carte_notifications(page)
+        return hote
+
+    def _carte_meteo(self, parent):
+        carte = _carte(parent, "MÉTÉO DU SKIN")
+        self.meteo_actuelle = tk.Label(carte.content, text=" ", bg=PANEL, fg="#4a5578",
                                        font=("Segoe UI", 9))
         self.meteo_actuelle.pack(anchor="w", pady=(4, 0))
-        tk.Label(meteo.content, text="Température et picto (soleil, pluie, neige…) mis à jour toutes les 10 minutes.\n"
+        tk.Label(carte.content, text="Température et picto (soleil, pluie, neige…) mis à jour toutes les 10 minutes.\n"
                                      "Entrez votre code postal, puis choisissez votre commune dans la liste.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), justify="left").pack(anchor="w", pady=(2, 8))
-        ligne = tk.Frame(meteo.content, bg=PANEL)
+        ligne = tk.Frame(carte.content, bg=PANEL)
         ligne.pack(fill="x", pady=(0, 8))
         tk.Label(ligne, text="Code postal", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
         self.champ_cp = ttk.Entry(ligne, style="Champ.TEntry", width=12)
         self.champ_cp.pack(side="left", padx=(10, 0))
         self.champ_cp.bind("<Return>", lambda _e: self.rechercher_communes())
         PillButton(ligne, "Rechercher", self.rechercher_communes, variant="accent").pack(side="left", padx=(8, 0))
-        self.liste_communes = tk.Listbox(meteo.content, width=44, height=5, font=("Segoe UI", 10),
+        self.liste_communes = tk.Listbox(carte.content, width=44, height=5, font=("Segoe UI", 10),
                                          bg="#ffffff", fg=TEXT, bd=0, highlightthickness=1,
                                          highlightbackground=LINE, highlightcolor=ACCENT)
         self.liste_communes.pack(anchor="w", pady=(0, 8))
         self.liste_communes.bind("<Double-Button-1>", lambda _e: self.enregistrer_meteo())
-        actions = tk.Frame(meteo.content, bg=PANEL)
+        actions = tk.Frame(carte.content, bg=PANEL)
         actions.pack(anchor="w")
         PillButton(actions, "Enregistrer cette commune", self.enregistrer_meteo, variant="primary").pack(side="left")
-        self.statut_meteo = tk.Label(meteo.content, text=" ", bg=PANEL, fg=MUTED,
+        self.statut_meteo = tk.Label(carte.content, text=" ", bg=PANEL, fg=MUTED,
                                      font=("Segoe UI", 9), wraplength=600, justify="left")
         self.statut_meteo.pack(anchor="w", pady=(8, 0))
         self.communes_trouvees = []
+        self._afficher_meteo_actuelle()
 
-        reveil = RoundedPanel(parent, pad=16)
-        reveil.pack(fill="x", padx=18, pady=8)
-        tk.Label(reveil.content, text="RÉVEIL SERVEUR (WAKE-ON-LAN)", bg=PANEL, fg=MUTED,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
-        tk.Label(reveil.content, text="Adresse MAC de la carte réseau du PC serveur (voir ipconfig /all sur le serveur). "
-                                      "Mémorisée une fois, le bouton « ⚡ Réveil serveur » du volet réseau n'en demandera plus.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(4, 8))
-        ligne_mac = tk.Frame(reveil.content, bg=PANEL)
-        ligne_mac.pack(fill="x", pady=(0, 6))
-        tk.Label(ligne_mac, text="Adresse MAC", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
-        self.champ_mac = ttk.Entry(ligne_mac, style="Champ.TEntry")
-        self.champ_mac.pack(side="left", fill="x", expand=True, padx=(10, 0))
-        config = lire_json(FICHIER_STOCKAGE)
-        if config.get("wol_mac"):
-            self.champ_mac.insert(0, config["wol_mac"])
-        ligne_diff = tk.Frame(reveil.content, bg=PANEL)
-        ligne_diff.pack(fill="x", pady=(0, 8))
-        tk.Label(ligne_diff, text="Diffusion", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
-        self.champ_diffusion = ttk.Entry(ligne_diff, style="Champ.TEntry", width=18)
-        self.champ_diffusion.pack(side="left", padx=(10, 0))
-        self.champ_diffusion.insert(0, str(config.get("wol_broadcast", "255.255.255.255")))
-        actions_reveil = tk.Frame(reveil.content, bg=PANEL)
-        actions_reveil.pack(anchor="w")
-        PillButton(actions_reveil, "Enregistrer", self.enregistrer_reveil, variant="primary").pack(side="left")
-        PillButton(actions_reveil, "⚡ Tester le réveil", self.tester_reveil, variant="retro").pack(side="left", padx=(8, 0))
-        self.statut_reveil = tk.Label(reveil.content, text=" ", bg=PANEL, fg=MUTED,
-                                      font=("Segoe UI", 9), wraplength=600, justify="left")
-        self.statut_reveil.pack(anchor="w", pady=(8, 0))
-
-        notifs = RoundedPanel(parent, pad=16)
-        notifs.pack(fill="x", padx=18, pady=8)
-        tk.Label(notifs.content, text="BULLES DE NOTIFICATION WINDOWS", bg=PANEL, fg=MUTED,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
-        tk.Label(notifs.content, text="Choisis quels services ont le droit d'afficher un ballon en bas à droite. "
-                                      "Décoché = service silencieux (le service continue de fonctionner).",
+    def _carte_notifications(self, parent):
+        carte = _carte(parent, "BULLES DE NOTIFICATION WINDOWS")
+        tk.Label(carte.content, text="Choisis quels services ont le droit d'afficher un ballon en bas à droite. "
+                                     "Décoché = service silencieux (le service continue de fonctionner).",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(4, 8))
         self.coches_notifs = {}
         config_notifs = lire_json(FICHIER_NOTIFS)
         for cle, libelle in services_notifs().items():
             var = tk.BooleanVar(value=bool(config_notifs.get(cle, True)))
-            case = ttk.Checkbutton(notifs.content, text=libelle, variable=var)
+            case = ttk.Checkbutton(carte.content, text=libelle, variable=var)
             case.pack(anchor="w", pady=1)
             self.coches_notifs[cle] = var
-        actions_notifs = tk.Frame(notifs.content, bg=PANEL)
+        actions_notifs = tk.Frame(carte.content, bg=PANEL)
         actions_notifs.pack(anchor="w", pady=(8, 0))
         PillButton(actions_notifs, "Enregistrer", self.enregistrer_notifs, variant="primary").pack(side="left")
         PillButton(actions_notifs, "Tester une bulle", self.tester_notifs, variant="retro").pack(side="left", padx=(8, 0))
-        self.statut_notifs = tk.Label(notifs.content, text=" ", bg=PANEL, fg=MUTED,
+        self.statut_notifs = tk.Label(carte.content, text=" ", bg=PANEL, fg=MUTED,
                                       font=("Segoe UI", 9), wraplength=600, justify="left")
         self.statut_notifs.pack(anchor="w", pady=(8, 0))
 
-        camera = RoundedPanel(parent, pad=16)
-        camera.pack(fill="x", padx=18, pady=8)
-        tk.Label(camera.content, text="SURVEILLANCE CAMÉRA IP", bg=PANEL, fg=MUTED,
-                 font=("Segoe UI Semibold", 9)).pack(anchor="w")
-        tk.Label(camera.content, text="Enregistre des clips vidéo quand la caméra du portail voit une personne, "
-                                      "un animal, ou un véhicule arrêté. Une voiture qui passe ne déclenche rien. "
-                                      "Les clips d'animaux vont dans un sous-dossier « animaux ». "
-                                      "Les clips plus vieux que la durée de conservation sont supprimés automatiquement.",
+    # ------------------------------------------------------------------
+    #  Page Appareils
+    # ------------------------------------------------------------------
+
+    def _page_appareils(self):
+        hote, page = self._nouvelle_page()
+        self._entete_categorie(page)
+        carte = _carte(page, "ÉCRAN DU BOÎTIER")
+        tk.Label(carte.content, text="L'écran LCD du boîtier (températures, lecture en cours, messages). "
+                                     "Le volet règle la luminosité, le contraste et le contenu affiché.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        PillButton(carte.content, "Ouvrir l'écran du boîtier",
+                   self.ouvrir_ecran_boitier, variant="accent").pack(anchor="w")
+        return hote
+
+    def ouvrir_ecran_boitier(self):
+        script = str(Path(__file__).with_name("ecran-boitier_gui.py"))
+        try:
+            subprocess.Popen([sys.executable, script],
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError as exc:
+            messagebox.showerror("Ziskbit", "Ouverture impossible : " + erreurs.court(exc))
+
+    # ------------------------------------------------------------------
+    #  Page Caméra & surveillance
+    # ------------------------------------------------------------------
+
+    def _page_camera(self):
+        hote, page = self._nouvelle_page()
+        self._entete_categorie(page)
+        self._carte_identifiants_camera(page)
+        self._carte_camera(page)
+        self._carte_captures(page)
+        return hote
+
+    def _carte_camera(self, parent):
+        carte = _carte(parent, "SURVEILLANCE CAMÉRA IP")
+        tk.Label(carte.content, text="Enregistre des clips vidéo quand la caméra du portail voit une personne, "
+                                     "un animal, ou un véhicule arrêté. Une voiture qui passe ne déclenche rien. "
+                                     "Les clips plus vieux que la durée de conservation sont supprimés automatiquement.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(4, 8))
         config_camera = lire_json(FICHIER_CAMERA)
         self.case_camera_active = tk.BooleanVar(value=bool(config_camera.get("actif", True)))
-        ttk.Checkbutton(camera.content, text="Activer la surveillance (le service enregistre les clips)",
+        ttk.Checkbutton(carte.content, text="Activer la surveillance (le service enregistre les clips)",
                         variable=self.case_camera_active).pack(anchor="w", pady=(0, 6))
-        lignes_cam = tk.Frame(camera.content, bg=PANEL)
+        lignes_cam = tk.Frame(carte.content, bg=PANEL)
         lignes_cam.pack(fill="x")
         lignes_cam.columnconfigure(1, weight=1)
         tk.Label(lignes_cam, text="Flux caméra", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w")
@@ -238,26 +379,383 @@ class Configuration:
         self.champ_conservation = ttk.Entry(lignes_cam, style="Champ.TEntry", width=8)
         self.champ_conservation.grid(row=9, column=1, sticky="w", padx=(10, 0), pady=2)
         self.champ_conservation.insert(0, str(config_camera.get("jours_conservation", 7)))
-        tk.Label(lignes_cam, text="Taille max (Mo)", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=10, column=0, sticky="w")
+        tk.Label(lignes_cam, text="Au-delà, les clips les plus anciens sont supprimés",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=10, column=1, sticky="w", padx=(10, 0))
+        tk.Label(lignes_cam, text="Taille max (Mo)", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=11, column=0, sticky="w")
         self.champ_taille = ttk.Entry(lignes_cam, style="Champ.TEntry", width=8)
-        self.champ_taille.grid(row=10, column=1, sticky="w", padx=(10, 0), pady=2)
+        self.champ_taille.grid(row=11, column=1, sticky="w", padx=(10, 0), pady=2)
         self.champ_taille.insert(0, str(config_camera.get("taille_max_mo", 2048)))
         tk.Label(lignes_cam, text="Au-delà, les clips les plus anciens sont supprimés",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=11, column=1, sticky="w", padx=(10, 0))
-        # Le démarrage avec Windows est piloté par la case « Activer la
-        # surveillance » (config actif) : l'ancienne case, qui copiait un
-        # camera-demarrer.vbs (VBScript déprécié) dans shell:startup, a été
-        # retirée — le fichier n'existe plus et le superviseur des services
-        # s'occupe du démarrage.
-        actions_cam = tk.Frame(camera.content, bg=PANEL)
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).grid(row=12, column=1, sticky="w", padx=(10, 0))
+        actions_cam = tk.Frame(carte.content, bg=PANEL)
         actions_cam.pack(anchor="w", pady=(10, 0))
         PillButton(actions_cam, "Enregistrer", self.enregistrer_camera, variant="primary").pack(side="left")
         PillButton(actions_cam, "Tester le flux", self.tester_flux_camera, variant="retro").pack(side="left", padx=(8, 0))
         PillButton(actions_cam, "Démarrer maintenant", self.demarrer_camera, variant="quiet").pack(side="left", padx=(8, 0))
         PillButton(actions_cam, "Arrêter", self.arreter_camera, variant="quiet").pack(side="left", padx=(8, 0))
-        self.statut_camera = tk.Label(camera.content, text=" ", bg=PANEL, fg=MUTED,
+        self.statut_camera = tk.Label(carte.content, text=" ", bg=PANEL, fg=MUTED,
                                       font=("Segoe UI", 9), wraplength=600, justify="left")
         self.statut_camera.pack(anchor="w", pady=(8, 0))
+
+    def _carte_identifiants_camera(self, parent):
+        carte = _carte(parent, "IDENTIFIANTS DE LA CAMÉRA")
+        chemin = (securite.CHEMIN_CREDS_CAMERA
+                  if securite is not None else None)
+        etat = " "
+        if chemin is not None and chemin.is_file():
+            try:
+                modifie = time.strftime("%d/%m/%Y %H:%M",
+                                        time.localtime(chemin.stat().st_mtime))
+                etat = ("Identifiants enregistrés et chiffrés DPAPI pour ce "
+                        "compte Windows (le %s). Ils ne sont jamais écrits "
+                        "dans les fichiers de configuration." % modifie)
+            except OSError:
+                etat = "Identifiants enregistrés (chiffrés DPAPI)."
+        else:
+            etat = ("Aucun identifiant enregistré : si la caméra en exige, "
+                    "le flux ne peut pas s'ouvrir.")
+        self.etat_identifiants = tk.Label(carte.content, text=etat, bg=PANEL,
+                                          fg=MUTED, font=("Segoe UI", 9),
+                                          wraplength=620, justify="left")
+        self.etat_identifiants.pack(anchor="w", pady=(4, 8))
+        ligne_ident = tk.Frame(carte.content, bg=PANEL)
+        ligne_ident.pack(fill="x", pady=(0, 6))
+        tk.Label(ligne_ident, text="Utilisateur", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(side="left")
+        self.champ_utilisateur_camera = ttk.Entry(ligne_ident,
+                                                  style="Champ.TEntry", width=22)
+        self.champ_utilisateur_camera.pack(side="left", padx=(10, 0))
+        tk.Label(ligne_ident, text="Mot de passe", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(side="left", padx=(16, 0))
+        self.champ_motdepasse_camera = ttk.Entry(ligne_ident,
+                                                 style="Champ.TEntry", width=22,
+                                                 show="•")
+        self.champ_motdepasse_camera.pack(side="left", padx=(10, 0))
+        actions_ident = tk.Frame(carte.content, bg=PANEL)
+        actions_ident.pack(anchor="w")
+        PillButton(actions_ident, "Enregistrer (chiffré DPAPI)",
+                   self.enregistrer_identifiants_camera,
+                   variant="primary").pack(side="left")
+
+    def enregistrer_identifiants_camera(self):
+        utilisateur = self.champ_utilisateur_camera.get().strip()
+        mot_de_passe = self.champ_motdepasse_camera.get()
+        if not utilisateur:
+            self.etat_identifiants.configure(
+                text="Un nom d'utilisateur est requis (souvent « admin »).",
+                fg=DANGER)
+            return
+        if not mot_de_passe:
+            self.etat_identifiants.configure(
+                text="Le mot de passe est vide : entrez celui de la caméra "
+                     "(ou laissez les identifiants actifs).", fg=DANGER)
+            return
+        try:
+            chemin = securite.enregistrer_identifiants_camera(
+                utilisateur, mot_de_passe)
+        except (OSError, ValueError) as exc:
+            self.etat_identifiants.configure(
+                text="Enregistrement impossible : " + str(exc), fg=DANGER)
+            return
+        self.champ_motdepasse_camera.delete(0, "end")
+        self.etat_identifiants.configure(
+            text="Identifiants enregistrés ✓ — chiffrés DPAPI pour ce compte "
+                 "Windows (%s). La fenêtre caméra du lanceur les utilisera "
+                 "automatiquement." % chemin.name, fg=MUTED)
+
+    def _carte_captures(self, parent):
+        carte = _carte(parent, "CLIPS ENREGISTRÉS")
+        tk.Label(carte.content, text="Les clips de détection arrivent dans le dossier réglé "
+                                     "ci-dessus (par défaut %LOCALAPPDATA%\\Ziskbit\\camera). "
+                                     "Les clips d'animaux vont dans un sous-dossier « animaux ».",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        PillButton(carte.content, "Ouvrir le dossier des captures",
+                   self.ouvrir_captures, variant="accent").pack(anchor="w")
+
+    def ouvrir_captures(self):
+        config = lire_json(FICHIER_CAMERA)
+        dossier = str(config.get("dossier") or "")
+        if not dossier or not os.path.isdir(dossier):
+            dossier = str(DOSSIER_CONFIG / "camera")
+            if not os.path.isdir(dossier):
+                try:
+                    os.makedirs(dossier)
+                except OSError:
+                    dossier = str(DOSSIER_CONFIG)
+        try:
+            os.startfile(dossier)
+        except OSError as exc:
+            messagebox.showerror("Ziskbit", "Ouverture impossible : " + erreurs.court(exc))
+
+    # ------------------------------------------------------------------
+    #  Page Réseau : réveil serveur
+    # ------------------------------------------------------------------
+
+    def _page_reseau(self):
+        hote, page = self._nouvelle_page()
+        self._entete_categorie(page)
+        carte = _carte(page, "RÉVEIL SERVEUR (WAKE-ON-LAN)")
+        tk.Label(carte.content, text="Adresse MAC de la carte réseau du PC serveur (voir ipconfig /all sur le serveur). "
+                                     "Mémorisée une fois, le bouton « ⚡ Réveil serveur » du volet réseau n'en demandera plus.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620, justify="left").pack(anchor="w", pady=(4, 8))
+        ligne_mac = tk.Frame(carte.content, bg=PANEL)
+        ligne_mac.pack(fill="x", pady=(0, 6))
+        tk.Label(ligne_mac, text="Adresse MAC", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+        self.champ_mac = ttk.Entry(ligne_mac, style="Champ.TEntry")
+        self.champ_mac.pack(side="left", fill="x", expand=True, padx=(10, 0))
+        config = lire_json(FICHIER_STOCKAGE)
+        if config.get("wol_mac"):
+            self.champ_mac.insert(0, config["wol_mac"])
+        ligne_diff = tk.Frame(carte.content, bg=PANEL)
+        ligne_diff.pack(fill="x", pady=(0, 8))
+        tk.Label(ligne_diff, text="Diffusion", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+        self.champ_diffusion = ttk.Entry(ligne_diff, style="Champ.TEntry", width=18)
+        self.champ_diffusion.pack(side="left", padx=(10, 0))
+        self.champ_diffusion.insert(0, str(config.get("wol_broadcast", "255.255.255.255")))
+        actions_reveil = tk.Frame(carte.content, bg=PANEL)
+        actions_reveil.pack(anchor="w")
+        PillButton(actions_reveil, "Enregistrer", self.enregistrer_reveil, variant="primary").pack(side="left")
+        PillButton(actions_reveil, "⚡ Tester le réveil", self.tester_reveil, variant="retro").pack(side="left", padx=(8, 0))
+        self.statut_reveil = tk.Label(carte.content, text=" ", bg=PANEL, fg=MUTED,
+                                      font=("Segoe UI", 9), wraplength=600, justify="left")
+        self.statut_reveil.pack(anchor="w", pady=(8, 0))
+        return hote
+
+    # ------------------------------------------------------------------
+    #  Page Média
+    # ------------------------------------------------------------------
+
+    def _page_media(self):
+        hote, page = self._nouvelle_page()
+        self._entete_categorie(page)
+        carte = _carte(page, "VIDÉOS DISCORD")
+        tk.Label(carte.content, text="Compression et envoi des vidéos vers Discord. "
+                                     "Le volet choisit les vidéos à traiter et suit leur progression.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        PillButton(carte.content, "Ouvrir Vidéos Discord",
+                   self.ouvrir_videosdiscord, variant="accent").pack(anchor="w")
+        return hote
+
+    def ouvrir_videosdiscord(self):
+        script = str(Path(__file__).with_name("videosdiscord_gui.py"))
+        try:
+            subprocess.Popen([sys.executable, script],
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError as exc:
+            messagebox.showerror("Ziskbit", "Ouverture impossible : " + erreurs.court(exc))
+
+    # ------------------------------------------------------------------
+    #  Page Sécurité : audit + actions
+    # ------------------------------------------------------------------
+
+    def _page_securite(self):
+        hote, page = self._nouvelle_page()
+        self._entete_categorie(page)
+
+        entete = RoundedPanel(page, pad=16)
+        entete.pack(fill="x", padx=18, pady=8)
+        self.resume_securite = tk.Label(
+            entete.content, text="Audit en cours… (quelques secondes)",
+            bg=PANEL, fg=MUTED, font=("Segoe UI Semibold", 10))
+        self.resume_securite.pack(anchor="w")
+        ligne_audit = tk.Frame(entete.content, bg=PANEL)
+        ligne_audit.pack(fill="x", pady=(8, 0))
+        PillButton(ligne_audit, "Relancer l'audit", self.lancer_audit,
+                   variant="accent").pack(side="left")
+        self.statut_securite = tk.Label(ligne_audit, text=" ", bg=PANEL, fg=MUTED,
+                                        font=("Segoe UI", 9))
+        self.statut_securite.pack(side="left", padx=(12, 0))
+        if securite is None:
+            self.resume_securite.configure(
+                text="Moteur d'audit indisponible (securite.py introuvable).",
+                fg=DANGER)
+            return hote
+
+        self.pile_constats = tk.Frame(page, bg=BG)
+        self.pile_constats.pack(fill="x")
+        self.lancer_audit()
+        return hote
+
+    def lancer_audit(self):
+        if securite is None:
+            return
+        self.statut_securite.configure(text="Audit en cours…")
+        threading.Thread(target=self._audit_fond, daemon=True).start()
+
+    def _audit_fond(self):
+        try:
+            resume, constats = securite.auditer()
+        except Exception as exc:
+            resume, constats = None, exc
+        self.root.after(0, lambda: self._afficher_audit(resume, constats))
+
+    def _afficher_audit(self, resume, constats):
+        for enfant in self.pile_constats.winfo_children():
+            enfant.destroy()
+        if resume is None:
+            self.resume_securite.configure(
+                text="Audit impossible : " + erreurs.court(constats), fg=DANGER)
+            return
+        morceaux = []
+        if resume["danger"]:
+            morceaux.append("%d danger%s" % (
+                resume["danger"], "s" if resume["danger"] > 1 else ""))
+        if resume["attention"]:
+            morceaux.append("%d point%s de vigilance" % (
+                resume["attention"], "s" if resume["attention"] > 1 else ""))
+        if not morceaux:
+            morceaux.append("Rien à signaler")
+        couleur = DANGER if resume["danger"] else (
+            "#a07637" if resume["attention"] else ui_commun.VERT)
+        self.resume_securite.configure(
+            text="%s — audit de %s" % (" · ".join(morceaux), resume["quand"]),
+            fg=couleur)
+        self.statut_securite.configure(text=" ")
+        for constat in constats:
+            self._ligne_constat(constat)
+
+    def _ligne_constat(self, constat):
+        carte = RoundedPanel(self.pile_constats, pad=14)
+        carte.pack(fill="x", padx=18, pady=6)
+        haut = tk.Frame(carte.content, bg=PANEL)
+        haut.pack(fill="x")
+        couleur = ETAT_COULEUR.get(constat.etat, MUTED)
+        tk.Label(haut, text="●", bg=PANEL, fg=couleur,
+                 font=("Segoe UI", 11)).pack(side="left")
+        tk.Label(haut, text=constat.titre, bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 10)).pack(side="left", padx=(8, 0))
+        tk.Label(haut, text=constat.categorie, bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8)).pack(side="right")
+        tk.Label(carte.content, text=constat.detail, bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9), wraplength=600,
+                 justify="left").pack(anchor="w", pady=(4, 0))
+        if constat.action:
+            libelle = str(constat.action.get("libelle") or "Corriger")
+            genre = {"clic": "primary", "guidee": "or",
+                     "lien": "quiet"}.get(constat.action.get("type"), "quiet")
+            PillButton(carte.content, libelle,
+                       lambda c=constat: self.appliquer_action_constat(c),
+                       variant=genre).pack(anchor="w", pady=(8, 0))
+
+    def appliquer_action_constat(self, constat):
+        action = constat.action or {}
+        genre = action.get("type")
+        if genre == "clic":
+            if securite is None:
+                return
+            if action.get("identifiant") == "chiffrer_secrets":
+                try:
+                    modifies = securite.chiffrer_secrets_en_clair()
+                except OSError as exc:
+                    messagebox.showerror(
+                        "Ziskbit · Sécurité",
+                        "Chiffrement impossible : " + str(exc))
+                    return
+                if modifies:
+                    self.statut_securite.configure(
+                        text="Chiffrés DPAPI : " + ", ".join(modifies)
+                             + ". Les services relisent le préfixe dpapi: "
+                               "automatiquement.")
+                else:
+                    self.statut_securite.configure(
+                        text="Rien à chiffrer : tout est déjà chiffré.")
+                self.lancer_audit()
+            return
+        if genre == "guidee":
+            commande = str(action.get("commande") or "")
+            texte = ("Ziskbit va exécuter cette commande Windows :\n\n%s\n\n"
+                     % commande)
+            if action.get("eleve"):
+                texte += ("Windows demandera la confirmation administrateur "
+                          "(UAC). Continuer ?")
+            else:
+                texte += "Continuer ?"
+            if messagebox.askyesno("Ziskbit · Sécurité", texte,
+                                   icon="warning"):
+                if securite.executer_action_guidee(constat):
+                    self.statut_securite.configure(
+                        text="Commande lancée — relancez l'audit dans "
+                             "quelques secondes pour vérifier.")
+            return
+        if genre == "lien":
+            securite.ouvrir_reglage(str(action.get("cible") or ""))
+
+    # ------------------------------------------------------------------
+    #  Page Système & aide
+    # ------------------------------------------------------------------
+
+    def _page_systeme(self):
+        hote, page = self._nouvelle_page()
+        self._entete_categorie(page)
+
+        carte = _carte(page, "JOURNAL DU LANCEUR")
+        tk.Label(carte.content, text="Tout ce que le lanceur fait est consigné "
+                                     "(démarrages, volets ouverts, mises à jour, alertes). "
+                                     "Le fichier : %s." % CHEMIN_JOURNAL,
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        PillButton(carte.content, "Ouvrir le journal", self.ouvrir_journal,
+                   variant="accent").pack(anchor="w")
+
+        carte_tuto = _carte(page, "TUTORIELS")
+        tk.Label(carte_tuto.content, text="Le guide pas à pas de tout le système "
+                                          "(docs/TUTORIELS.md).",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        PillButton(carte_tuto.content, "Ouvrir les tutoriels",
+                   self.ouvrir_tutoriels, variant="accent").pack(anchor="w")
+
+        carte_lanceur = _carte(page, "LANCEUR")
+        tk.Label(carte_lanceur.content, text="Relance le lanceur (zone de notification, "
+                                             "disquettes, volets) sans redémarrer la session.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
+                 justify="left").pack(anchor="w", pady=(4, 8))
+        PillButton(carte_lanceur.content, "Redémarrer le lanceur",
+                   self.redemarrer_lanceur, variant="quiet").pack(anchor="w")
+        return hote
+
+    def ouvrir_journal(self):
+        if not CHEMIN_JOURNAL.is_file():
+            messagebox.showinfo(
+                "Ziskbit", "Le journal sera disponible après le premier "
+                           "démarrage du lanceur.")
+            return
+        try:
+            os.startfile(CHEMIN_JOURNAL)
+        except OSError as exc:
+            messagebox.showerror("Ziskbit", "Ouverture impossible : " + erreurs.court(exc))
+
+    def ouvrir_tutoriels(self):
+        if not CHEMIN_TUTORIELS.is_file():
+            messagebox.showinfo("Ziskbit", "TUTORIELS.md est introuvable dans "
+                                           "cette installation.")
+            return
+        try:
+            os.startfile(CHEMIN_TUTORIELS)
+        except OSError as exc:
+            messagebox.showerror("Ziskbit", "Ouverture impossible : " + erreurs.court(exc))
+
+    def redemarrer_lanceur(self):
+        script = DOSSIER_RACINE / "lanceur" / "ziskbit-launcher.py"
+        silencieux = DOSSIER_RACINE / "lanceur" / "lance-silencieux.exe"
+        try:
+            if script.is_file() and silencieux.is_file():
+                subprocess.Popen([str(silencieux), str(script)],
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+            elif script.is_file():
+                subprocess.Popen([sys.executable, str(script)],
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+            else:
+                messagebox.showinfo("Ziskbit", "Le lanceur n'est pas présent "
+                                               "dans cette installation.")
+        except OSError as exc:
+            messagebox.showerror("Ziskbit", "Redémarrage impossible : " + erreurs.court(exc))
+
+    # ------------------------------------------------------------------
+    #  Actions météo (inchangées)
+    # ------------------------------------------------------------------
 
     def _statut_notifs(self, message, erreur=False):
         self.statut_notifs.configure(text=message, fg=DANGER if erreur else MUTED)
@@ -272,7 +770,7 @@ class Configuration:
     def tester_notifs(self):
         self.enregistrer_notifs()
         import notifications
-        if notifications.notifier("Ziskbit · Configuration",
+        if notifications.notifier("Ziskbit · Paramètres",
                                   "Voici à quoi ressemble une bulle de Ziskbit."):
             self._statut_notifs("Bulle envoyée — si tu ne l'as pas vue, vérifie les notifications Windows.")
         else:
@@ -338,6 +836,10 @@ class Configuration:
         else:
             self._statut_meteo("Écriture du fichier de configuration impossible.", erreur=True)
 
+    # ------------------------------------------------------------------
+    #  Actions réveil (inchangées)
+    # ------------------------------------------------------------------
+
     def _statut_reveil(self, message, erreur=False):
         self.statut_reveil.configure(text=message, fg=DANGER if erreur else MUTED)
 
@@ -371,6 +873,10 @@ class Configuration:
         except OSError as exc:
             self._statut_reveil("Envoi impossible : " + erreurs.court(exc), erreur=True)
             erreurs.afficher(self.root, "Réveil du serveur", exc, "L'envoi du paquet magique")
+
+    # ------------------------------------------------------------------
+    #  Actions caméra (inchangées)
+    # ------------------------------------------------------------------
 
     def _statut_camera(self, message, erreur=False):
         self.statut_camera.configure(text=message, fg=DANGER if erreur else MUTED)
@@ -524,9 +1030,13 @@ class Configuration:
             self._statut_camera("Impossible d'écrire le fichier d'arrêt : " + erreurs.court(exc), erreur=True)
 
 
+# Compatibilité : l'ancien nom de classe reste importable.
+Configuration = Parametres
+
+
 def main():
     root = tk.Tk()
-    Configuration(root)
+    Parametres(root)
     root.mainloop()
 
 
