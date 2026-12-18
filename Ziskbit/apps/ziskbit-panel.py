@@ -995,7 +995,7 @@ class PictosVifs:
         # colonne gauche de la photo : knobs, faders, boutons illuminés
         src = src.crop((int(.035 * w), int(.175 * h),
                         int(.445 * w), int(.590 * h)))
-        BW, BH = 600, 420            # 2x de la zone affichée (300x210)
+        BW, BH = 570, 526            # 2x de la zone affichée (285x263)
         echelle = min(BW / src.width, BH / src.height)
         nw, nh = int(src.width * echelle), int(src.height * echelle)
         src = src.resize((nw, nh), Image.LANCZOS)
@@ -1022,6 +1022,13 @@ class PictosVifs:
             xc = ox + fx * nw
             dessin.rectangle((xc - 46, oy + .3455 * nh - 6,
                               xc + 46, oy + .7884 * nh + 6), fill=255)
+        # coupe net : éléments tronqués au bord droit et sous les boutons
+        xmax = ox + (.418 * w - .035 * w) * echelle
+        ymax = oy + (.575 * h - .175 * h) * echelle
+        dessin.rectangle((xmax, 0, BW, BH), fill=255)
+        dessin.rectangle((0, ymax, BW, BH), fill=255)
+        ImageDraw.Draw(m_bleu).rectangle((xmax, 0, BW, BH), fill=0)
+        ImageDraw.Draw(m_bleu).rectangle((0, ymax, BW, BH), fill=0)
         violet = (155, 89, 182)
         if actif:
             # boutons allumés en violet + léger halo
@@ -1961,6 +1968,8 @@ class Panneau:
         x = self.XL
         arrondi(self.canvas, x, y, x + 340, y + 320, 24,
                 fill=PANEL, outline=LINE)
+        # Interface photoréaliste plein cadre : le panneau M-Audio occupe
+        # la carte de haut en bas — knobs, faders, boutons.
         self.id_fond_midi = None
         try:
             _fond = self.pictos_animee.fond_appareil(False)
@@ -1968,43 +1977,44 @@ class Panneau:
             _fond = None
         if _fond is not None:
             self.id_fond_midi = self.canvas.create_image(
-                x + 170, y + 175,
+                x + 170, y + 183,
                 image=self._image_fond_midi(False))
         self._icone_animee(x + 17, y + 18, "midi")
         self._titre_carte(x, y, "MIDI")
-        self._pilule(x + 71, y + 75, 110, "Ouvrir le volet  ›",
+        self._pilule(x + 218, y + 10, 112, "Ouvrir le volet  ›",
                      VIOLET, lambda: self._lancer_module("midi"))
-        # Faders 1 à 4, verticaux, calés sur les fentes du M-Audio fantôme
+        # Faders 1 à 4, verticaux, calés sur les fentes du panneau photo
         for i in range(4):
-            tx = x + (101, 148, 195, 242)[i]
-            top = y + 143
-            id_fond = arrondi(self.canvas, tx - 4, top, tx + 4, top + 93,
+            tx = x + (84, 142, 201, 261)[i]
+            top = y + 142
+            id_fond = arrondi(self.canvas, tx - 4, top, tx + 4, top + 117,
                               4, fill=BARRE_FOND, outline="")
-            id_fill = arrondi(self.canvas, tx - 3, top + 87, tx + 3,
-                              top + 93, 3, fill=VIOLET, outline="")
+            id_fill = arrondi(self.canvas, tx - 3, top + 111, tx + 3,
+                              top + 117, 3, fill=VIOLET, outline="")
             self.canvas.itemconfigure(id_fill, state="hidden")
             id_nom = self.canvas.create_text(
-                tx, y + 244, text="",
+                tx, y + 265, text="",
                 font=("Segoe UI", 7), fill=MUTED)
             id_pct = self.canvas.create_text(
-                tx, y + 134, text="",
-                font=("Segoe UI", 8), fill=MUTED)
+                tx, y + 133, text="",
+                font=("Segoe UI", 7), fill=MUTED)
             self.faders.append({"fond": id_fond, "fill": id_fill,
                                 "nom": id_nom, "pct": id_pct,
                                 "x": tx - 3, "y": top,
                                 "val": None, "nom_txt": "", "pct_txt": ""})
-        # Knobs 1 à 4 (petits anneaux PIL antialiasés)
+        # Knobs 1 à 4 : anneaux violets posés sur les knobs du panneau photo
         for i in range(4):
-            kx = x + 29 + 80 * i
-            id_img = self.canvas.create_image(kx + 18, y + 270, image="")
+            kx = x + (84, 142, 201, 261)[i]
+            id_img = self.canvas.create_image(kx, y + 83, image="")
             id_nom = self.canvas.create_text(
-                kx + 18, y + 294, text="", font=("Segoe UI", 8), fill=MUTED)
+                kx, y + 110, text="", font=("Segoe UI", 7), fill=MUTED)
             self.knobs.append({"img": id_img, "nom": id_nom,
                                "val": None, "image": None})
         self.id_midi_vide = self.canvas.create_text(
-            x + 71, y + 116, anchor="w",
+            x + 170, y + 200, anchor="center",
             text="Aucun fader ni knob assigné — MIDI Learn dans le volet MIDI",
-            font=("Segoe UI", 9), fill=MUTED, state="hidden")
+            font=("Segoe UI", 9), fill=MUTED, state="hidden",
+            width=300, justify="center")
 
     def _image_fond_midi(self, actif):
         """PhotoImage (mise en cache) du filigrane M-Audio, boutons
@@ -2472,7 +2482,7 @@ class Panneau:
                 if (fader["val"] is None
                         or abs(valeur - fader["val"]) >= 0.004):
                     fader["val"] = valeur
-                    hauteur = max(6, int(93 * valeur))
+                    hauteur = max(6, int(117 * valeur))
                     self.canvas.coords(
                         fader["fill"], *_points_arrondi(
                             fader["x"], fader["y"] + 93 - hauteur,
