@@ -1920,9 +1920,6 @@ class Panneau:
         self._icone_animee(self.XL + 17, y + 18, "camera")
         self._titre_carte(self.XL, y, "Caméra IP",
                           "Flux local sécurisé, lecture VLC")
-        self._tuile(self.XL + 235, y + 18, "", ACCENT, "#e8effb",
-                    taille=40, picto="photo",
-                    action=lambda: self._lancer_module("captures"))
         self._pilule(self.XL + 71, y + 75, 118, "Voir la caméra  ›",
                      ACCENT, lambda: self._lancer_module("camera"))
 
