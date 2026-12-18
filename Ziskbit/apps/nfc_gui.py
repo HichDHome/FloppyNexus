@@ -9,14 +9,16 @@ doit pouvoir l'ouvrir (bouton dédié, serveur démarré au besoin).
 
 import importlib.util
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 import erreurs
 import interface
@@ -68,6 +70,17 @@ def charger_serveur():
     spec = importlib.util.spec_from_file_location(
         "nfc_serveur", Path(__file__).with_name("nfc-serveur.py"))
     module = importlib.util.module_from_spec(spec)
+    sys.modules["nfc_serveur"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def charger_biblio():
+    """Charge nfc-biblio.py comme module (nom de fichier avec tiret)."""
+    spec = importlib.util.spec_from_file_location(
+        "nfc_biblio", Path(__file__).with_name("nfc-biblio.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["nfc_biblio"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -318,6 +331,9 @@ class TagsNfc:
         apercu = self._qr_photo(url)
         if apercu is not None:
             tk.Label(ligne, image=apercu, bg=carte.fill).pack(side="right", padx=(8, 0))
+        vignette = self._vignette_jaquette(nom)
+        if vignette is not None:
+            tk.Label(ligne, image=vignette, bg=carte.fill).pack(side="right")
 
         boutons = tk.Frame(carte.content, bg=carte.fill)
         boutons.pack(anchor="w", pady=(8, 0))
@@ -327,6 +343,10 @@ class TagsNfc:
                    height=32).pack(side="left", padx=(0, 6))
         PillButton(boutons, "Tester", lambda n=nom: self.tester(n),
                    height=32).pack(side="left", padx=(0, 6))
+        bouton_jaquette = PillButton(boutons, "Jaquette", lambda: None, height=32)
+        bouton_jaquette.command = (lambda n=nom, a=action, b=bouton_jaquette:
+                                   self.jaquette_menu(n, a, b))
+        bouton_jaquette.pack(side="left", padx=(0, 6))
         PillButton(boutons, "Supprimer", lambda n=nom: self.supprimer(n),
                    variant="danger", height=32).pack(side="left")
 
@@ -341,6 +361,118 @@ class TagsNfc:
             return photo
         except Exception:
             return None
+
+    # --- jaquettes ------------------------------------------------------
+    def _dossier_disquettes(self) -> Path:
+        return Path(self.serveur.DOSSIER) / "disquettes"
+
+    def _vignette_jaquette(self, nom: str):
+        """Miniature de la jaquette de l'action, ou None si absente."""
+        chemin = self.serveur.chemin_jaquette(nom)
+        if chemin is None or Image is None or ImageTk is None:
+            return None
+        try:
+            with Image.open(chemin) as image:
+                image.thumbnail((44, 66))
+                photo = ImageTk.PhotoImage(image, master=self.root)
+            self.qr_images.append(photo)
+            return photo
+        except Exception:
+            return None
+
+    def _retirer_jaquettes(self, nom: str):
+        """Supprime les fichiers jaquette existants (png et jpg)."""
+        dossier = self._dossier_disquettes() / nom
+        for fichier in ("jaquette.png", "jaquette.jpg"):
+            (dossier / fichier).unlink(missing_ok=True)
+
+    def jaquette_menu(self, nom: str, action: dict, bouton):
+        menu = tk.Menu(self.root, tearoff=0)
+        menu.add_command(label="Générer automatiquement",
+                         command=lambda: self.jaquette_generer(nom, action))
+        menu.add_command(label="Choisir une image…",
+                         command=lambda: self.jaquette_choisir(nom))
+        menu.add_separator()
+        menu.add_command(label="Supprimer la jaquette",
+                         command=lambda: self.jaquette_supprimer(nom))
+        menu.tk_popup(bouton.winfo_rootx(),
+                      bouton.winfo_rooty() + bouton.winfo_height())
+
+    def jaquette_generer(self, nom: str, action: dict):
+        """Telecharge la jaquette (Steam, sinon recherche par nom) en arriere-plan."""
+        type_action = str((action or {}).get("type", "script")).lower()
+        appid = str((action or {}).get("appid", "")).strip() if type_action == "steam" else ""
+        nom_jeu = str((action or {}).get("name", "")).strip() or nom.replace("-", " ")
+        self._statut(f"Jaquette de « {nom} » : recherche en cours…")
+        self.root.update_idletasks()
+
+        resultat: dict = {}
+
+        def travail():
+            try:
+                biblio = charger_biblio()
+                self._retirer_jaquettes(nom)
+                resultat["chemin"] = biblio.telecharger_jaquette(
+                    nom, nom_jeu=nom_jeu, appid=appid)
+            except Exception as exc:
+                resultat["erreur"] = exc
+
+        def surveiller():
+            """Relit le resultat du thread : tout appel Tk reste ici,
+            dans le thread de l'interface (after depuis un thread peut
+            planter selon la version de Tcl)."""
+            if "chemin" in resultat:
+                self._apres_jaquette(nom, resultat["chemin"])
+            elif "erreur" in resultat:
+                self._statut(erreurs.complet(resultat["erreur"],
+                                             f"Jaquette de « {nom} »"), erreur=True)
+            else:
+                self.root.after(200, surveiller)
+
+        threading.Thread(target=travail, daemon=True, name=f"jaquette-{nom}").start()
+        self.root.after(200, surveiller)
+
+    def _apres_jaquette(self, nom: str, chemin):
+        if chemin is not None:
+            self._statut(f"Jaquette de « {nom} » mise à jour (affichée aussi sur le téléphone).")
+        else:
+            self._statut(f"Pas de jaquette trouvée pour « {nom} » : essaie « Choisir une image… ».",
+                         erreur=True)
+        self.rafraichir()
+
+    def jaquette_choisir(self, nom: str):
+        fichier = filedialog.askopenfilename(
+            parent=self.root, title=f"Jaquette pour « {nom} »",
+            filetypes=[("Images", "*.png *.jpg *.jpeg *.webp *.bmp"),
+                       ("Tous les fichiers", "*.*")])
+        if not fichier:
+            return
+        dossier = self._dossier_disquettes() / nom
+        try:
+            dossier.mkdir(parents=True, exist_ok=True)
+            self._retirer_jaquettes(nom)
+            destination = dossier / "jaquette.png"
+            if Image is not None:
+                with Image.open(fichier) as image:
+                    image.thumbnail((600, 900))
+                    if image.mode not in ("RGB", "RGBA"):
+                        image = image.convert("RGB")
+                    image.save(destination)
+            else:
+                extension = Path(fichier).suffix.lower()
+                destination = dossier / ("jaquette.png" if extension == ".png" else "jaquette.jpg")
+                shutil.copyfile(fichier, destination)
+        except Exception as exc:
+            erreurs.afficher(self.root, "Jaquette", exc, f"Jaquette de « {nom} »")
+            return
+        self._statut(f"Jaquette de « {nom} » remplacée (affichée aussi sur le téléphone).")
+        self.rafraichir()
+
+    def jaquette_supprimer(self, nom: str):
+        self._retirer_jaquettes(nom)
+        self._statut(f"Jaquette de « {nom} » supprimée : la page du téléphone reste sans image.")
+        self.rafraichir()
+
 
     # --- actions -------------------------------------------------------
     def renommer(self, nom: str):
