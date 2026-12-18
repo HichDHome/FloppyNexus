@@ -66,15 +66,25 @@ PICTOS = {
 # type d'action a sa teinte, pour une lecture instantanée en périphérie de
 # vision. La teinte est diluée dans le fond du thème (voir _melange).
 COULEURS_PICTOS = {
-    "🎚️": "#4f8cff",   # voicemeeter : bleu
+    "🎚️": "#4f8cff",   # fader / volume : bleu
+    "🎛️": "#8b93a7",   # knob / réglage : gris bleuté
     "💡": "#ffb84d",   # lampe : ambre
+    "🎤": "#34d399",   # micro : vert
     "🎥": "#a78bfa",   # obs : violet
     "🚀": "#34d399",   # lancement : vert
     "🎮": "#f472b6",   # disquette : rose
     "🌐": "#38bdf8",   # url : cyan
     "⌨️": "#94a3b8",   # raccourci : gris bleuté
     "⚙️": "#fbbf24",   # commande : jaune
-    "🎛️": "#8b93a7",   # par défaut
+    "🔊": "#38bdf8",   # volume : cyan
+    "🔇": "#64748b",   # muet : gris
+    "⏺": "#ef4444",   # enregistrement : rouge
+    "🎨": "#f472b6",   # couleur : rose
+    "🌡️": "#fb923c",  # température : orange
+    "🖥️": "#94a3b8",  # écran / PC : gris bleuté
+    "🎵": "#a78bfa",   # musique : violet
+    "⏰": "#fbbf24",   # minuteur : jaune
+    "🔔": "#fbbf24",   # notification : jaune
 }
 
 
@@ -254,7 +264,8 @@ def _boucle(surc):
             img_ss.resize((L, H), RESAMPLE), master=root)
         cv.create_image(0, 0, anchor="nw", image=etat["photo"], tags="img")
         cx, cy, r = centre
-        cx, r = cx // SUR_ECH, r // SUR_ECH
+        # centre est en pixels sur-échantillonnés : tout ramener à l'échelle 1.
+        cx, cy, r = cx // SUR_ECH, cy // SUR_ECH, r // SUR_ECH
         fond, texte = theme["fond"], theme["texte"]
         # Textes par-dessus l'image (polices Tk nettes et recolorables).
         picto_id = cv.create_text(cx, cy - int(1 * s), text=etat["picto"],

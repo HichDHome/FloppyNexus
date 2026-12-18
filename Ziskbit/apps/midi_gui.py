@@ -82,6 +82,32 @@ ACTIONS_VOLET = [
     ("Ne rien faire (contrôle libre)", "none", None),
 ]
 
+# Pastilles : pictogramme affiché sur la vignette à l'écran pour CE mapping.
+# (libellé dans la liste déroulante, emoji stocké dans le champ « picto » ;
+#  chaîne vide = pictogramme automatique selon le type d'action)
+CHOIX_PASTILLE = [
+    ("Auto (selon l'action)", ""),
+    ("🎚️ Fader / volume", "🎚️"),
+    ("🎛️ Knob / réglage", "🎛️"),
+    ("💡 Lumière", "💡"),
+    ("🎤 Micro", "🎤"),
+    ("🚀 Programme", "🚀"),
+    ("🎮 Disquette", "🎮"),
+    ("🎥 OBS", "🎥"),
+    ("⌨️ Raccourci clavier", "⌨️"),
+    ("🌐 Site web", "🌐"),
+    ("⚙️ Commande", "⚙️"),
+    ("🔊 Volume", "🔊"),
+    ("🔇 Muet", "🔇"),
+    ("⏺ Enregistrement", "⏺"),
+    ("🎨 Couleur", "🎨"),
+    ("🌡️ Température", "🌡️"),
+    ("🖥️ Écran / PC", "🖥️"),
+    ("🎵 Musique", "🎵"),
+    ("⏰ Minuteur", "⏰"),
+    ("🔔 Notification", "🔔"),
+]
+
 MOTS_CLES_PORTS = {
     "m-audio-trigger-finger-pro": ("trigger", "m-audio"),
     "arturia-keylab-essential-49-mk4": ("keylab", "arturia"),
@@ -1178,6 +1204,18 @@ class VoletMidi:
         ttk.Checkbutton(options, text="Action active (mappée)",
                         variable=self.var_mappe).grid(row=3, column=1, sticky="w", pady=(2, 0))
 
+        tk.Label(options, text="Pastille", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).grid(row=5, column=0, sticky="w", pady=2)
+        ligne_pastille = tk.Frame(options, bg=PANEL)
+        ligne_pastille.grid(row=5, column=1, sticky="w", padx=8, pady=2)
+        self.picto_var = tk.StringVar(value=CHOIX_PASTILLE[0][0])
+        self.combo_pastille = ttk.Combobox(ligne_pastille, textvariable=self.picto_var,
+                                           state="readonly", width=26,
+                                           values=[lib for lib, _e in CHOIX_PASTILLE])
+        self.combo_pastille.pack(side="left")
+        tk.Label(ligne_pastille, text="icône de la vignette affichée à l'écran",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(side="left", padx=(8, 0))
+
         tk.Label(options, text="Connexion OBS", bg=PANEL, fg=MUTED,
                  font=("Segoe UI", 9)).grid(row=4, column=0, sticky="w", pady=2)
         ligne_obs = tk.Frame(options, bg=PANEL)
@@ -1683,6 +1721,9 @@ class VoletMidi:
         if not entry.get("badge"):
             self._pose_placeholder(self.champ_badge, "(vide = même nom que le contrôle)")
         self.var_mappe.set(bool(entry.get("mapped", False)))
+        picto = str(entry.get("picto") or "")
+        self.picto_var.set(next((lib for lib, e in CHOIX_PASTILLE if e == picto),
+                                CHOIX_PASTILLE[0][0]))
         self._maj_champs_type()
         self._maj_vues()
 
@@ -2072,6 +2113,9 @@ class VoletMidi:
         # Badge Rainmeter automatique : même nom que le contrôle si le champ
         # est laissé vide (le service faisait déjà ce repli, on l'explicite).
         badge = self._valeur_champ(self.champ_badge) or titre
+        # Pastille : emoji choisi, ou rien (= pictogramme automatique).
+        picto = next((e for lib, e in CHOIX_PASTILLE
+                      if lib == self.picto_var.get() and e), "")
         return {
             "mapped": bool(self.var_mappe.get()) and type_action != "none",
             "titre": titre,
@@ -2079,6 +2123,7 @@ class VoletMidi:
             "type": type_action,
             "cible": cible,
             "args": args,
+            "picto": picto,
         }
 
     def _obs_cfg_formulaire(self) -> dict:

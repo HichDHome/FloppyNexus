@@ -1107,8 +1107,11 @@ def executer_action(entry, identifiant_appareil: str, control_id: str, dernier_b
     try:
         import surcouche
         pourcent = None if valeur is None else int(round(max(0, min(127, int(valeur))) * 100 / 127.0))
-        surcouche.SURCOUCHE.afficher(
-            surcouche.PICTOS.get(type_action, "🎛️"), pourcent, titre)
+        # Pictogramme choisi dans le volet pour CE mapping (champ « picto »),
+        # sinon le pictogramme par défaut du type d'action.
+        picto = str(entry.get("picto") or "").strip() or \
+            surcouche.PICTOS.get(type_action, "🎛️")
+        surcouche.SURCOUCHE.afficher(picto, pourcent, titre)
     except Exception:
         pass
     # Action continue (gain/volume suivi de fader) : pas de notification
