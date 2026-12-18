@@ -517,7 +517,13 @@ class Parametres:
     )
 
     def _carte_zones_boitier(self, parent):
-        """Contenu des 3 zones de l'écran LCD du boîtier (lcd-soeyi.json)."""
+        """Contenu des 3 zones de l'écran LCD du boîtier (lcd-soeyi.json).
+
+        Fusion de l'outil « Écran du boîtier » (ecran-boitier_gui.py) :
+        zones, case d'activation, test, journal, valeurs et état du service
+        en direct (API http://127.0.0.1:8415/lcd, rafraîchie toutes les 2 s
+        quand la page est affichée).
+        """
         carte = _carte(parent, "ÉCRAN DU BOÎTIER")
         tk.Label(carte.content, text="L'écran LCD du boîtier affiche 3 mesures en permanence : "
                                      "2 chiffres en haut, 4 chiffres en bas à gauche et 2 chiffres "
@@ -533,22 +539,34 @@ class Parametres:
         cle_vers_libelle = {cle: libelle for cle, libelle in
                             self.SOURCES_BOITIER_2 + self.SOURCES_BOITIER_4}
 
-        def rangee_zone(texte, cle, sources, defaut):
+        self.case_boitier_actif = tk.BooleanVar(value=bool(config.get("actif", True)))
+        ttk.Checkbutton(carte.content, text="Écran activé (sinon toutes les zones affichent 0)",
+                        variable=self.case_boitier_actif).pack(anchor="w", pady=(0, 2))
+
+        zone_valeurs = {}
+        for texte, cle, var_nom, sources, defaut in (
+                ("Zone haute (2 chiffres)", "haut", "var_boitier_haut", sources_2,
+                 "Température CPU (°C)"),
+                ("Bas-gauche (4 chiffres)", "quatre", "var_boitier_quatre", sources_4,
+                 "Fréquence CPU (MHz)"),
+                ("Bas-droite (2 chiffres)", "bas", "var_boitier_bas", sources_2,
+                 "Température GPU (°C)")):
             rangee = tk.Frame(carte.content, bg=PANEL)
             rangee.pack(anchor="w", pady=2)
             tk.Label(rangee, text=texte, bg=PANEL, fg=MUTED,
                      font=("Segoe UI", 9), width=22, anchor="w").pack(side="left")
             var = tk.StringVar(value=cle_vers_libelle.get(config.get(cle), defaut))
+            setattr(self, var_nom, var)
             ttk.Combobox(rangee, textvariable=var, state="readonly",
                          values=sources, width=26).pack(side="left")
-            return var
+            valeur = tk.Label(rangee, text="—", bg=PANEL, fg=TEXT,
+                              font=("Segoe UI", 9, "bold"), width=8, anchor="e")
+            valeur.pack(side="left", padx=(12, 0))
+            zone_valeurs[cle] = valeur
 
-        self.var_boitier_haut = rangee_zone(
-            "Zone haute (2 chiffres)", "haut", sources_2, "Température CPU (°C)")
-        self.var_boitier_quatre = rangee_zone(
-            "Bas-gauche (4 chiffres)", "quatre", sources_4, "Fréquence CPU (MHz)")
-        self.var_boitier_bas = rangee_zone(
-            "Bas-droite (2 chiffres)", "bas", sources_2, "Température GPU (°C)")
+        self.etat_boitier = tk.Label(carte.content, text="", bg=PANEL, fg=MUTED,
+                                     font=("Segoe UI", 8))
+        self.etat_boitier.pack(anchor="w", pady=(6, 0))
 
         rangee_boutons = tk.Frame(carte.content, bg=PANEL)
         rangee_boutons.pack(anchor="w", pady=(10, 2))
@@ -557,18 +575,73 @@ class Parametres:
 
         def appliquer():
             data = lire_json(FICHIER_BOITIER)
-            data["haut"] = libelle_vers_cle.get(self.var_boitier_haut.get(), "cpu_temp")
-            data["quatre"] = libelle_vers_cle.get(self.var_boitier_quatre.get(), "cpu_mhz")
-            data["bas"] = libelle_vers_cle.get(self.var_boitier_bas.get(), "gpu_temp")
+            data["actif"] = bool(self.case_boitier_actif.get())
+            for cle, var in (("haut", self.var_boitier_haut),
+                             ("quatre", self.var_boitier_quatre),
+                             ("bas", self.var_boitier_bas)):
+                data[cle] = libelle_vers_cle.get(var.get(), "cpu_temp")
             ok = ecrire_json(FICHIER_BOITIER, data)
             resultat.config(text="Enregistré — appliqué en direct" if ok
                             else "Échec de l'enregistrement",
                             fg=ui_commun.VERT if ok else DANGER)
 
+        def tester():
+            data = lire_json(FICHIER_BOITIER)
+            data["test_jusqua"] = time.time() + 5
+            ecrire_json(FICHIER_BOITIER, data)
+            resultat.config(text="Test en cours (tous les 8) pendant 5 s",
+                            fg=ui_commun.VERT)
+
+        def journal():
+            fichier = Path(os.environ.get("TEMP", str(Path.home()))) / "ziskbit-lcd-soeyi.log"
+            if fichier.exists():
+                subprocess.Popen(["notepad.exe", str(fichier)])
+            else:
+                messagebox.showinfo(
+                    "Ziskbit · Écran du boîtier",
+                    "Le journal n'existe pas encore : l'écran n'a jamais tourné.")
+
         PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
-        PillButton(rangee_boutons, "Réglages avancés", self.ouvrir_ecran_boitier,
-                   "quiet").pack(side="left", padx=(8, 0))
+        PillButton(rangee_boutons, "Test (tous les 8)", tester, "quiet").pack(
+            side="left", padx=(8, 0))
+        PillButton(rangee_boutons, "Journal", journal, "quiet").pack(
+            side="left", padx=(8, 0))
         resultat.pack(side="left", padx=(12, 0))
+
+        # Valeurs et état du service en direct (2 s), seulement si affichée.
+        def rafraichir_boitier():
+            try:
+                if carte.winfo_ismapped():
+                    try:
+                        with urllib.request.urlopen("http://127.0.0.1:8415/lcd",
+                                                    timeout=1.5) as reponse:
+                            etat = json.loads(reponse.read().decode("utf-8"))
+                    except Exception:
+                        etat = None
+                    if etat is None:
+                        self.etat_boitier.config(text="Service Gestion réseau arrêté",
+                                                 fg=MUTED)
+                    elif etat.get("absent"):
+                        self.etat_boitier.config(text="Écran non détecté sur ce PC",
+                                                 fg=MUTED)
+                    elif etat.get("connecte") and etat.get("ecriture_ok", False):
+                        self.etat_boitier.config(
+                            text="Connecté — dernière trame %s" % etat.get("derniere", ""),
+                            fg=ui_commun.VERT)
+                    else:
+                        self.etat_boitier.config(text="Écran présent mais écriture en échec",
+                                                 fg="#a07637")
+                    mesures = (etat or {}).get("mesures", {})
+                    for cle, etiquette in zone_valeurs.items():
+                        valeur = mesures.get(lire_json(FICHIER_BOITIER).get(cle))
+                        if isinstance(valeur, (int, float)):
+                            etiquette.config(text="%g" % valeur, fg=TEXT)
+                        else:
+                            etiquette.config(text="—", fg=MUTED)
+            finally:
+                self.root.after(2000, rafraichir_boitier)
+
+        self.root.after(2000, rafraichir_boitier)
 
     def _carte_eclairage(self, parent):
         """Préréglages de blancs et état au démarrage (lampe.json → lampe.py).
@@ -652,14 +725,6 @@ class Parametres:
 
         PillButton(rangee_boutons, "Appliquer", appliquer, "accent").pack(side="left")
         resultat.pack(side="left", padx=(12, 0))
-
-    def ouvrir_ecran_boitier(self):
-        script = str(Path(__file__).with_name("ecran-boitier_gui.py"))
-        try:
-            subprocess.Popen([sys.executable, script],
-                             creationflags=subprocess.CREATE_NO_WINDOW)
-        except OSError as exc:
-            messagebox.showerror("Ziskbit", "Ouverture impossible : " + erreurs.court(exc))
 
     # ------------------------------------------------------------------
     #  Page Caméra & surveillance
