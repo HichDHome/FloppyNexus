@@ -65,6 +65,10 @@ def read_config() -> dict:
     if not root.is_dir() or not (root / "c411_autodl.py").is_file() or not (root / "autodl").is_dir():
         raise RuntimeError("Dossier c411-autodl invalide : vérifie le chemin dans « Configurer C411 ».")
     token = str(data.get("token", ""))
+    if token.startswith("dpapi:"):
+        # Chiffré DPAPI par le volet Sécurité (securite.py).
+        from securite import dechiffrer_secret
+        token = dechiffrer_secret(token)
     if len(token) < 32:
         raise RuntimeError("Jeton local invalide. Relance « Configurer C411 ».")
     port = int(data.get("port", 8412))

@@ -968,6 +968,10 @@ def _obs_connecter(cfg):
         auth = (bonjour.get("d") or {}).get("authentication")
         if auth:
             mot_de_passe = str(cfg.get("mot_de_passe") or "")
+            if mot_de_passe.startswith("dpapi:"):
+                # Chiffré DPAPI par le volet Sécurité (securite.py).
+                from securite import dechiffrer_secret
+                mot_de_passe = dechiffrer_secret(mot_de_passe)
             if not mot_de_passe:
                 raise RuntimeError(
                     "obs-websocket exige un mot de passe : remplis « Mot de passe OBS » "
