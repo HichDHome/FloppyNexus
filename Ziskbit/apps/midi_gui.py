@@ -1086,6 +1086,7 @@ class VoletMidi:
         ligne_cible.columnconfigure(0, weight=1)
         self.champ_cible = ttk.Entry(ligne_cible)
         self.champ_cible.grid(row=0, column=0, sticky="we")
+        self.champ_cible.bind("<FocusIn>", lambda _e: self._retire_placeholder(self.champ_cible))
         self.bouton_choisir_cible = PillButton(ligne_cible, "Choisir…", self._choisir_cible, "quiet", height=30)
         self.bouton_choisir_cible.grid(row=0, column=1, padx=(6, 0))
 
@@ -1097,6 +1098,7 @@ class VoletMidi:
         ligne_detail.columnconfigure(0, weight=1)
         self.champ_args = ttk.Entry(ligne_detail)
         self.champ_args.grid(row=0, column=0, sticky="we")
+        self.champ_args.bind("<FocusIn>", lambda _e: self._retire_placeholder(self.champ_args))
         self.bouton_suggestions = PillButton(ligne_detail, "Suggestions…", self._choisir_suggestions, "quiet", height=30)
         self.bouton_suggestions.grid(row=0, column=1, padx=(6, 0))
 
@@ -1116,11 +1118,15 @@ class VoletMidi:
                  font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=2)
         self.champ_titre = ttk.Entry(options)
         self.champ_titre.grid(row=0, column=1, sticky="we", padx=8, pady=2)
+        self.champ_titre.bind("<FocusIn>", lambda _e: self._retire_placeholder(self.champ_titre))
+        self._pose_placeholder(self.champ_titre, "(vide = nom automatique)")
 
         tk.Label(options, text="Badge Rainmeter", bg=PANEL, fg=MUTED,
                  font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=2)
         self.champ_badge = ttk.Entry(options)
         self.champ_badge.grid(row=1, column=1, sticky="we", padx=8, pady=2)
+        self.champ_badge.bind("<FocusIn>", lambda _e: self._retire_placeholder(self.champ_badge))
+        self._pose_placeholder(self.champ_badge, "(vide = même nom que le contrôle)")
 
         tk.Label(options, text="Couleur du contrôle", bg=PANEL, fg=MUTED,
                  font=("Segoe UI", 9)).grid(row=2, column=0, sticky="w", pady=2)
@@ -1502,21 +1508,48 @@ class VoletMidi:
 
     # --- éditeur ----------------------------------------------------------
 
+    # --- placeholders : texte gris indicatif dans les champs --------------
+    # Jamais enregistré : _valeur_champ() le traite comme vide.
+
+    def _pose_placeholder(self, entry, texte):
+        actuel = getattr(entry, "_placeholder", "")
+        if (actuel and entry.get() == actuel) or not entry.get().strip():
+            entry.delete(0, "end")
+            entry.insert(0, texte)
+            entry.config(fg=MUTED)
+        entry._placeholder = texte
+
+    def _retire_placeholder(self, entry):
+        actuel = getattr(entry, "_placeholder", "")
+        if actuel and entry.get() == actuel:
+            entry.delete(0, "end")
+        entry.config(fg=TEXT)
+
+    def _valeur_champ(self, entry) -> str:
+        actuel = getattr(entry, "_placeholder", "")
+        return "" if actuel and entry.get() == actuel else entry.get().strip()
+
+    def _remplit(self, entry, valeur):
+        entry.delete(0, "end")
+        entry.config(fg=TEXT)
+        if valeur:
+            entry.insert(0, str(valeur))
+
     def _charger_editeur(self):
         if not self.controle_actif:
             self.label_vue.config(text="Choisis d'abord un contrôle (clic ou clic droit sur l'image).")
             return
         entry = self._entry_vue(self.controle_actif) or {}
-        self.champ_titre.delete(0, "end")
-        self.champ_titre.insert(0, str(entry.get("titre") or ""))
+        self._remplit(self.champ_titre, entry.get("titre") or "")
         type_action = str(entry.get("type") or "none")
         self.type_var.set(dict(TYPES_ACTIONS).get(type_action, TYPES_ACTIONS[0][1]))
-        self.champ_cible.delete(0, "end")
-        self.champ_cible.insert(0, str(entry.get("cible") or ""))
-        self.champ_args.delete(0, "end")
-        self.champ_args.insert(0, str(entry.get("args") or ""))
-        self.champ_badge.delete(0, "end")
-        self.champ_badge.insert(0, str(entry.get("badge") or ""))
+        self._remplit(self.champ_cible, entry.get("cible") or "")
+        self._remplit(self.champ_args, entry.get("args") or "")
+        self._remplit(self.champ_badge, entry.get("badge") or "")
+        if not entry.get("titre"):
+            self._pose_placeholder(self.champ_titre, "(vide = nom automatique)")
+        if not entry.get("badge"):
+            self._pose_placeholder(self.champ_badge, "(vide = même nom que le contrôle)")
         self.var_mappe.set(bool(entry.get("mapped", False)))
         self._maj_champs_type()
         self._maj_vues()
@@ -1583,6 +1616,36 @@ class VoletMidi:
         # Bouton « Suggestions… » : types qui ont des choix prêts à l'emploi.
         montrer(self.bouton_suggestions,
                 type_action in ("launch_exe", "commande", "voicemeeter", "lampe"))
+
+        # Placeholders : le champ dit lui-même quoi faire / ce que « vide »
+        # signifie. Texte gris, jamais enregistré.
+        placeholders_cible = {
+            "launch_exe": "Clique « Parcourir… » — chemin du programme",
+            "disquette": "Clique « Parcourir… » — fichier .cfg",
+            "url": "https://exemple.com",
+            "hotkey": "ex : ctrl shift f1",
+            "commande": "ex : notepad.exe C:\\notes.txt",
+            "voicemeeter": "Clique « Choisir des faders… »",
+            "obs": "Clique « Choisir dans OBS… »",
+            "lampe": "Clique « Choisir un réglage… »",
+        }
+        placeholders_args = {
+            "launch_exe": "vide = aucune option (le plus courant)",
+            "commande": "vide = aucune option",
+            "voicemeter": "vide = volume au fader/knob",
+            "lampe": "vide = réglage au knob/fader",
+            "obs": "rempli tout seul par « Choisir dans OBS… »",
+        }
+        self._ph_cible = placeholders_cible.get(type_action, "")
+        self._ph_args = placeholders_args.get(type_action, "")
+        if quoi and self._ph_cible:
+            self._pose_placeholder(self.champ_cible, self._ph_cible)
+        else:
+            self._retire_placeholder(self.champ_cible)
+        if detail and self._ph_args:
+            self._pose_placeholder(self.champ_args, self._ph_args)
+        else:
+            self._retire_placeholder(self.champ_args)
 
         aides = {
             "launch_exe": "Clique « Parcourir… » : le chemin et le nom s'écrivent tout seuls. "
@@ -1659,11 +1722,11 @@ class VoletMidi:
             chemin = filedialog.askopenfilename(title="Disquette (fichier .cfg)",
                                                 filetypes=[("Configurations", "*.cfg"), ("Tous", "*.*")])
         if chemin:
-            self.champ_cible.delete(0, "end")
-            self.champ_cible.insert(0, chemin)
+            self._fixer_cible(chemin)
             # Nom affiché pré-rempli : le nom du programme suffit dans la
             # plupart des cas (obs64.exe → "obs64", lisible et suffisant).
-            if type_action == "launch_exe" and not self.champ_titre.get().strip():
+            if type_action == "launch_exe" and self._valeur_champ(self.champ_titre) == "":
+                self._retire_placeholder(self.champ_titre)
                 base = os.path.splitext(os.path.basename(chemin))[0].strip()
                 if base:
                     self.champ_titre.insert(0, base)
@@ -1684,8 +1747,12 @@ class VoletMidi:
         menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
 
     def _fixer_args(self, valeur):
+        self._retire_placeholder(self.champ_args)
         self.champ_args.delete(0, "end")
-        self.champ_args.insert(0, valeur)
+        if valeur:
+            self.champ_args.insert(0, valeur)
+        elif getattr(self, "_ph_args", ""):
+            self._pose_placeholder(self.champ_args, self._ph_args)
 
     def _fenetre_liste(self, titre, items, extraits, appliquer,
                        multiple=False, selection_init=None):
@@ -1777,8 +1844,12 @@ class VoletMidi:
         menu.tk_popup(bouton.winfo_rootx(), bouton.winfo_rooty() + bouton.winfo_height())
 
     def _fixer_cible(self, valeur):
+        self._retire_placeholder(self.champ_cible)
         self.champ_cible.delete(0, "end")
-        self.champ_cible.insert(0, valeur)
+        if valeur:
+            self.champ_cible.insert(0, valeur)
+        elif getattr(self, "_ph_cible", ""):
+            self._pose_placeholder(self.champ_cible, self._ph_cible)
         self._maj_champs_type()
 
     def _choisir_obs_commande(self):
@@ -1810,8 +1881,7 @@ class VoletMidi:
 
     def _choisir_scene_finale(self, scene):
         self._fixer_cible("scene")
-        self.champ_args.delete(0, "end")
-        self.champ_args.insert(0, scene)
+        self._fixer_args(scene)
 
     def _choisir_obs_source(self):
         try:
@@ -1827,10 +1897,9 @@ class VoletMidi:
         self._fenetre_liste("Sources audio OBS", sources, sources, self._choisir_source_finale)
 
     def _choisir_source_finale(self, source):
-        if not self.champ_cible.get().strip():
+        if self._valeur_champ(self.champ_cible) == "":
             self._fixer_cible("mute")
-        self.champ_args.delete(0, "end")
-        self.champ_args.insert(0, source)
+        self._fixer_args(source)
 
     def _titre_automatique(self, type_action, cible, args) -> str:
         """Nom affiché par défaut, lisible, quand le champ est laissé vide."""
@@ -1863,15 +1932,18 @@ class VoletMidi:
 
     def _entry_depuis_formulaire(self) -> dict:
         type_action = self._type_courant()
-        titre = self.champ_titre.get().strip()
-        cible = self.champ_cible.get().strip()
-        args = self.champ_args.get().strip()
+        titre = self._valeur_champ(self.champ_titre)
+        cible = self._valeur_champ(self.champ_cible)
+        args = self._valeur_champ(self.champ_args)
         if not titre:
             titre = self._titre_automatique(type_action, cible, args)
+        # Badge Rainmeter automatique : même nom que le contrôle si le champ
+        # est laissé vide (le service faisait déjà ce repli, on l'explicite).
+        badge = self._valeur_champ(self.champ_badge) or titre
         return {
             "mapped": bool(self.var_mappe.get()) and type_action != "none",
             "titre": titre,
-            "badge": self.champ_badge.get().strip(),
+            "badge": badge,
             "type": type_action,
             "cible": cible,
             "args": args,
