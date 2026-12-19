@@ -47,6 +47,7 @@ class LightController:
         self.events = queue.Queue()
         self.pool = ThreadPoolExecutor(max_workers=4)
         self.protocol_lock = threading.Lock()
+        self._scan_en_cours = False
         self.protocols = core.load_protocols()
         self.items = []
         self.cards = {}
@@ -194,10 +195,7 @@ class LightController:
         Renvoie des dicts {"name", "device_id", "type": "cloud"} prets
         pour lampe_lampes.json. Ne jamais afficher ni enregistrer les cles.
         """
-        try:
-            devices = core.cloud_devices(categories)
-        except Exception:
-            return []
+        devices = core.cloud_devices(categories)
         return [{"name": d["name"], "device_id": d["id"],
                  "type": "cloud", "category": d["category"]} for d in devices]
 
@@ -450,7 +448,13 @@ class LightController:
             self.load_error = erreurs.court(exc)
         active_keys = {self._lamp_key(lamp) for lamp in lamps}
         enabled_keys = set(self.ui_config.get("enabled_lamps", []))
-        candidates = self._device_inventory() + self._cloud_inventory()
+        try:
+            cloud_candidates = self._cloud_inventory()
+        except Exception as exc:
+            # Le cloud peut être indisponible : les lampes locales restent utilisables.
+            cloud_candidates = []
+            core.write_log("Inventaire cloud : {}".format(exc))
+        candidates = self._device_inventory() + cloud_candidates
         for candidate in candidates:
             key = self._lamp_key(candidate)
             if key in enabled_keys and key not in active_keys:
@@ -507,14 +511,14 @@ class LightController:
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(3, 12))
 
         rooms = sorted(set(["Salon"] + self.ui_config.get("rooms", [])))
-        type_var = tk.StringVar(value="openrgb")
+        type_var = tk.StringVar(value="cloud")
         ligne_type = tk.Frame(box, bg=PANEL)
         ligne_type.pack(fill="x")
         ttk.Radiobutton(ligne_type, text="RVB du PC (OpenRGB)", value="openrgb",
                         variable=type_var, command=lambda: bascule_section()).pack(side="left", padx=(0, 18))
         ttk.Radiobutton(ligne_type, text="Lampe Tuya (devices.json)", value="tuya",
                         variable=type_var, command=lambda: bascule_section()).pack(side="left", padx=(0, 18))
-        ttk.Radiobutton(ligne_type, text="Ampoule Tuya (cloud)", value="cloud",
+        ttk.Radiobutton(ligne_type, text="Cloud Tuya (Wi-Fi / Zigbee)", value="cloud",
                         variable=type_var, command=lambda: bascule_section()).pack(side="left")
 
         # ---- Section OpenRGB -------------------------------------------------
@@ -597,23 +601,62 @@ class LightController:
 
         # ---- Section Cloud --------------------------------------------------
         section_cloud = tk.Frame(box, bg=PANEL)
-        active_cloud_keys = {self._lamp_key(item["lamp"]) for item in self.items}
-        candidats_cloud = [d for d in self._cloud_inventory()
-                           if self._lamp_key(d) not in active_cloud_keys]
-        champ_cloud = tk.Frame(section_cloud, bg=PANEL)
-        champ_cloud.pack(fill="x", pady=(12, 0))
-        if candidats_cloud:
-            tk.Label(champ_cloud, text="Ampoule", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=3)
-            cloud_var = tk.StringVar(value=candidats_cloud[0]["name"])
-            ttk.Combobox(champ_cloud, textvariable=cloud_var, state="readonly",
-                         values=[c["name"] for c in candidats_cloud]).grid(row=0, column=1, sticky="ew", pady=3, padx=(12, 0))
-        else:
-            cloud_var = None
-            tk.Label(section_cloud, text="Toutes les ampoules cloud sont déjà affichées dans le volet.",
-                     bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(10, 0))
-        tk.Label(section_cloud, text="Ampoules Zigbee de la gateway Tuya, pilotees via le cloud (cles dans tinytuya.json).",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
-        champ_cloud.columnconfigure(1, weight=1)
+        candidats_cloud = []
+        cloud_message = tk.StringVar(value="Chargement des ampoules cloud…")
+        tk.Label(section_cloud, text="Ampoules Tuya cloud (Wi-Fi et Zigbee)",
+                 bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 10)).pack(anchor="w", pady=(12, 3))
+        cloud_message_label = tk.Label(section_cloud, textvariable=cloud_message,
+                                       bg=PANEL, fg=MUTED, font=("Segoe UI", 9),
+                                       wraplength=540, justify="left")
+        cloud_message_label.pack(anchor="w")
+        liste_cloud = tk.Frame(section_cloud, bg=PANEL)
+        liste_cloud.pack(fill="both", expand=True, pady=(7, 0))
+        cloud_list = tk.Listbox(liste_cloud, selectmode=tk.EXTENDED, height=7,
+                                exportselection=False, activestyle="none",
+                                bg="white", fg=TEXT, selectbackground=ACCENT_DARK,
+                                selectforeground=TEXT, highlightthickness=1,
+                                highlightbackground=LINE, font=("Segoe UI", 10))
+        cloud_scroll = ttk.Scrollbar(liste_cloud, orient="vertical", command=cloud_list.yview)
+        cloud_list.configure(yscrollcommand=cloud_scroll.set)
+        cloud_list.pack(side="left", fill="both", expand=True)
+        cloud_scroll.pack(side="right", fill="y")
+
+        def charger_cloud():
+            nonlocal candidats_cloud
+            cloud_list.delete(0, tk.END)
+            candidats_cloud = []
+            cloud_message.set("Chargement des ampoules cloud…")
+            cloud_message_label.configure(fg=MUTED)
+            try:
+                disponibles = self._cloud_inventory()
+                active_cloud_keys = {self._lamp_key(item["lamp"]) for item in self.items}
+                active_names = {str(item["lamp"].get("name", "")).strip().casefold()
+                                for item in self.items}
+                candidats_cloud = [d for d in disponibles
+                                   if self._lamp_key(d) not in active_cloud_keys
+                                   and str(d["name"]).strip().casefold() not in active_names]
+            except Exception as exc:
+                core.write_log("Inventaire cloud du dialogue : {}".format(exc))
+                cloud_message.set("Impossible de charger les ampoules cloud : {}".format(
+                    erreurs.court(exc)))
+                cloud_message_label.configure(fg=DANGER)
+                return
+            if not candidats_cloud:
+                cloud_message.set("Aucune nouvelle ampoule cloud à ajouter.")
+                return
+            for lamp in candidats_cloud:
+                cloud_list.insert(tk.END, lamp["name"])
+            # Tout est présélectionné : un clic sur Ajouter ajoute le lot ;
+            # un clic simple dans la liste permet de ne garder qu'une ampoule.
+            cloud_list.selection_set(0, len(candidats_cloud) - 1)
+            cloud_message.set("Sélectionne une ou plusieurs ampoules, puis choisis leur pièce.")
+
+        ttk.Button(section_cloud, text="↻  Recharger la liste cloud",
+                   command=charger_cloud).pack(anchor="w", pady=(7, 0))
+        tk.Label(section_cloud, text="Les clés API restent dans tinytuya.json ; elles ne sont jamais affichées ni enregistrées dans le volet.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=540,
+                 justify="left").pack(anchor="w", pady=(4, 0))
+        charger_cloud()
 
         # ---- Commun : pièce + enregistrement ---------------------------------
         ligne_piece = tk.Frame(box, bg=PANEL)
@@ -658,21 +701,30 @@ class LightController:
                 core.enregistrer_lampes_utilisateur(entrees)
                 cle = "openrgb|" + nom
             elif type_var.get() == "cloud":
-                if cloud_var is None:
-                    messagebox.showinfo("Ampoule cloud", "Aucun appareil restant à ajouter.", parent=dialog)
+                selection = [candidats_cloud[i] for i in cloud_list.curselection()
+                             if 0 <= i < len(candidats_cloud)]
+                if not selection:
+                    messagebox.showinfo("Ampoules cloud", "Sélectionne une ou plusieurs ampoules.", parent=dialog)
                     return
-                nom = cloud_var.get()
-                lamp = next((c for c in candidats_cloud if c["name"] == nom), None)
-                if not lamp:
-                    messagebox.showinfo("Ampoule cloud", "Choisis une ampoule dans la liste.", parent=dialog)
-                    return
-                # Ajouter l'entree cloud dans lampe_lampes.json
-                entree = {"name": lamp["name"], "type": "cloud", "device_id": lamp["device_id"]}
+                piece = piece_var.get().strip() or "Salon"
+                if piece not in rooms:
+                    rooms.append(piece)
                 entrees = core.charger_lampes_utilisateur()
-                if not any(e.get("type") == "cloud" and e.get("device_id") == lamp["device_id"] for e in entrees):
-                    entrees.append(entree)
-                    core.enregistrer_lampes_utilisateur(entrees)
-                cle = self._lamp_key(lamp)
+                for lamp in selection:
+                    if not any(e.get("type") == "cloud" and e.get("device_id") == lamp["device_id"]
+                               for e in entrees):
+                        entrees.append({"name": lamp["name"], "type": "cloud",
+                                        "device_id": lamp["device_id"]})
+                    cle = self._lamp_key(lamp)
+                    self.ui_config.setdefault("rooms_by_lamp", {})[cle] = piece
+                    self.ui_config.setdefault("lamp_names", {})[cle] = lamp["name"]
+                core.enregistrer_lampes_utilisateur(entrees)
+                self.ui_config["rooms"] = sorted(set(rooms))
+                self._save_ui_config()
+                self._reconstruire_items()
+                self.status_var.set("{} lumière(s) cloud ajoutée(s).".format(len(selection)))
+                dialog.destroy()
+                return
             else:
                 if tuya_var is None:
                     messagebox.showinfo("Lampe Tuya", "Aucun appareil restant à ajouter.", parent=dialog)
@@ -733,11 +785,21 @@ class LightController:
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=460,
                  justify="left").pack(anchor="w", pady=(3, 14))
 
-        boutons = self._cloud_button_inventory()
+        try:
+            boutons = self._cloud_button_inventory()
+            bouton_erreur = None
+        except Exception as exc:
+            boutons = []
+            bouton_erreur = exc
+            core.write_log("Inventaire des interrupteurs cloud : {}".format(exc))
         actifs = self._charger_boutons_configures()
         frame_list = tk.Frame(box, bg=PANEL)
         frame_list.pack(fill="both", expand=True)
-        if not boutons:
+        if bouton_erreur is not None:
+            tk.Label(frame_list, text="Impossible de charger les interrupteurs : {}".format(
+                         erreurs.court(bouton_erreur)),
+                     bg=PANEL, fg=DANGER, font=("Segoe UI", 9), wraplength=460).pack(anchor="w", pady=10)
+        elif not boutons:
             tk.Label(frame_list, text="Aucun interrupteur detecte sur le cloud Tuya.",
                      bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=10)
         variables = {}
@@ -751,6 +813,9 @@ class LightController:
                      font=("Segoe UI", 10)).pack(side="left", padx=(4, 0))
 
         def sauvegarder():
+            if bouton_erreur is not None:
+                messagebox.showerror("Interrupteurs", erreurs.court(bouton_erreur), parent=dialog)
+                return
             self.ui_config["enabled_buttons"] = sorted(
                 did for did, var in variables.items() if var.get())
             self._boutons_configures = set(self.ui_config["enabled_buttons"])
@@ -804,10 +869,19 @@ class LightController:
         self.status_var.set("Lumière « {} » retirée.".format(nom_affiche))
 
     def _scan_network(self):
+        # tinytuya bind plusieurs ports UDP fixes. Une seule recherche à la fois
+        # évite WinError 10048 lorsque l'utilisateur clique plusieurs fois.
+        if self._scan_en_cours:
+            self.status_var.set("Une recherche Tuya est déjà en cours…")
+            return
+        self._scan_en_cours = True
         self.status_var.set("Recherche des appareils Tuya sur le réseau…")
+
         def run():
             try:
-                found = tinytuya.deviceScan(verbose=False)
+                # La recherche a seulement besoin des annonces UDP ; ne pas
+                # interroger en plus chaque appareil sur ses ports TCP.
+                found = tinytuya.deviceScan(verbose=False, poll=False, maxretry=2)
                 results = []
                 if isinstance(found, dict):
                     values = found.items()
@@ -817,10 +891,14 @@ class LightController:
                     if isinstance(d, dict):
                         ip = d.get("ip") or d.get("address") or discovered_ip
                         if ip:
-                            results.append(str(ip))
+                            nom = d.get("name") or d.get("gwId") or "Appareil Tuya"
+                            results.append("{} ({})".format(nom, ip))
                 self.events.put(("scan", -1, sorted(set(results))))
             except Exception as exc:
-                self.events.put(("scan_error", -1, erreurs.court(exc)))
+                core.write_log("Recherche réseau : {}".format(exc))
+                self.events.put(("scan_error", -1, exc))
+            finally:
+                self._scan_en_cours = False
         self.pool.submit(run)
 
     def _build(self):
@@ -1455,10 +1533,7 @@ class LightController:
     # -----------------------------------------------------------------
     def _cloud_button_inventory(self):
         """Liste les interrupteurs Tuya cloud (category « wxkg »)."""
-        try:
-            devices = core.cloud_devices(("wxkg",))
-        except Exception:
-            return []
+        devices = core.cloud_devices(("wxkg",))
         return [{"name": d["name"], "device_id": d["id"], "type": "wxkg"}
                 for d in devices]
 
@@ -1476,7 +1551,12 @@ class LightController:
         return re.sub(r"\s+", " ", texte).strip()
 
     def _demarrer_button_monitor(self):
-        boutons = [b for b in self._cloud_button_inventory()
+        try:
+            disponibles = self._cloud_button_inventory()
+        except Exception as exc:
+            self.events.put(("button_error", -1, erreurs.court(exc)))
+            return
+        boutons = [b for b in disponibles
                    if b["device_id"] in self._boutons_configures]
         if not boutons:
             return
@@ -1499,8 +1579,12 @@ class LightController:
         if action != "single_click":
             return
         # Single clic : toggle l'ampoule de la meme piece.
-        bouton = next((b for b in self._cloud_button_inventory()
-                       if b["device_id"] == device_id), None)
+        try:
+            bouton = next((b for b in self._cloud_button_inventory()
+                           if b["device_id"] == device_id), None)
+        except Exception as exc:
+            self.status_var.set("Interrupteur : {}".format(erreurs.court(exc)))
+            return
         if bouton is None:
             return
         piece = self._normaliser_piece(bouton["name"])
@@ -1541,8 +1625,8 @@ class LightController:
                     details += "\n\nLa recherche détecte les appareils présents; l’ajout au contrôle nécessite leur configuration locale Tuya."
                     messagebox.showinfo("Recherche Tuya", details, parent=self.root)
                 elif kind == "scan_error":
-                    self.status_var.set("Recherche réseau impossible")
-                    messagebox.showerror("Recherche Tuya", payload, parent=self.root)
+                    self.status_var.set("Recherche réseau impossible : {}".format(erreurs.court(payload)))
+                    messagebox.showerror("Recherche Tuya", erreurs.court(payload), parent=self.root)
                 elif kind == "button":
                     nom, (device_id, action) = index, payload
                     self._on_button_action(device_id, action)
