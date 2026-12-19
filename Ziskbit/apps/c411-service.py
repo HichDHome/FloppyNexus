@@ -835,26 +835,40 @@ def _affiche_tvmaze(requete: str) -> str:
 def _affiche_congeneres(c411, nom: str) -> str:
     """Cherche l'affiche dans les autres torrents du même titre : quand une
     release est mal décrite, ses congénères (autre qualité, autre groupe)
-    contiennent presque toujours l'affiche TMDB dans leur description."""
+    contiennent presque toujours l'affiche TMDB dans leur description.
+    Les pages sont récupérées en parallèle (4 à la fois) pour rester rapide."""
     requete = _titre_pour_affiche(nom)
     if len(requete) < 3:
         return ""
     try:
-        items = c411.search("", 0, 8, requete)
+        items = c411.search("", 0, 6, requete)
     except Exception:
         return ""
-    for item in items:
+
+    def image_de(item):
         infohash = str(item.get("infohash") or "")
         if not infohash:
-            continue
+            return ""
         try:
             brut = c411._get(f"{c411.base}/api/torrents/{infohash}").decode("utf-8", "replace")
             desc = str(json.loads(brut).get("description") or "")
         except Exception:
-            continue
+            return ""
         for source in re.findall(r'<img[^>]+src="([^"]+)"', desc):
             if source.startswith("http") and "/face/" not in source and "flagcdn" not in source:
                 return source
+        return ""
+
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(image_de, item) for item in items]
+        for future in concurrent.futures.as_completed(futures):
+            try:
+                affiche = future.result()
+            except Exception:
+                continue
+            if affiche:
+                return affiche
     return ""
 
 
