@@ -4,6 +4,7 @@
 import geometrie_volets
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -183,6 +184,7 @@ class SurveillanceC411:
         self.vignettes: dict[str, object] = {}
         self.vignettes_en_cours: set[str] = set()
         self.vignettes_echecs: set[str] = set()
+        self._fiche_cache: dict[str, tuple] = {}
 
         self._style()
         self._construire()
@@ -517,6 +519,30 @@ class SurveillanceC411:
             self.resultats.insert("", "end", iid=str(r.get("id")),
                                   values=(r.get("titre", ""), format_taille(r.get("taille")),
                                           r.get("seeders", 0), "oui" if r.get("freeleech") else "—", statut))
+        self._precharger_fiches([str(r.get("id")) for r in resultats[:8] if re.fullmatch(r"[0-9a-fA-F]{40}", str(r.get("id") or ""))])
+
+    def _precharger_fiches(self, ids: list):
+        """Précharge fiches (affiche + synopsis) et affiches des premiers
+        résultats en arrière-plan : un clic est alors servi depuis le cache
+        (service 30 min + cache GUI), sans attendre le réseau."""
+        self._fiche_cache.clear()
+        def travail():
+            for rid in ids:
+                try:
+                    data = api_get(self.base, "/recherche/details?id=" + urllib.parse.quote(rid),
+                                   timeout=90)
+                except Exception:
+                    continue
+                brut = None
+                source = data.get("affiche") if isinstance(data, dict) else None
+                if source:
+                    try:
+                        brut = urllib.request.urlopen(source, timeout=20).read()
+                    except Exception:
+                        brut = None
+                self.root.after(0, lambda rid=rid, data=data, brut=brut:
+                                self._fiche_cache.__setitem__(rid, (data, brut)))
+        threading.Thread(target=travail, daemon=True).start()
 
     def telecharger_selection(self):
         selection = self.resultats.selection()
@@ -555,6 +581,13 @@ class SurveillanceC411:
         if not selection:
             return
         rid = selection[0]
+        if rid in self._fiche_cache:  # préchargé : affichage immédiat, sans réseau
+            data, brut = self._fiche_cache[rid]
+            self._details_rid = rid
+            self.affiche_label.config(image="")
+            self._details_photo = None
+            self._montrer_details(rid, data, brut)
+            return
         self._details_rid = rid
         self.affiche_label.config(image="")
         self._details_photo = None
@@ -578,6 +611,7 @@ class SurveillanceC411:
         if self._details_rid != rid or not self.resultats.selection() \
                 or self.resultats.selection()[0] != rid:
             return  # la sélection a changé pendant le chargement
+        self._fiche_cache[rid] = (data, brut)
         if not data.get("ok"):
             self.details_text.config(text=data.get("message") or "Pas de fiche pour ce torrent.")
             return
