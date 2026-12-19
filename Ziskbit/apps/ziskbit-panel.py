@@ -72,7 +72,7 @@ URL_SYSTEME = "http://127.0.0.1:8415/systeme"
 URL_SANTE = "http://127.0.0.1:8420/sante"
 URL_METEO = "http://127.0.0.1:8415/meteo"
 URL_STOCKAGE = "http://127.0.0.1:8415/stockage"
-URL_C411 = "http://127.0.0.1:8412/rainmeter"
+URL_C411 = "http://127.0.0.1:8412/panneau"
 URL_MIDI = "http://127.0.0.1:8416/rainmeter"
 
 # Actions des cartes : dispatcher apps/launch.py via lance-silencieux.exe.

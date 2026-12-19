@@ -1281,7 +1281,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/journal":
             params = urllib.parse.parse_qs(urlparse(self.path).query)
             self._json(200, journal_payload(int(params.get("lignes", ["40"])[0] or 40)))
-        elif path == "/rainmeter":
+        elif path == "/panneau":
             s = snapshot()
             state = str(s.get("state", "hors_ligne")).replace(";", " ")
             ratio = "—" if s.get("ratio") is None else f"{float(s['ratio']):.2f}"
