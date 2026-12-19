@@ -739,7 +739,8 @@ class Parametres:
             anchor="w", pady=(14, 0))
         tk.Label(carte.content, text="Réglages du rendu (ambilight.json). Le placement des lampes "
                                      "autour de l'écran et l'écran source se règlent dans le volet "
-                                     "Lumière ; s'applique au prochain démarrage de l'ambilight.",
+                                     "Lumière, qui a aussi ces curseurs (bouton Réglages). "
+                                     "S'applique au prochain démarrage de l'ambilight.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=620,
                  justify="left").pack(anchor="w", pady=(2, 6))
         amb = lire_json(FICHIER_AMBILIGHT)
@@ -756,10 +757,12 @@ class Parametres:
         lignes_ambi = (
             ("Luminosité des lampes (% du max)", "luminosite",
              round(valeur_ambi("luminosite", 0.65, 0.05, 1.0) * 100)),
+            ("Blanc max (%)", "blanc_max",
+             int(valeur_ambi("blanc_max", 5, 1, 100))),
             ("Lissage (0 = brut qui clignote, 1 = figé)", "lissage",
-             valeur_ambi("lissage", 0.30, 0.0, 0.95)),
+             valeur_ambi("lissage", 0.30, 0.0, 1.0)),
             ("Mesures par seconde", "fps",
-             int(valeur_ambi("fps", 12, 1, 30))),
+             int(valeur_ambi("fps", 12, 1, 60))),
             ("Écran suivi (1 = principal)", "ecran",
              int(valeur_ambi("ecran", 1, 1, 8))),
         )
@@ -780,6 +783,7 @@ class Parametres:
             data = lire_json(FICHIER_AMBILIGHT)
             try:
                 lum = int(champs_ambi["luminosite"].get())
+                blanc = int(champs_ambi["blanc_max"].get())
                 lis = float(champs_ambi["lissage"].get())
                 fps = int(champs_ambi["fps"].get())
                 ecr = int(champs_ambi["ecran"].get())
@@ -787,8 +791,9 @@ class Parametres:
                 resultat_ambi.config(text="Valeurs invalides", fg=DANGER)
                 return
             data["luminosite"] = max(0.05, min(1.0, lum / 100.0))
-            data["lissage"] = max(0.0, min(0.95, lis))
-            data["fps"] = max(1, min(30, fps))
+            data["blanc_max"] = max(1, min(100, blanc))
+            data["lissage"] = max(0.0, min(1.0, lis))
+            data["fps"] = max(1, min(60, fps))
             data["ecran"] = max(1, min(8, ecr))
             ok = ecrire_json(FICHIER_AMBILIGHT, data)
             resultat_ambi.config(text="Enregistré — appliqué au prochain démarrage de l'ambilight"
