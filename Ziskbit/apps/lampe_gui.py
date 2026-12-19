@@ -917,16 +917,21 @@ class LightController:
         v_blanc = bloc("Blanc max", 1, 30, config.get("blanc_max", 5))
         v_reactivite = bloc("Réactivité", 0, 100, config.get("lissage", 0.3) * 100)
         v_fps = bloc("Images/s", 5, 60, config.get("fps", 12), suffixe="")
+        v_blanches = tk.BooleanVar(value=bool(config.get("lumieres_blanches", False)))
+        ttk.Checkbutton(box, text="Activer lumière blanches (attention, risque de flashs)",
+                        variable=v_blanches).pack(anchor="w", pady=(12, 0))
 
         def enregistrer():
             config["luminosite"] = max(0.05, min(1.0, v_couleurs.get() / 100))
             config["blanc_max"] = max(1, min(100, v_blanc.get()))
+            config["lumieres_blanches"] = bool(v_blanches.get())
             config["lissage"] = max(0.0, min(1.0, v_reactivite.get() / 100))
             config["fps"] = max(1.0, float(v_fps.get()))
             self.ambilight_module.enregistrer_config(config)
             if self.ambilight is not None:
                 self.ambilight.luminosite = config["luminosite"]
                 self.ambilight.blanc_max = config["blanc_max"]
+                self.ambilight.lumieres_blanches = config["lumieres_blanches"]
                 self.ambilight.lissage = config["lissage"]
                 self.ambilight.fps = config["fps"]
                 self.ambilight._dire("Réglages ambilight mis à jour.")

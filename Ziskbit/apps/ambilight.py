@@ -49,6 +49,8 @@ LUMINOSITE   = 0.65   # 0..1 : les lampes restent plus sombres que l'ecran
 BLANC_MAX    = 5      # % maxi du gris neutre (scenes desaturees), rendu en
                       # mode couleur : la lumiere blanche d'une ampoule etant
                       # bien plus eclatante qu'une couleur, on la plaque bas.
+LUMIERES_BLANCHES = False  # option : reactiver le vrai mode blanc pour les
+# scenes desaturees (attention : changements de mode = risque de flashs).
 SEUIL_GRIS   = 0.10   # saturation sous laquelle on passe en blanc neutre
 TOLERANCE    = 3      # variation RGB minimale pour merite un envoi
 ECHANTILLONS = 48     # largeur de la grille de mesure de l'ecran
@@ -72,6 +74,7 @@ def charger_config():
         "placements": dict(ZONES_LAMPES),
         "luminosite": LUMINOSITE,
         "blanc_max": BLANC_MAX,
+        "lumieres_blanches": LUMIERES_BLANCHES,
         "lissage": LISSE,
         "fps": FPS,
         "ecran": 1,
@@ -80,7 +83,8 @@ def charger_config():
         with FICHIER_CONFIG.open("r", encoding="utf-8") as fh:
             donnees = json.load(fh)
         if isinstance(donnees, dict):
-            for cle in ("luminosite", "blanc_max", "lissage", "fps", "ecran"):
+            for cle in ("luminosite", "blanc_max", "lumieres_blanches",
+                        "lissage", "fps", "ecran"):
                 if cle in donnees:
                     config[cle] = donnees[cle]
             if isinstance(donnees.get("placements"), dict):
@@ -165,20 +169,31 @@ def lisser(courant, precedent, facteur):
     return tuple(int(round(p + facteur * (c - p))) for c, p in zip(courant, precedent))
 
 
-def choisir_mode(rgb, etat, luminosite=LUMINOSITE, blanc_max=BLANC_MAX):
+def choisir_mode(rgb, etat, luminosite=LUMINOSITE, blanc_max=BLANC_MAX,
+                 lumieres_blanches=LUMIERES_BLANCHES):
     """Decide la couleur a envoyer a la lampe.
 
-    Tout est rend en mode couleur : les scenes desaturees deviennent un
-    gris neutre plaque a `blanc_max` % (la lumiere blanche d'une ampoule
-    etant bien plus eclatante qu'une couleur a intensite egale), les scenes
-    colorees suivent `luminosite`. Aucun changement de mode a la lampe.
+    Par defaut, tout est rend en mode couleur : les scenes desaturees
+    deviennent un gris neutre plaque a `blanc_max` % (la lumiere blanche
+    d'une ampoule etant bien plus eclatante qu'une couleur a intensite
+    egale), les scenes colorees suivent `luminosite`.
 
-    Renvoie (cible, nouvel_etat) ; cible est None si rien n'a assez change,
-    sinon ('couleur', (r, g, b)).
+    Si l'option `lumieres_blanches` est activee, les scenes desaturees
+    passent par le vrai mode blanc (plafonne a `blanc_max` %) : plus
+    eclatant, mais avec un risque de flashs au changement de mode.
+
+    Renvoie (cible, nouvel_etat) ; cible est None si rien n'a assez change.
     """
     h, s, v = colorsys.rgb_to_hsv(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255)
 
     if s < SEUIL_GRIS:
+        if lumieres_blanches:
+            plafond = max(1, min(100, int(round(blanc_max))))
+            lum = max(1, min(plafond, int(round(v * plafond))))
+            if etat and etat[0] == 'blanc' and etat[2] is not None and \
+                    abs(lum - etat[2]) < 2:
+                return (None, etat)
+            return (('blanc', (lum, 50)), ('blanc', rgb, lum))
         gris = max(1, min(255, int(round(v * blanc_max * 255 / 100))))
         cible = (gris, gris, gris)
     else:
@@ -193,13 +208,15 @@ def choisir_mode(rgb, etat, luminosite=LUMINOSITE, blanc_max=BLANC_MAX):
     return (('couleur', cible), ('couleur', cible, None))
 
 
-def maj_diffusion(st, lisse, luminosite, blanc_max):
+def maj_diffusion(st, lisse, luminosite, blanc_max,
+                  lumieres_blanches=LUMIERES_BLANCHES):
     """Avance l'etat d'une lampe pour une mesure lissee de l'ecran.
 
     st : dict d'etat par lampe ('precedente', 'mode').
     Renvoie la cible a envoyer a la lampe, ou None.
     """
-    cible, nouvel_etat = choisir_mode(lisse, st.get("mode"), luminosite, blanc_max)
+    cible, nouvel_etat = choisir_mode(lisse, st.get("mode"), luminosite,
+                                       blanc_max, lumieres_blanches)
     if cible is not None:
         st["mode"] = nouvel_etat
         return cible
@@ -260,7 +277,10 @@ class LampeDiffusion(threading.Thread):
                 attente = self.intervalle - (time.monotonic() - self._dernier_envoi)
                 if attente > 0:
                     time.sleep(attente)
-                self.d.set_colour(*valeur)
+                if mode == 'blanc':
+                    self.d.set_white_percentage(valeur[0], valeur[1])
+                else:
+                    self.d.set_colour(*valeur)
                 self._dernier_envoi = time.monotonic()
                 self.dernier_envoye = cible
                 self.erreurs = 0
@@ -296,6 +316,7 @@ class AmbilightMoteur:
             self.placements.update(placements)
         self.luminosite = max(0.05, min(1.0, float(luminosite if luminosite is not None else config["luminosite"])))
         self.blanc_max = max(1, min(100, int(round(float(blanc_max if blanc_max is not None else config.get("blanc_max", BLANC_MAX))))))
+        self.lumieres_blanches = bool(config.get("lumieres_blanches", LUMIERES_BLANCHES))
         self.lissage = max(0.0, min(1.0, float(lissage if lissage is not None else config["lissage"])))
         self.fps = max(0.5, float(fps if fps is not None else config["fps"]))
         self.ecran = int(ecran if ecran is not None else config.get("ecran", 1))
@@ -373,7 +394,8 @@ class AmbilightMoteur:
                         st = self.etats.setdefault(nom, {"precedente": None, "mode": None})
                         lisse = lisse_mesure(brut, st["precedente"], self.lissage)
                         st["precedente"] = lisse
-                        cible = maj_diffusion(st, lisse, self.luminosite, self.blanc_max)
+                        cible = maj_diffusion(st, lisse, self.luminosite,
+                                              self.blanc_max, self.lumieres_blanches)
                         if cible is not None:
                             dif.pousser(cible)
                     # Periode relue a chaque passage : le fps regle dans le

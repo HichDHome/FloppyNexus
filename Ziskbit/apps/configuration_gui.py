@@ -774,6 +774,10 @@ class Parametres:
             champ.insert(0, str(valeur))
             champs_ambi[cle] = champ
 
+        case_blanches = tk.BooleanVar(value=bool(amb.get("lumieres_blanches", False)))
+        ttk.Checkbutton(carte.content, text="Activer lumière blanches (attention, risque de flashs)",
+                        variable=case_blanches).pack(anchor="w", pady=(6, 0))
+
         rangee_ambi = tk.Frame(carte.content, bg=PANEL)
         rangee_ambi.pack(anchor="w", pady=(10, 2))
         resultat_ambi = tk.Label(rangee_ambi, text="", bg=PANEL, fg=ui_commun.VERT,
@@ -792,6 +796,7 @@ class Parametres:
                 return
             data["luminosite"] = max(0.05, min(1.0, lum / 100.0))
             data["blanc_max"] = max(1, min(100, blanc))
+            data["lumieres_blanches"] = bool(case_blanches.get())
             data["lissage"] = max(0.0, min(1.0, lis))
             data["fps"] = max(1, min(60, fps))
             data["ecran"] = max(1, min(8, ecr))
