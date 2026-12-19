@@ -6,7 +6,8 @@ event_time). Chaque evenement est transmis a un callback :
 
     on_event(button_name, button_id, action)
 
-où ``action`` vaut « single_click », « double_click » ou « press ».
+où ``action`` vaut « single_click », « double_click » ou « long_press ».
+L'ancienne valeur « press » est normalisée en « long_press ».
 
 Configuration : les cles API cloud sont lues dans
 ``%USERPROFILE%\\tuya\\tinytuya.json`` (jamais committees).
@@ -119,5 +120,7 @@ class ButtonMonitor:
         # on replay dans l'ordre chronologique.
         for row in reversed(nouveaux):
             action = row.get("value", "")
-            if action in ("single_click", "double_click", "press"):
+            if action == "press":
+                action = "long_press"
+            if action in ("single_click", "double_click", "long_press"):
                 self.on_event(button.get("name", device_id), device_id, action)

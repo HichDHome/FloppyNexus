@@ -364,6 +364,7 @@ class CloudBulbDevice:
         self._luminosite = 70
         self._temperature = 50
         self._derniere_rgb = (255, 255, 255)
+        self._capacites = None
 
     def _client(self):
         if self._cloud is None:
@@ -387,6 +388,17 @@ class CloudBulbDevice:
             raise RuntimeError("Lecture cloud impossible : {}".format(result))
         rows = result.get("result") or []
         return {r.get("code"): r.get("value") for r in rows if isinstance(r, dict)}
+
+    def capabilities(self):
+        """Codes DPS réellement exposés par le cloud pour cet appareil.
+
+        certains sous-appareils Zigbee n'exposent que ``switch_led`` ; il ne
+        faut alors pas prétendre pouvoir faire une rampe de couleur ou de
+        luminosité via cette route.
+        """
+        if self._capacites is None:
+            self._capacites = set(self._get_dps())
+        return set(self._capacites)
 
     # --- Interface BulbDevice ----------------------------------------
 
@@ -452,13 +464,16 @@ class CloudBulbDevice:
         self._send(commands)
         self._allume = True
 
-    def set_colour(self, r, g, b):
-        # Ces ampoules sont blanc/CCT : pas de colour_data. On passe en
-        # mode colour (certaines repondent avec une teinte approx) mais
-        # on ne peut pas importer du vrai RVB.
+    def set_colour(self, r, g, b, nowait=False):
         self._derniere_rgb = (int(r), int(g), int(b))
         self._mode = "colour"
-        self._send([("switch_led", True), ("work_mode", "colour")])
+        commands = [("switch_led", True), ("work_mode", "colour")]
+        if "colour_data_v2" in self.capabilities():
+            # Format HSV16 attendu par colour_data_v2 (teinte 0-360,
+            # saturation et valeur 0-1000).
+            commands.append(("colour_data_v2", tinytuya.BulbDevice.rgb_to_hexvalue(
+                int(r), int(g), int(b), "hsv16")))
+        self._send(commands)
         self._allume = True
 
     def set_hsv(self, h, s, v, nowait=False):
@@ -466,7 +481,7 @@ class CloudBulbDevice:
         r, g, b = colorsys.hsv_to_rgb(max(0.0, min(1.0, float(h))),
                                       max(0.0, min(1.0, float(s))),
                                       max(0.0, min(1.0, float(v))))
-        self.set_colour(int(r * 255), int(g * 255), int(b * 255))
+        self.set_colour(int(r * 255), int(g * 255), int(b * 255), nowait=nowait)
 
     def set_timer(self, minutes):
         seconds = max(0, min(86400, int(minutes * 60)))
