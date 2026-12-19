@@ -1903,7 +1903,9 @@ class ServiceHandler(BaseHTTPRequestHandler):
         chemin = self.path.split("?")[0]
         if chemin == "/etat":
             self._envoyer(corps_etat())
-        elif chemin == "/panneau":
+        elif chemin in ("/panneau", "/rainmeter"):
+            # /rainmeter : alias temporaire de transition, le panneau peut
+            # basculer vers /panneau sans coupure (retirer plus tard).
             self._envoyer(corps_panneau(), "text/plain; charset=utf-8")
         elif chemin == "/actualiser":
             if moteur_global:
