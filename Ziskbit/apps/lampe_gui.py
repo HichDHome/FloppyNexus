@@ -13,6 +13,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 from concurrent.futures import ThreadPoolExecutor
 
+import button_actions
 import erreurs
 import geometrie_volets
 import interface
@@ -54,6 +55,8 @@ class LightController:
         self.visible_indices = []
         self.config_path = Path(core.TUYA_DIR) / "lampe_gui_config.json"
         self.ui_config = self._load_ui_config()
+        self.button_transition_var = tk.DoubleVar(value=button_actions.duree_valide(
+            self.ui_config.get("button_transition_seconds", 4.0)))
         self.current_room = tk.StringVar(value="Toutes les pièces")
         self.linked = tk.BooleanVar(value=False)
         self.ambilight = None
@@ -768,22 +771,30 @@ class LightController:
         bascule_section()
 
     def _gerer_boutons(self):
-        """Dialogue pour activer les interrupteurs sans fil Tuya (cloud)."""
+        """Configure chaque interrupteur pour chacun de ses trois gestes."""
         dialog = tk.Toplevel(self.root)
-        dialog.title("Ziskbit · Interrupteurs sans fil")
+        dialog.title("Ziskbit · Configuration des interrupteurs")
         dialog.configure(bg=BG)
+        ui_commun._iconer(dialog, "ziskbit-lightbulb.ico", "Ziskbit.Buttons")
         dialog.transient(self.root)
         dialog.grab_set()
-        dialog.geometry("520x480")
-        dialog.minsize(460, 400)
-        box = tk.Frame(dialog, bg=PANEL, padx=22, pady=18, highlightthickness=1, highlightbackground=LINE)
-        box.pack(fill="both", expand=True, padx=14, pady=14)
-        tk.Label(box, text="Interrupteurs sans fil", bg=PANEL, fg=TEXT,
+        dialog.geometry("1040x720")
+        dialog.minsize(700, 480)
+        outer = tk.Frame(dialog, bg=BG)
+        outer.pack(fill="both", expand=True)
+        entete = tk.Frame(outer, bg=BG, padx=20, pady=14)
+        entete.pack(fill="x")
+        tk.Label(entete, text="Interrupteurs sans fil", bg=BG, fg=TEXT,
                  font=("Segoe UI Semibold", 18)).pack(anchor="w")
-        tk.Label(box, text="Clic simple : allume/eteint l'ampoule de la meme piece. "
-                           "Double-clic : eteint toutes les lumieres.",
-                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=460,
-                 justify="left").pack(anchor="w", pady=(3, 14))
+        explication = tk.Label(
+            entete, text="Choisis une action pour le clic simple, le double-clic et l’appui long. "
+                         "Auto utilise la pièce déduite du nom ; tu peux aussi choisir une pièce.",
+            bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="left")
+        explication.pack(anchor="w", pady=(3, 0))
+        interface.texte_fluide(explication)
+        actions = tk.Frame(outer, bg=BG, padx=20, pady=12)
+        actions.pack(fill="x", side="bottom")
+        frame_list = interface.volet_defilant(outer, fond=BG)
 
         try:
             boutons = self._cloud_button_inventory()
@@ -793,38 +804,81 @@ class LightController:
             bouton_erreur = exc
             core.write_log("Inventaire des interrupteurs cloud : {}".format(exc))
         actifs = self._charger_boutons_configures()
-        frame_list = tk.Frame(box, bg=PANEL)
-        frame_list.pack(fill="both", expand=True)
         if bouton_erreur is not None:
             tk.Label(frame_list, text="Impossible de charger les interrupteurs : {}".format(
-                         erreurs.court(bouton_erreur)),
-                     bg=PANEL, fg=DANGER, font=("Segoe UI", 9), wraplength=460).pack(anchor="w", pady=10)
+                         erreurs.court(bouton_erreur)), bg=BG, fg=DANGER,
+                     font=("Segoe UI", 9), wraplength=700).pack(anchor="w", padx=20, pady=10)
         elif not boutons:
-            tk.Label(frame_list, text="Aucun interrupteur detecte sur le cloud Tuya.",
-                     bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=10)
+            tk.Label(frame_list, text="Aucun interrupteur détecté sur le cloud Tuya.",
+                     bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=20, pady=10)
+
+        rooms = sorted(set(["Salon"] + self.ui_config.get("rooms", [])))
+        actions_par_libelle = {label: value for value, label in button_actions.ACTIONS}
+        configured_actions = self.ui_config.get("button_actions", {})
+        configured_targets = self.ui_config.get("button_targets", {})
         variables = {}
+        action_variables = {}
+        target_variables = {}
         for b in boutons:
-            var = tk.BooleanVar(value=b["device_id"] in actifs)
-            variables[b["device_id"]] = var
-            row = tk.Frame(frame_list, bg=PANEL)
-            row.pack(fill="x", pady=3)
-            ttk.Checkbutton(row, variable=var).pack(side="left")
-            tk.Label(row, text=b["name"], bg=PANEL, fg=TEXT,
-                     font=("Segoe UI", 10)).pack(side="left", padx=(4, 0))
+            device_id = b["device_id"]
+            var = tk.BooleanVar(value=device_id in actifs)
+            variables[device_id] = var
+            row = tk.Frame(frame_list, bg=PANEL, highlightthickness=1,
+                           highlightbackground=LINE)
+            row.pack(fill="x", padx=20, pady=5)
+            haut = tk.Frame(row, bg=PANEL)
+            haut.pack(fill="x", padx=12, pady=(8, 4))
+            ttk.Checkbutton(haut, variable=var).pack(side="left")
+            tk.Label(haut, text=b["name"], bg=PANEL, fg=TEXT, width=25,
+                     anchor="w", font=("Segoe UI", 10)).pack(side="left", padx=(4, 12))
+            tk.Label(haut, text="Pièce :", bg=PANEL, fg=MUTED,
+                     font=("Segoe UI", 9)).pack(side="left")
+            cible = configured_targets.get(device_id, "auto")
+            target = tk.StringVar(value="Auto" if cible == "auto" else cible)
+            if target.get() not in ["Auto"] + rooms:
+                target.set("Auto")
+            target_variables[device_id] = target
+            ttk.Combobox(haut, textvariable=target, state="readonly",
+                         values=["Auto"] + rooms, width=20).pack(side="left", padx=(4, 0))
+
+            choix = tk.Frame(row, bg=PANEL)
+            choix.pack(fill="x", padx=12, pady=(0, 8))
+            action_variables[device_id] = {}
+            config_bouton = configured_actions.get(device_id, {})
+            for event, event_label in button_actions.EVENT_DEFINITIONS:
+                bloc = tk.Frame(choix, bg=PANEL)
+                bloc.pack(side="left", fill="x", expand=True, padx=(0, 8))
+                tk.Label(bloc, text=event_label, bg=PANEL, fg=MUTED,
+                         font=("Segoe UI", 9)).pack(anchor="w")
+                courant = config_bouton.get(event, button_actions.DEFAULT_ACTIONS[event])
+                var_action = tk.StringVar(value=button_actions.label_action(courant))
+                action_variables[device_id][event] = var_action
+                ttk.Combobox(bloc, textvariable=var_action, state="readonly",
+                             values=list(actions_par_libelle), width=23).pack(
+                                 anchor="w", pady=(2, 0))
 
         def sauvegarder():
             if bouton_erreur is not None:
                 messagebox.showerror("Interrupteurs", erreurs.court(bouton_erreur), parent=dialog)
                 return
+            actions_config = dict(self.ui_config.get("button_actions", {}))
+            targets_config = dict(self.ui_config.get("button_targets", {}))
+            for device_id in variables:
+                actions_config[device_id] = {
+                    event: actions_par_libelle.get(action_variables[device_id][event].get(), "none")
+                    for event, _label in button_actions.EVENT_DEFINITIONS
+                }
+                cible = target_variables[device_id].get()
+                targets_config[device_id] = "auto" if cible == "Auto" else cible
             self.ui_config["enabled_buttons"] = sorted(
                 did for did, var in variables.items() if var.get())
+            self.ui_config["button_actions"] = actions_config
+            self.ui_config["button_targets"] = targets_config
             self._boutons_configures = set(self.ui_config["enabled_buttons"])
             self._save_ui_config()
             self._demarrer_button_monitor()
             dialog.destroy()
 
-        actions = tk.Frame(box, bg=PANEL)
-        actions.pack(fill="x", pady=(16, 0))
         PillButton(actions, "Enregistrer", sauvegarder, variant="accent", width=118).pack(side="right")
         PillButton(actions, "Annuler", dialog.destroy, variant="quiet", width=96).pack(side="right", padx=(0, 8))
 
@@ -955,6 +1009,20 @@ class LightController:
 
         self._build_ambilight(outer)
 
+        transitions = tk.Frame(outer, bg=BG)
+        transitions.pack(fill="x", pady=(0, 10))
+        tk.Label(transitions, text="INTERRUPTEURS · TRANSITIONS", bg=BG, fg=MUTED,
+                 font=("Consolas", 8, "bold")).pack(side="left", padx=(2, 10))
+        self.button_speed_label = tk.Label(
+            transitions, text="{} s".format(self.button_transition_var.get()),
+            bg=BG, fg=MUTED, font=("Segoe UI", 9))
+        self.button_speed_label.pack(side="right")
+        tk.Scale(transitions, from_=0.5, to=30, resolution=0.5, orient="horizontal",
+                 variable=self.button_transition_var, showvalue=False,
+                 bg=BG, fg=TEXT, troughcolor="#d8e1eb", highlightthickness=0,
+                 command=self._vitesse_transition_change).pack(
+                     side="left", fill="x", expand=True, padx=(12, 12))
+
         rooms = tk.Frame(outer, bg=BG)
         rooms.pack(fill="x", pady=(1, 12))
         tk.Label(rooms, text="PIÈCE", bg=BG, fg=MUTED, font=("Consolas", 8, "bold")).pack(side="left", padx=(2, 10))
@@ -991,6 +1059,16 @@ class LightController:
         tk.Label(footer, text="CONTRÔLE LOCAL  /  TUYA", bg=BG, fg="#9aa5b7",
                  font=("Consolas", 8)).pack(anchor="w")
         self.footer = footer
+
+    def _vitesse_transition_change(self, *_):
+        """Mémorise la durée des rampes sans rouvrir le dialogue des boutons."""
+        valeur = button_actions.duree_valide(self.button_transition_var.get())
+        self.ui_config["button_transition_seconds"] = valeur
+        self._save_ui_config()
+        if hasattr(self, "button_speed_label"):
+            self.button_speed_label.configure(text="{} s".format(valeur))
+        if hasattr(self, "status_var"):
+            self.status_var.set("Vitesse des transitions : {} s.".format(valeur))
 
     def _build_ambilight(self, parent):
         panneau = RoundedPanel(parent, fill="#f4f7ff", pad=13, radius=22, shadow=False)
@@ -1308,6 +1386,29 @@ class LightController:
             item["lent"] = False
         return resultat
 
+    def _verifier_capacite(self, item, fonction):
+        """Refuse une transition si l'appareil ne l'expose pas réellement."""
+        device = self._ensure_device(item)
+        label = "luminosité" if fonction == "brightness" else "couleur"
+        if item["lamp"].get("type") == "cloud":
+            try:
+                codes = device.capabilities()
+            except Exception as exc:
+                raise RuntimeError("Impossible de lire les capacités de cette ampoule cloud.") from exc
+            requis = "bright_value_v2" if fonction == "brightness" else "colour_data_v2"
+            if requis not in codes:
+                raise RuntimeError(
+                    "Cette ampoule Zigbee n’expose pas la {} via le cloud Tuya. "
+                    "Une commande locale de la passerelle est nécessaire.".format(label))
+        elif hasattr(device, "bulb_has_capability"):
+            try:
+                supporte = device.bulb_has_capability(fonction)
+            except Exception as exc:
+                raise RuntimeError("Impossible de vérifier les capacités de cette lampe.") from exc
+            if not supporte:
+                raise RuntimeError("Cette lampe ne prend pas en charge la {}.".format(label))
+        return device
+
     def _executer(self, device, item, command, args=()):
         if command == "status":
             return self._read_state(item)
@@ -1318,6 +1419,28 @@ class LightController:
         elif command == "onoff_toggle":
             state = self._read_state(item)
             return self._fade_power(device, item, not state["on"])
+        elif command == "toggle":
+            # Toggle direct des boutons : pas de fondu qui retarde le retour d'état.
+            state = self._read_state(item)
+            if state["on"]:
+                device.turn_off()
+            else:
+                device.turn_on()
+            return self._read_state(item)
+        elif command == "transition_brightness":
+            self._verifier_capacite(item, "brightness")
+            etapes = 6 if item["lamp"].get("type") == "cloud" else 24
+            niveau = button_actions.rampe_luminosite(
+                device, args[0], args[1], etapes=etapes)
+            item["brightness"] = niveau
+            return self._read_state(item)
+        elif command == "transition_colour":
+            self._verifier_capacite(item, "colour")
+            etapes = 6 if item["lamp"].get("type") == "cloud" else 36
+            luminosite = self._read_state(item)["brightness"]
+            button_actions.degrade_couleur(
+                device, args[0], etapes=etapes, luminosite=luminosite)
+            return self._read_state(item)
         elif command in ("travail", "normal", "pause"):
             core.do_action(device, command, ())
         elif command == "brightness":
@@ -1545,7 +1668,7 @@ class LightController:
     def _normaliser_piece(nom):
         """Extrait la piece d'un nom (« interrupteur salon » -> « salon »)."""
         import re
-        texte = nom.strip().lower()
+        texte = str(nom or "").strip().lower()
         for mot in ("interrupteur", "ampoule", "lumiere", "lumière", "lantern"):
             texte = re.sub(r"\b" + mot + r"\b", "", texte)
         return re.sub(r"\s+", " ", texte).strip()
@@ -1569,33 +1692,72 @@ class LightController:
         )
         self.button_monitor.demarrer()
 
-    def _on_button_action(self, device_id, action):
-        """Applique le mapping bouton -> ampoule (appele dans le thread UI)."""
-        if action == "double_click":
-            # Eteindre toutes les lumieres.
-            self.apply_all("off")
-            self.status_var.set("Double-clic : extinction generale.")
-            return
-        if action != "single_click":
-            return
-        # Single clic : toggle l'ampoule de la meme piece.
-        try:
-            bouton = next((b for b in self._cloud_button_inventory()
-                           if b["device_id"] == device_id), None)
-        except Exception as exc:
-            self.status_var.set("Interrupteur : {}".format(erreurs.court(exc)))
-            return
-        if bouton is None:
-            return
+    def _actions_bouton(self, device_id):
+        """Actions configurées, avec des valeurs sûres pour les anciens fichiers."""
+        config = self.ui_config.get("button_actions", {}).get(device_id, {})
+        actions = {}
+        for event, _label in button_actions.EVENT_DEFINITIONS:
+            valeur = config.get(event, button_actions.DEFAULT_ACTIONS[event])
+            actions[event] = valeur if valeur in button_actions.ACTION_LABELS else "none"
+        return actions
+
+    def _indices_cible_bouton(self, bouton):
+        """Trouve les lampes de la pièce choisie ou déduite du nom du bouton."""
+        cible = self.ui_config.get("button_targets", {}).get(bouton["device_id"], "auto")
+        if str(cible).casefold() not in ("", "auto"):
+            return [index for index in range(len(self.items))
+                    if str(self._room_for(index)).casefold() == str(cible).casefold()]
         piece = self._normaliser_piece(bouton["name"])
-        for index, item in enumerate(self.items):
-            if item["lamp"].get("type") != "cloud":
-                continue
-            if self._normaliser_piece(item["lamp"]["name"]) == piece:
-                self.submit(index, "onoff_toggle")
-                self.status_var.set("Clic : {}".format(item["lamp"]["name"]))
+        indices = [index for index in range(len(self.items))
+                   if self._normaliser_piece(self.items[index]["lamp"].get("name", "")) == piece]
+        if not indices:
+            indices = [index for index in range(len(self.items))
+                       if self._normaliser_piece(self._room_for(index)) == piece]
+        return indices
+
+    def _executer_action_bouton(self, bouton, event):
+        action = self._actions_bouton(bouton["device_id"]).get(event, "none")
+        if action == "none":
+            self.status_var.set("Action non configurée pour cet événement.")
+            return
+        if action == "off_all":
+            self.apply_all("off")
+            self.status_var.set("Extinction générale demandée.")
+            return
+        indices = self._indices_cible_bouton(bouton)
+        if not indices:
+            self.status_var.set("Aucune lampe trouvée pour la cible de cet interrupteur.")
+            return
+        duree = button_actions.duree_valide(self.ui_config.get("button_transition_seconds", 4.0))
+        for index in indices:
+            if action in ("on", "off", "toggle"):
+                self.submit(index, action)
+            elif action == "brightness_up":
+                self.submit(index, "transition_brightness", ("up", duree))
+            elif action == "brightness_down":
+                self.submit(index, "transition_brightness", ("down", duree))
+            elif action == "colour_gradient":
+                self.submit(index, "transition_colour", (duree,))
+        event_label = dict(button_actions.EVENT_DEFINITIONS).get(event, event)
+        self.status_var.set("{} : {}".format(event_label, button_actions.label_action(action)))
+
+    def _on_button_action(self, device_id, action, nom=None):
+        """Applique la configuration de l'interrupteur dans le thread UI."""
+        if action == "press":
+            action = "long_press"
+        if action not in dict(button_actions.EVENT_DEFINITIONS):
+            return
+        if nom is None:
+            try:
+                bouton = next((b for b in self._cloud_button_inventory()
+                               if b["device_id"] == device_id), None)
+            except Exception as exc:
+                self.status_var.set("Interrupteur : {}".format(erreurs.court(exc)))
                 return
-        self.status_var.set("Aucun ampoule associee a « {} ».".format(piece))
+        else:
+            bouton = {"device_id": device_id, "name": nom}
+        if bouton is not None:
+            self._executer_action_bouton(bouton, action)
 
     def _drain_events(self):
         try:
@@ -1615,10 +1777,10 @@ class LightController:
                     else:
                         self.status_var.set("Commande envoyée")
                 elif kind == "error":
+                    detail = " ".join(str(payload).split()) or "erreur inconnue"
                     if index in self.cards:
-                        detail = " ".join(str(payload).split())[:80] or "erreur inconnue"
-                        self.cards[index].set_message("Hors ligne — {}".format(detail))
-                    self.status_var.set("Une commande a échoué — ouvre le journal pour le détail")
+                        self.cards[index].set_message(detail[:100])
+                    self.status_var.set(detail)
                 elif kind == "scan":
                     self.status_var.set("Recherche terminée · {} appareil(s) Tuya détecté(s)".format(len(payload)))
                     details = "\n".join(payload) if payload else "Aucun appareil Tuya annoncé sur le réseau local."
@@ -1629,7 +1791,7 @@ class LightController:
                     messagebox.showerror("Recherche Tuya", erreurs.court(payload), parent=self.root)
                 elif kind == "button":
                     nom, (device_id, action) = index, payload
-                    self._on_button_action(device_id, action)
+                    self._on_button_action(device_id, action, nom)
                 elif kind == "button_error":
                     self.status_var.set("Interrupteur : {}".format(payload))
         except queue.Empty:
