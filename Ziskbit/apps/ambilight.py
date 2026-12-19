@@ -353,7 +353,6 @@ class AmbilightMoteur:
                 for dif in self.diffuseurs}
 
     def _boucle_capture(self):
-        periode = 1.0 / self.fps
         try:
             with mss.mss() as sct:
                 if self.ecran >= len(sct.monitors):
@@ -377,7 +376,9 @@ class AmbilightMoteur:
                         cible = maj_diffusion(st, lisse, self.luminosite, self.blanc_max)
                         if cible is not None:
                             dif.pousser(cible)
-                    time.sleep(periode)
+                    # Periode relue a chaque passage : le fps regle dans le
+                    # volet s'applique a chaud, sans redemarrer.
+                    time.sleep(1.0 / self.fps)
         except Exception as exc:
             self._dire("Arret : {}".format(exc))
             self.actif = False

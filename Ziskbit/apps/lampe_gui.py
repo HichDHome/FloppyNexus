@@ -785,6 +785,8 @@ class LightController:
         self.ambilight_bouton = PillButton(corps, "▶  Ambilight", self._basculer_ambilight,
                                            variant="accent", width=118, height=34)
         self.ambilight_bouton.pack(side="left")
+        PillButton(corps, "⚙  Réglages", self._reglages_ambilight, variant="quiet",
+                   width=104, height=34).pack(side="left", padx=(8, 0))
 
         placements_ligne = tk.Frame(corps, bg="#f4f7ff")
         placements_ligne.pack(side="left", padx=(16, 0))
@@ -870,6 +872,70 @@ class LightController:
         if self.ambilight is not None and self.ambilight.actif:
             self.ambilight.ecran = numero
             self.ambilight._dire("Écran analysé : {}".format(numero))
+
+    def _reglages_ambilight(self):
+        """Boite de reglage des curseurs ambilight, appliques a chaud."""
+        self._ambilight_importer()
+        if self.ambilight_module is None:
+            self.ambilight_statut.config(
+                text="Module ambilight indisponible : {}".format(self.ambilight_erreur), fg=DANGER)
+            return
+        config = self.ambilight_module.charger_config()
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Ziskbit · Réglages ambilight")
+        dialog.configure(bg=BG)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.geometry("520x430")
+        dialog.minsize(480, 400)
+        box = tk.Frame(dialog, bg=PANEL, padx=22, pady=18, highlightthickness=1, highlightbackground=LINE)
+        box.pack(fill="both", expand=True, padx=14, pady=14)
+        tk.Label(box, text="Réglages ambilight", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 18)).pack(anchor="w")
+        tk.Label(box, text="Appliqués immédiatement, y compris pendant une session en cours.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(3, 10))
+
+        def bloc(texte, de, vers, valeur, suffixe="%"):
+            ligne = tk.Frame(box, bg=PANEL)
+            ligne.pack(fill="x", pady=(8, 0))
+            tk.Label(ligne, text=texte, bg=PANEL, fg=MUTED, font=("Segoe UI", 9),
+                     width=15, anchor="w").pack(side="left")
+            val = tk.IntVar(value=int(round(valeur)))
+            etiquette = tk.Label(ligne, bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 9),
+                                 width=7, anchor="e")
+            etiquette.configure(text="{} {}".format(val.get(), suffixe))
+            etiquette.pack(side="right")
+
+            def maj(_v):
+                etiquette.configure(text="{} {}".format(val.get(), suffixe))
+            tk.Scale(ligne, from_=de, to=vers, orient="horizontal", variable=val,
+                     showvalue=False, bg=PANEL, fg=TEXT, troughcolor="#e8edf5",
+                     highlightthickness=0, bd=0, relief="flat", command=maj).pack(fill="x", pady=(2, 0))
+            return val
+
+        v_couleurs = bloc("Couleurs", 5, 100, config.get("luminosite", 0.65) * 100)
+        v_blanc = bloc("Blanc max", 1, 30, config.get("blanc_max", 5))
+        v_reactivite = bloc("Réactivité", 0, 100, config.get("lissage", 0.3) * 100)
+        v_fps = bloc("Images/s", 5, 60, config.get("fps", 12), suffixe="")
+
+        def enregistrer():
+            config["luminosite"] = max(0.05, min(1.0, v_couleurs.get() / 100))
+            config["blanc_max"] = max(1, min(100, v_blanc.get()))
+            config["lissage"] = max(0.0, min(1.0, v_reactivite.get() / 100))
+            config["fps"] = max(1.0, float(v_fps.get()))
+            self.ambilight_module.enregistrer_config(config)
+            if self.ambilight is not None:
+                self.ambilight.luminosite = config["luminosite"]
+                self.ambilight.blanc_max = config["blanc_max"]
+                self.ambilight.lissage = config["lissage"]
+                self.ambilight.fps = config["fps"]
+                self.ambilight._dire("Réglages ambilight mis à jour.")
+            dialog.destroy()
+
+        actions = tk.Frame(box, bg=PANEL)
+        actions.pack(fill="x", pady=(16, 0))
+        PillButton(actions, "Enregistrer", enregistrer, variant="accent", width=118).pack(side="right")
+        PillButton(actions, "Annuler", dialog.destroy, variant="quiet", width=96).pack(side="right", padx=(0, 8))
 
     def _basculer_ambilight(self):
         self._ambilight_importer()
