@@ -8,7 +8,9 @@
 #
 #  - Chaque lampe a un placement : gauche, droite, ou tout l'ecran
 #    (fichier ambilight.json, reglable aussi depuis lampe_gui.py).
-#  - Image gris/blanc -> mode blanc neutre ; image coloree -> couleur.
+#  - Tout est rendu en mode couleur : scene desaturee -> gris neutre plaque
+#    a blanc_max %, scene coloree -> couleur suivant luminosite. Aucun
+#    changement de mode a la lampe (source de flashs).
 #  - Lissage anti-scintillement, luminosite reduite, plancher anti-extinction.
 #
 #  Ligne de commande :
@@ -44,9 +46,9 @@ from lampe import (find_protocol, load_lamps, load_protocols,
 FPS          = 12     # mesures par seconde (inutile d'aller plus, Tuya suit pas)
 LISSE        = 0.30   # 0 = fige, 1 = aucune lissage (clignote) ; 0.3 = doux
 LUMINOSITE   = 0.65   # 0..1 : les lampes restent plus sombres que l'ecran
-BLANC_MAX    = 5      # % maxi en mode blanc : le blanc est beaucoup plus
-                      # lumineux qu'une couleur a egalite, on le plafonne
-                      # separement sans toucher aux couleurs.
+BLANC_MAX    = 5      # % maxi du gris neutre (scenes desaturees), rendu en
+                      # mode couleur : la lumiere blanche d'une ampoule etant
+                      # bien plus eclatante qu'une couleur, on la plaque bas.
 SEUIL_GRIS   = 0.10   # saturation sous laquelle on passe en blanc neutre
 TOLERANCE    = 3      # variation RGB minimale pour merite un envoi
 ECHANTILLONS = 48     # largeur de la grille de mesure de l'ecran
@@ -164,34 +166,44 @@ def lisser(courant, precedent, facteur):
 
 
 def choisir_mode(rgb, etat, luminosite=LUMINOSITE, blanc_max=BLANC_MAX):
-    """Decide ce qu'il faut envoyer aux lampes.
+    """Decide la couleur a envoyer a la lampe.
 
-    etat : memoire du mode courant, (mode, rgb, blanc_lum), ou None.
+    Tout est rend en mode couleur : les scenes desaturees deviennent un
+    gris neutre plaque a `blanc_max` % (la lumiere blanche d'une ampoule
+    etant bien plus eclatante qu'une couleur a intensite egale), les scenes
+    colorees suivent `luminosite`. Aucun changement de mode a la lampe.
+
     Renvoie (cible, nouvel_etat) ; cible est None si rien n'a assez change,
-    sinon ('blanc', (luminosite %, temperature %)) ou ('couleur', (r, g, b)).
-
-    Le mode blanc est plaque a `blanc_max` % (reglage separe) : une lumiere
-    blanche est bien plus eclatante qu'une couleur a intensité egale. Les
-    couleurs suivent `luminosite`, sans plafonnement supplementaire.
+    sinon ('couleur', (r, g, b)).
     """
-    mode = etat[0] if etat else None
     h, s, v = colorsys.rgb_to_hsv(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255)
 
     if s < SEUIL_GRIS:
-        plafond = max(1, min(100, int(round(blanc_max))))
-        lum = max(1, min(plafond, int(round(v * plafond))))
-        if mode == 'blanc' and etat[2] is not None and abs(lum - etat[2]) < 2:
-            return (None, etat)
-        return (('blanc', (lum, 50)), ('blanc', rgb, lum))
+        gris = max(1, min(255, int(round(v * blanc_max * 255 / 100))))
+        cible = (gris, gris, gris)
+    else:
+        cible = tuple(int(round(c * luminosite)) for c in rgb)
+        plus_fort = max(cible)
+        if plus_fort < 15:                       # jamais totally eteinte
+            cible = tuple(int(round(c * 15.0 / max(1, plus_fort))) for c in cible)
 
-    cible = tuple(int(round(c * luminosite)) for c in rgb)
-    plus_fort = max(cible)
-    if plus_fort < 15:                       # jamais totalement eteinte
-        cible = tuple(int(round(c * 15.0 / max(1, plus_fort))) for c in cible)
-    if mode == 'couleur' and etat[1] is not None and \
+    if etat and etat[1] is not None and \
             max(abs(c - p) for c, p in zip(cible, etat[1])) < TOLERANCE:
         return (None, etat)
     return (('couleur', cible), ('couleur', cible, None))
+
+
+def maj_diffusion(st, lisse, luminosite, blanc_max):
+    """Avance l'etat d'une lampe pour une mesure lissee de l'ecran.
+
+    st : dict d'etat par lampe ('precedente', 'mode').
+    Renvoie la cible a envoyer a la lampe, ou None.
+    """
+    cible, nouvel_etat = choisir_mode(lisse, st.get("mode"), luminosite, blanc_max)
+    if cible is not None:
+        st["mode"] = nouvel_etat
+        return cible
+    return None
 
 
 def cle_protocole(lampe: dict) -> str:
@@ -200,74 +212,10 @@ def cle_protocole(lampe: dict) -> str:
 
 
 # ---------------------------------------------------------------------
-#  Fondu entre modes blanc <-> couleur
-# ---------------------------------------------------------------------
-FONDU_ETAPES = 8  # frames de fondu (~130 ms a 60 fps) entre deux modes
-INTERVALLE_ENVOI = 0.12  # secondes mini entre deux commandes a une lampe :
-# au-dela (~20/s sur une lampe rapide), les ampoules Tuya clignotent.
-
-
-def rgb_cible(cible):
-    """RGB equivalent d'une cible ('blanc' ou 'couleur'), pour les fondus.
-
-    Le blanc est represente en gris neutre (meme teinte que temperature 50).
-    """
-    mode, valeur = cible
-    if mode == 'blanc':
-        gris = max(0, min(255, int(round(valeur[0] * 255 / 100))))
-        return (gris, gris, gris)
-    return tuple(valeur)
-
-
-def rgb_etat(etat):
-    """RGB equivalent de l'etat memoise de choisir_mode."""
-    if not etat:
-        return (0, 0, 0)
-    if etat[0] == 'couleur':
-        return tuple(etat[1])
-    gris = max(0, min(255, int(round(etat[2] * 255 / 100))))
-    return (gris, gris, gris)
-
-
-def maj_diffusion(st, lisse, luminosite, blanc_max):
-    """Avance l'etat d'une lampe pour une mesure lissee de l'ecran.
-
-    st : dict d'etat par lampe ('precedente', 'mode', 'fondu').
-    Renvoie la cible a envoyer a la lampe, ou None.
-
-    Un changement de mode blanc <-> couleur declenche un fondu : la lampe
-    passe par des couleurs intermediaires au lieu de sauter d'un mode a
-    l'autre. En regime stabile, le comportement est inchange.
-    """
-    cible, nouvel_etat = choisir_mode(lisse, st.get("mode"), luminosite, blanc_max)
-    fondu = st.get("fondu")
-    if cible is not None:
-        if fondu is not None:
-            fondu["vers"] = cible
-            fondu["etat"] = nouvel_etat
-        elif st.get("mode") and st["mode"][0] != cible[0]:
-            fondu = {"de": rgb_etat(st["mode"]), "vers": cible,
-                     "etat": nouvel_etat, "etape": 0}
-            st["fondu"] = fondu
-        else:
-            st["mode"] = nouvel_etat
-            return cible
-    if fondu is None:
-        return None
-    fondu["etape"] += 1
-    t = min(1.0, fondu["etape"] / FONDU_ETAPES)
-    de, vers = fondu["de"], rgb_cible(fondu["vers"])
-    melange = tuple(int(round(p + t * (c - p))) for c, p in zip(vers, de))
-    if fondu["etape"] >= FONDU_ETAPES:
-        st["mode"] = fondu["etat"]
-        st["fondu"] = None
-        return fondu["vers"]
-    return ('couleur', melange)
-
-
-# ---------------------------------------------------------------------
 #  Diffusion vers UNE lampe (un fil par lampe, aucune ne bloque l'autre)
 # ---------------------------------------------------------------------
+INTERVALLE_ENVOI = 0.12  # secondes mini entre deux commandes a une lampe :
+# au-dela (~20/s sur une lampe rapide), les ampoules Tuya clignotent.
 class LampeDiffusion(threading.Thread):
     def __init__(self, lampe, appareil, intervalle=INTERVALLE_ENVOI):
         super().__init__(daemon=True)
@@ -312,10 +260,7 @@ class LampeDiffusion(threading.Thread):
                 attente = self.intervalle - (time.monotonic() - self._dernier_envoi)
                 if attente > 0:
                     time.sleep(attente)
-                if mode == 'blanc':
-                    self.d.set_white_percentage(valeur[0], valeur[1])
-                else:
-                    self.d.set_colour(*valeur)
+                self.d.set_colour(*valeur)
                 self._dernier_envoi = time.monotonic()
                 self.dernier_envoye = cible
                 self.erreurs = 0
@@ -396,7 +341,7 @@ class AmbilightMoteur:
             dif = LampeDiffusion(lampe, d)
             dif.start()
             self.diffuseurs.append(dif)
-            self.etats[lampe["name"]] = {"precedente": None, "mode": None, "fondu": None}
+            self.etats[lampe["name"]] = {"precedente": None, "mode": None}
         self.actif = True
         if capturer:
             self._fil_capture = threading.Thread(target=self._boucle_capture, daemon=True)
@@ -426,7 +371,7 @@ class AmbilightMoteur:
                         nom = dif.lampe["name"]
                         z = placements.get(nom, "tout")
                         brut = moyenne if z == "tout" else zones_rgb[0 if z == "gauche" else 1]
-                        st = self.etats.setdefault(nom, {"precedente": None, "mode": None, "fondu": None})
+                        st = self.etats.setdefault(nom, {"precedente": None, "mode": None})
                         lisse = lisse_mesure(brut, st["precedente"], self.lissage)
                         st["precedente"] = lisse
                         cible = maj_diffusion(st, lisse, self.luminosite, self.blanc_max)
@@ -442,9 +387,9 @@ class AmbilightMoteur:
             return
         self.actif = False
         if retablir_blanc:
-            self._dire("Arret : retour a un blanc doux...")
+            self._dire("Arret : retour a une lumiere neutre douce...")
             for dif in self.diffuseurs:
-                dif.pousser(('blanc', (70, 50)))
+                dif.pousser(('couleur', (25, 25, 25)))
             time.sleep(1.0)
         for dif in self.diffuseurs:
             dif.arreter()
@@ -534,8 +479,8 @@ def main():
             print("ERREUR : {}".format(exc))
             return 1
         cycle = (('couleur', (255, 0, 0)), ('couleur', (0, 255, 0)),
-                 ('couleur', (0, 0, 255)), ('blanc', (100, 50)))
-        print("Test direct des lampes (rouge, vert, bleu, blanc) pendant {} s — Ctrl+C pour couper".format(args.test))
+                 ('couleur', (0, 0, 255)), ('couleur', (200, 200, 200)))
+        print("Test direct des lampes (rouge, vert, bleu, gris) pendant {} s — Ctrl+C pour couper".format(args.test))
         debut = time.monotonic()
         i = 0
         try:
