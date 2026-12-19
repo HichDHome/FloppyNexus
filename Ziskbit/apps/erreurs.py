@@ -24,6 +24,7 @@ _CODES = {
     10060: "Délai dépassé — l'appareil ne répond pas (éteint, hors ligne, ou pare-feu).",
     10061: "Connexion refusée — le service ne tourne pas sur cet appareil ou ce port.",
     10065: "Appareil injoignable — hors ligne, ou pare-feu qui bloque.",
+    10048: "Le port de recherche Tuya est déjà utilisé. Ferme les autres volets Éclairage ou le programme qui utilise ce port, puis réessaie.",
 }
 
 _HTTP = {

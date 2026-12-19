@@ -487,8 +487,17 @@ def cloud_devices(categories=("dj",)):
     """
     from tinytuya import Cloud
     cloud = Cloud(configFile=os.path.join(TUYA_DIR, "tinytuya.json"))
+    response = cloud.getdevices()
+    if isinstance(response, dict):
+        if response.get("success") is False:
+            raise RuntimeError("Le cloud Tuya a refusé la lecture des appareils.")
+        response = response.get("result") or []
+    if not isinstance(response, list):
+        raise RuntimeError("Réponse inattendue du cloud Tuya pour la liste des appareils.")
     result = []
-    for dev in cloud.getdevices():
+    for dev in response:
+        if not isinstance(dev, dict):
+            continue
         if dev.get("category") in categories and dev.get("id"):
             result.append({
                 "name": dev.get("name", dev.get("id", "")),
