@@ -877,12 +877,18 @@ class LightController:
             self.ambilight_statut.config(
                 text="Module ambilight indisponible : {}".format(self.ambilight_erreur), fg=DANGER)
             return
-        if self.ambilight is not None and self.ambilight.actif:
-            self.ambilight_bouton.set_text("▶  Ambilight")
-            self.ambilight_statut.config(text="Arrêt en cours…", fg=MUTED)
+        if self.ambilight is not None:
+            # Arreter l'instance precedente meme si sa capture s'est
+            # interrompue : ses diffuseurs continueraient sinon a parasiter
+            # la nouvelle session (deux flux de commandes sur les lampes).
+            etait_actif = self.ambilight.actif
+            if etait_actif:
+                self.ambilight_bouton.set_text("▶  Ambilight")
+                self.ambilight_statut.config(text="Arrêt en cours…", fg=MUTED)
             self.pool.submit(self.ambilight.arreter)
             self.ambilight = None
-            return
+            if etait_actif:
+                return
         try:
             config = self.ambilight_module.charger_config()
             placements = {nom: {"Gauche": "gauche", "Droite": "droite"}.get(var.get(), "tout")
