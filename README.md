@@ -170,7 +170,7 @@ Les identifiants RTSP ne sont **jamais** écrits dans le `.cfg` : enregistrez-le
 - **`photos.py` — Import photos sans fil.** Le téléphone envoie ses photos via **Syncthing** (voir [`photos-SETUP.txt`](Ziskbit/docs/photos-SETUP.txt), mode *Receive Only* pour ne jamais perdre une photo). Le script copie les nouveaux fichiers dans une **photothèque classée par année/mois**, dédupliquée par **SHA-256**, génère des miniatures (HEIC accepté) et ouvre un **album HTML**. Sources multiples : photos **et captures d'écran** du téléphone, les captures étant rangées à part dans `Phototheque\Captures\` (champ `subfolder` de la source dans `photos.json`). **Sans configurer Syncthing** : les captures sont aussi lues directement sur le téléphone via le lecteur `T:` (`T:\Pictures\Screenshots` est préconfiguré), et l'**assistant téléphone** (panneau « Dossiers à importer ») permet d'ajouter ou retirer des dossiers en un clic. Chaque **vidéo** importée est en plus copiée à plat dans le dossier `videos_export` de `photos.json` (par défaut `\\SERVEUR\P\Captures\vidéo smartphone`) : c'est le dossier que l'app **Vidéos Discord** ouvre par défaut pour compresser les vidéos à envoyer dans Discord ; si le dossier est inaccessible, l'import continue et la vidéo reste dans la photothèque. L'import se lance sans la clé USB : bouton **« Photos »** de la carte **Gestion réseau** du panneau (ou de l'application Gestion réseau), ou menu de l'icône → **Gestion réseau** → **Importer les photos**. Un **ballon Windows** confirme chaque import : « Import terminé : N nouveau(x) fichier(s) ».
 - **`videosdiscord_gui.py` — Vidéos Discord (compresseur).** Discord limite un envoi en compte gratuit (25 Mo ici) et personne ne peut dépasser cette limite, même un bot : cette fenêtre prend une vidéo, la réencode en 720p H.264 jusqu'à passer sous la taille visée (champ « Taille visée », 25 Mo par défaut) et pose le résultat à côté de l'original sous le nom `nom_discord.mp4` — il ne reste qu'à le glisser dans le salon, où Discord le lit directement. ffmpeg est nécessaire (`winget install Gyan.FFmpeg`) ; l'original n'est jamais modifié ; config (`taille_mo`, dossier de départ) dans `videosdiscord.json` dans `%LOCALAPPDATA%\Ziskbit`. Lancement : bouton **« Vidéos Discord »** des outils rapides du panneau, ou disquette dédiée.
 - **`telephone-disque.ps1` — Le téléphone comme disque réseau.** Via une application serveur **WebDAV** sur le téléphone (stockage complet, lecture/écriture — SMB est impossible : Windows n'y accède qu'au port 445, qu'Android ne peut pas ouvrir sans root), le script détecte le téléphone sur le Wi-Fi (table ARP puis balayage), mémorise son IP et monte un lecteur persistant (`T:` par défaut) visible dans Ce PC. La **Photothèque du PC** peut aussi être partagée en lecture seule sur le réseau. Guide : [`TELEPHONE-SETUP.txt`](Ziskbit/docs/TELEPHONE-SETUP.txt).
-- **`lampe.py` / `lampe_gui.py` — Éclairage.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu **adaptatif** : le fondu de 10 étapes est désactivé automatiquement quand une lampe répond en plus de 0,8 s, pour ne pas multiplier sa latence). La liste des lumières se règle **directement dans le volet** (bouton **« ＋ Lumière »** : lampe Tuya de `devices.json` ou sortie RVB du PC via OpenRGB, avec ciblage appareil/zone et nombre de LED à forcer) ou par carte via **Plus ▾ → Supprimer** ; elle est mémorisée dans `~\tuya\lampe_lampes.json` (créé au premier lancement). Identifiants Tuya dans `~\tuya\devices.json` (hors dépôt).
+- **`lampe.py` / `lampe_gui.py` — Éclairage.** Contrôle plusieurs lampes (`tinytuya`), protocole détecté automatiquement puis mémorisé, actions en parallèle. CLI (`on/off/toggle/travail/pause/couleur`) et interface graphique complète (pièces, palette, fondu **adaptatif** : le fondu de 10 étapes est désactivé automatiquement quand une lampe répond en plus de 0,8 s, pour ne pas multiplier sa latence). La liste des lumières se règle **directement dans le volet** (bouton **« ＋ Lumière »** : lampe Tuya de `devices.json` ou sortie RVB du PC via OpenRGB, avec ciblage appareil/zone et nombre de LED à forcer) ou par carte via **Plus ▾ → Supprimer** ; elle est mémorisée dans `~\tuya\lampe_lampes.json` (créé au premier lancement). Identifiants Tuya dans `~\tuya\devices.json` (hors dépôt). **Ampoules Zigbee via gateway (cloud)** : bouton **« ＋ Lumière » → Ampoule Tuya (cloud)** (clés API dans `%USERPROFILE%\tuya\tinytuya.json`, hors dépôt). **Interrupteurs sans fil Zigbee** activables via **« ⌨ Interrupteurs »** : clic simple = bascule l'ampoule de la même pièce, double-clic = extinction générale (polling cloud `tuya_buttons.py`).
 - **`scripts/dashboard/` — Panneau Climat Daikin Onecta.** Client OAuth maison (`lib/integration.py`) : jetons chiffrés **DPAPI**, renouvellement automatique, gestion du quota (200 appels/jour). Commandes cloud et **programmation hebdomadaire** avec validation stricte des plannings (`lib/automation.py`). Voir [`scripts/dashboard/INSTALLATION.md`](Ziskbit/scripts/dashboard/INSTALLATION.md).
 - **`ecrans.ps1` — Écrans.** Bascule les profils d'affichage (tous les écrans ↔ WQHD seul, quel que soit leur nombre) via le module `DisplayConfig` ; profils dans `ecrans/*.xml`, à (re)créer avec `-Action setup` quand la configuration change. La bascule est aussi au menu de l'icône : **Écrans (3 écrans / WQHD)**.
 - **`musique.ps1` — Jukebox.** Toute la bibliothèque Windows Media Player en aléatoire, montée progressive du volume, **fondu et arrêt au retrait de la disquette**.
@@ -266,7 +266,7 @@ Ziskbit se pilote aussi depuis un **panneau de bureau** (`apps/ziskbit-panel.py`
 | Carte du panneau | Application ouverte | Rôle |
 |---|---|---|
 | Lanceur | Panneau Lanceur (config séparée `Lanceur\Lanceur.ini`) | Générateur de lancements, serveur NFC, icône de lancement, journal — s'ouvre **sans fermer** le tableau de bord |
-| Éclairage | `lampe_gui.py` | Lampes Tuya, RVB du PC (OpenRGB), **ambilight**, lumières ajoutables/supprimables dans le volet |
+| Éclairage | `lampe_gui.py` | Lampes Tuya (local + cloud), RVB du PC (OpenRGB), **ambilight**, interrupteurs sans fil Zigbee, lumières ajoutables/supprimables dans le volet |
 | Climat | Panneau Daikin Onecta | Splits, horaires, programmation hebdomadaire |
 | Caméra | Fenêtre caméra IP | Flux RTSP (identifiants du coffre Windows) |
 | Téléphone | Menu de l'icône (Gestion réseau) / bouton 📱 | Connecter/déconnecter le disque `T:`, statut, partage de la Photothèque |
@@ -352,7 +352,7 @@ Chaque application de bureau ouvre un **volet** : une fenêtre tkinter dans le s
 
 ![Volet Éclairage](docs/captures-volets/eclairage.png)
 
-1. **＋ Lumière** : ajouter une lampe Tuya ou une sortie RVB du PC (OpenRGB).
+1. **＋ Lumière** : ajouter une lampe Tuya (local ou cloud via gateway Zigbee) ou une sortie RVB du PC (OpenRGB). **⌨ Interrupteurs** : activer les boutons sans fil (clic simple = ampoule de la pièce, double-clic = tout éteindre).
 2. **Allumer / Éteindre** toutes les lampes d'un coup.
 3. **Ambilight** : les lampes suivent les couleurs de l'écran (écran gauche / droite au choix).
 4. **Filtre par pièce** (« Gérer les pièces »).
@@ -466,7 +466,7 @@ Toutes les applications suivent la même convention : un fichier de configuratio
 | Mode cours | `cours.json` (créé au 1er lancement) | `%TEMP%\cours.log` |
 | Photos | `photos.json` | `%TEMP%\photos.log` |
 | Vidéos Discord | `%LOCALAPPDATA%\Ziskbit\videosdiscord.json` (taille visée, dossier de départ) | barre d'état de la fenêtre |
-| Lampe | `~\tuya\devices.json` + `lampe_lampes.json` + `lampe_proto.json` | `%TEMP%\lampe.log` |
+| Lampe | `~\tuya\devices.json` + `lampe_lampes.json` + `lampe_proto.json` (+ `tinytuya.json` pour le cloud) | `%TEMP%\lampe.log` |
 | Écrans | `ecrans\*.xml` | `%TEMP%\ecrans.log` |
 | Musique | arguments du `launch.cfg` | `%TEMP%\musique.log` |
 | Serveur NFC | `nfc.json` | `%TEMP%\nfc.log` |
@@ -542,7 +542,8 @@ Ziskbit/                                        # Le programme, à copier dans C
 │   ├── cours.py / cours.json                  # Mode cours + Pomodoro
 │   ├── photos.py / photos.json                    # Import photos sans fil (Syncthing)
 │   ├── videosdiscord_gui.py                    # Compresseur vidéo pour Discord (25 Mo max)
-│   ├── lampe.py / lampe_gui.py                # Éclairage Tuya : CLI + interface
+│   ├── lampe.py / lampe_gui.py                # Éclairage Tuya (local + cloud) : CLI + interface
+│   ├── tuya_buttons.py                        # Interrupteurs sans fil Zigbee (polling cloud)
 │   ├── ambilight.py / ambilight.json          # Ambilight (mss) : lampes suivent l'écran
 │   ├── c411-service.py / c411_gui.py          # Surveillance C411 : service local + fenêtre
 │   ├── c411-control.ps1 / c411-configurer.ps1

@@ -336,9 +336,173 @@ class OpenRgbDevice:
         self.set_colour(int(r * 255 * facteur), int(g * 255 * facteur), int(b * 255 * facteur))
 
 
+class CloudBulbDevice:
+    """Ampoule Tuya pilotee via le cloud (tinytuya.Cloud.sendcommand).
+
+    Interface calquee sur tinytuya.BulbDevice pour que lampe_gui et
+    ambilight functioning sans modification. Utilise pour les ampoules
+    Zigbee rattachees a une gateway multi-mode (category « dj »).
+
+    Mapping DPS (confirme par test cloud) :
+      switch_led      (bool)    -> on/off
+      work_mode       (enum)    -> white / colour / scene / music
+      bright_value_v2 (10-1000) -> luminosite 0-100 %
+      temp_value_v2   (0-1000)  -> temperature couleur 0-100 %
+
+    La configuration dans lampe_lampes.json :
+      {"name": "ampoule salon", "type": "cloud", "device_id": "bff30..."}
+    """
+
+    CLOUD_CONFIG = os.path.join(TUYA_DIR, "tinytuya.json")
+
+    def __init__(self, lamp):
+        self.device_id = lamp["device_id"]
+        self.nom = lamp["name"]
+        self._cloud = None
+        self._allume = False
+        self._mode = "white"
+        self._luminosite = 70
+        self._temperature = 50
+        self._derniere_rgb = (255, 255, 255)
+
+    def _client(self):
+        if self._cloud is None:
+            from tinytuya import Cloud
+            self._cloud = Cloud(configFile=self.CLOUD_CONFIG)
+        return self._cloud
+
+    def _send(self, commands):
+        """Envoie une liste de {code, value}. Le format DOIT etre
+        {'commands': [{'code':..., 'value':...}]} sinon erreur 913."""
+        payload = {"commands": [{"code": c, "value": v} for c, v in commands]}
+        result = self._client().sendcommand(self.device_id, payload)
+        if not (isinstance(result, dict) and result.get("success")):
+            raise RuntimeError("Commande cloud refusee par Tuya : {}".format(result))
+        return result
+
+    def _get_dps(self):
+        """Lit l'etat reel via le cloud. Renvoie {code: value}."""
+        result = self._client().getstatus(self.device_id)
+        if not (isinstance(result, dict) and result.get("success")):
+            raise RuntimeError("Lecture cloud impossible : {}".format(result))
+        rows = result.get("result") or []
+        return {r.get("code"): r.get("value") for r in rows if isinstance(r, dict)}
+
+    # --- Interface BulbDevice ----------------------------------------
+
+    def status(self):
+        try:
+            dps = self._get_dps()
+        except Exception as exc:
+            return {"Error": str(exc)}
+        self._allume = bool(dps.get("switch_led", False))
+        self._mode = str(dps.get("work_mode", self._mode))
+        bright = dps.get("bright_value_v2")
+        if isinstance(bright, (int, float)):
+            self._luminosite = max(0, min(100, round((bright - 10) / 990 * 100)))
+        temp = dps.get("temp_value_v2")
+        if isinstance(temp, (int, float)):
+            self._temperature = max(0, min(100, round(temp / 1000 * 100)))
+        # Format compatible BulbDevice : dps "20"=on, "21"=mode
+        return {"dps": {"20": self._allume, "21": self._mode,
+                        "23": self._luminosite, "24": self._temperature}}
+
+    def turn_on(self, nowait=False):
+        self._send([("switch_led", True)])
+        self._allume = True
+
+    def turn_off(self, nowait=False):
+        self._send([("switch_led", False)])
+        self._allume = False
+
+    def set_brightness_percentage(self, niveau, nowait=False):
+        niveau = max(0, min(100, int(niveau)))
+        self._luminosite = niveau
+        if niveau == 0:
+            self.turn_off()
+            return
+        self._send([("switch_led", True),
+                    ("bright_value_v2", 10 + round(niveau / 100 * 990))])
+        self._allume = True
+
+    def get_brightness_percentage(self, state=None):
+        if state and isinstance(state, dict):
+            dps = state.get("dps", {})
+            if "23" in dps:
+                return dps["23"]
+        return self._luminosite
+
+    def get_colourtemp_percentage(self, state=None):
+        if state and isinstance(state, dict):
+            dps = state.get("dps", {})
+            if "24" in dps:
+                return dps["24"]
+        return self._temperature
+
+    def set_white_percentage(self, luminosite, temperature):
+        lum = max(0, min(100, int(luminosite)))
+        temp = max(0, min(100, int(temperature)))
+        self._luminosite = lum
+        self._temperature = temp
+        self._mode = "white"
+        commands = [("switch_led", True), ("work_mode", "white")]
+        if lum > 0:
+            commands.append(("bright_value_v2", 10 + round(lum / 100 * 990)))
+        commands.append(("temp_value_v2", round(temp / 100 * 1000)))
+        self._send(commands)
+        self._allume = True
+
+    def set_colour(self, r, g, b):
+        # Ces ampoules sont blanc/CCT : pas de colour_data. On passe en
+        # mode colour (certaines repondent avec une teinte approx) mais
+        # on ne peut pas importer du vrai RVB.
+        self._derniere_rgb = (int(r), int(g), int(b))
+        self._mode = "colour"
+        self._send([("switch_led", True), ("work_mode", "colour")])
+        self._allume = True
+
+    def set_hsv(self, h, s, v, nowait=False):
+        import colorsys
+        r, g, b = colorsys.hsv_to_rgb(max(0.0, min(1.0, float(h))),
+                                      max(0.0, min(1.0, float(s))),
+                                      max(0.0, min(1.0, float(v))))
+        self.set_colour(int(r * 255), int(g * 255), int(b * 255))
+
+    def set_timer(self, minutes):
+        seconds = max(0, min(86400, int(minutes * 60)))
+        if seconds > 0:
+            self._send([("countdown_1", seconds)])
+
+    def set_musicmode(self, mode):
+        self._mode = "music"
+        self._send([("switch_led", True), ("work_mode", "music")])
+        self._allume = True
+
+
+def cloud_devices(categories=("dj",)):
+    """Liste les appareils Tuya cloud des categories demandees.
+
+    Renvoie une liste de dicts {"name", "id", "category"}.
+    Les cles API ne sont jamais exposees.
+    """
+    from tinytuya import Cloud
+    cloud = Cloud(configFile=os.path.join(TUYA_DIR, "tinytuya.json"))
+    result = []
+    for dev in cloud.getdevices():
+        if dev.get("category") in categories and dev.get("id"):
+            result.append({
+                "name": dev.get("name", dev.get("id", "")),
+                "id": dev["id"],
+                "category": dev.get("category", ""),
+            })
+    return result
+
+
 def new_device(lamp, version, dev_type):
     if dev_type == "openrgb":
         return OpenRgbDevice(lamp)
+    if dev_type == "cloud":
+        return CloudBulbDevice(lamp)
     d = tinytuya.BulbDevice(lamp["id"], lamp["ip"], lamp["key"],
                             dev_type=dev_type, version=version)
     # Echecs rapides : 3 s d'attente, 1 seule tentative
@@ -359,6 +523,14 @@ def find_protocol(lamp):
         # Pas de negociation : l'appareil existe si le serveur SDK tourne ;
         # les erreurs seront remontees au moment des commandes.
         return new_device(lamp, 0, "openrgb"), {"version": 0, "dev_type": "openrgb"}
+    if lamp.get("type") == "cloud":
+        # Pas de negociation : le cloud Tuya est joignable des que les cles
+        # sont valides. On verifie en lisant le status une fois.
+        d = new_device(lamp, 0, "cloud")
+        st = d.status()
+        if status_ok(st):
+            return d, {"version": 0, "dev_type": "cloud"}
+        return None, None
     for version, dev_type in CANDIDATES:
         print("Essai pour {} : version {} - type {} ...".format(lamp["name"], version, dev_type))
         try:
@@ -411,22 +583,27 @@ def _lampe_valide(cfg):
     """Vrai si l'entree est utilisable (au moins un nom ; IP correcte si Tuya)."""
     if not isinstance(cfg, dict) or not str(cfg.get("name", "")).strip():
         return False
-    if cfg.get("type") == "openrgb":
+    if cfg.get("type") in ("openrgb", "cloud"):
         return True
     return valid_ip(str(cfg.get("ip", "")))
 
 
 def load_lamps():
     """Lampes configurees (lampe_lampes.json), avec id et cle lus dans devices.json."""
-    if not os.path.exists(DEVICES_FILE):
-        raise RuntimeError("devices.json introuvable : {}".format(DEVICES_FILE))
-    with open(DEVICES_FILE, encoding="utf-8") as f:
-        all_data = json.load(f)
+    configs = charger_lampes_utilisateur()
+    # devices.json n'est requis que s'il y a des lampes Tuya locale (pas cloud/openrgb)
+    besoin_devices = any(cfg.get("type") not in ("openrgb", "cloud") for cfg in configs)
+    all_data = []
+    if besoin_devices:
+        if not os.path.exists(DEVICES_FILE):
+            raise RuntimeError("devices.json introuvable : {}".format(DEVICES_FILE))
+        with open(DEVICES_FILE, encoding="utf-8") as f:
+            all_data = json.load(f)
 
     lamps = []
-    for cfg in charger_lampes_utilisateur():
-        if cfg.get("type") == "openrgb":
-            # Lampe non-Tuya (SDK OpenRGB) : pas de devices.json ni d'IP.
+    for cfg in configs:
+        if cfg.get("type") in ("openrgb", "cloud"):
+            # Lampe non-locale (OpenRGB ou cloud Tuya) : pas de devices.json ni d'IP.
             lamps.append(dict(cfg))
             continue
         found = next((x for x in all_data if x.get("name", "").strip() == cfg["name"]), None)
@@ -509,11 +686,17 @@ def appliquer_lumiere(parametre, valeur, connections=None):
     protocols = load_protocols()
     tasks = []
     for lamp in lamps:
-        cle = lamp.get("ip") or lamp.get("name")
+        lamp_type = lamp.get("type")
+        if lamp_type == "cloud":
+            cle = "cloud:" + lamp.get("device_id", "")
+        elif lamp_type == "openrgb":
+            cle = "openrgb:" + lamp.get("name", "")
+        else:
+            cle = lamp.get("ip") or lamp.get("name")
         d = connections.get(cle)
         if d is None:
-            if lamp.get("type") == "openrgb":
-                d = new_device(lamp, 0, "openrgb")
+            if lamp_type in ("openrgb", "cloud"):
+                d = new_device(lamp, 0, lamp_type)
             else:
                 p = protocols.get(lamp.get("ip"))
                 if p:
@@ -634,8 +817,11 @@ def main():
             print("Detection de {} ...".format(lamp["name"]))
             d, proto = find_protocol(lamp)
             if proto:
-                protocols[lamp["ip"]] = proto
-                save_protocols(protocols)
+                if lamp.get("type") in ("openrgb", "cloud"):
+                    pass  # pas de protocole a memoriser pour ces types
+                else:
+                    protocols[lamp["ip"]] = proto
+                    save_protocols(protocols)
             else:
                 print("  -> aucun protocole n'a fonctionne pour {}".format(lamp["name"]))
         print("Termine. Utilise : on / off / toggle / status")
@@ -645,15 +831,19 @@ def main():
     connections = []
     for lamp in lamps:
         try:
-            p = protocols.get(lamp["ip"])
-            if p:
-                d = new_device(lamp, p["version"], p["dev_type"])
+            lamp_type = lamp.get("type")
+            if lamp_type in ("openrgb", "cloud"):
+                d = new_device(lamp, 0, lamp_type)
             else:
-                print("Protocole inconnu pour {} : detection...".format(lamp["name"]))
-                d, proto = find_protocol(lamp)
-                if proto:
-                    protocols[lamp["ip"]] = proto
-                    save_protocols(protocols)
+                p = protocols.get(lamp["ip"])
+                if p:
+                    d = new_device(lamp, p["version"], p["dev_type"])
+                else:
+                    print("Protocole inconnu pour {} : detection...".format(lamp["name"]))
+                    d, proto = find_protocol(lamp)
+                    if proto:
+                        protocols[lamp["ip"]] = proto
+                        save_protocols(protocols)
             if d:
                 connections.append((lamp, d))
             else:

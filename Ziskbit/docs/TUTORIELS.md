@@ -119,6 +119,10 @@ Détails supplémentaires : [`Ziskbit/TELEPHONE-SETUP.txt`](../Ziskbit/TELEPHONE
    L'assistant crée `%USERPROFILE%\tuya\devices.json` (id + clé locale de chaque lampe).
 3. **Déclarer les lampes** : dans le volet Éclairage, bouton **« ＋ Lumière » → Lampe Tuya (devices.json)** — choisis l'appareil, son nom affiché et sa pièce. La liste complète vit dans `%USERPROFILE%\tuya\lampe_lampes.json` (créé au premier lancement ; éditable à la main : nom + `ip` fixe à la box, comme le téléphone). Retirer une lumière : carte → **Plus ▾ → Supprimer cette lumière**.
 4. **Tester** : `python lampe.py status` puis `python lampe.py on`.
+
+   **Ampoules Zigbee via gateway (cloud)** : si tes ampoules sont rattachées à une gateway Tuya multi-mode (pas en Wi-Fi direct), choisis **« ＋ Lumière » → Ampoule Tuya (cloud)**. Les clés API cloud se lisent dans `%USERPROFILE%\tuya\tinytuya.json` (fichier hors dépôt, jamais commité). Pilotage par le cloud Tuya : latence de 1 à 3 s entre une commande et son état réel.
+
+   **Interrupteurs sans fil (cloud)** : bouton **« ⌨ Interrupteurs »** dans le volet Éclairage pour activer les boutons Zigbee (`wxkg`). **Clic simple** = allume/éteint l'ampoule de la même pièce (noms assortis : « interrupteur salon » ↔ « ampoule salon ») ; **double-clic** = éteint toutes les lumières. Les événements sont lus par polling du cloud toutes les 5 s, dédoublonnés par identifiant d'événement.
 5. **Barre LED LSC** (Battletron) : si `set_colour` ne fait rien, lance le diagnostic et envoie la sortie :
 
    ```
