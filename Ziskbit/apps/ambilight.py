@@ -200,6 +200,70 @@ def cle_protocole(lampe: dict) -> str:
 
 
 # ---------------------------------------------------------------------
+#  Fondu entre modes blanc <-> couleur
+# ---------------------------------------------------------------------
+FONDU_ETAPES = 8  # frames de fondu (~130 ms a 60 fps) entre deux modes
+
+
+def rgb_cible(cible):
+    """RGB equivalent d'une cible ('blanc' ou 'couleur'), pour les fondus.
+
+    Le blanc est represente en gris neutre (meme teinte que temperature 50).
+    """
+    mode, valeur = cible
+    if mode == 'blanc':
+        gris = max(0, min(255, int(round(valeur[0] * 255 / 100))))
+        return (gris, gris, gris)
+    return tuple(valeur)
+
+
+def rgb_etat(etat):
+    """RGB equivalent de l'etat memoise de choisir_mode."""
+    if not etat:
+        return (0, 0, 0)
+    if etat[0] == 'couleur':
+        return tuple(etat[1])
+    gris = max(0, min(255, int(round(etat[2] * 255 / 100))))
+    return (gris, gris, gris)
+
+
+def maj_diffusion(st, lisse, luminosite, blanc_max):
+    """Avance l'etat d'une lampe pour une mesure lissee de l'ecran.
+
+    st : dict d'etat par lampe ('precedente', 'mode', 'fondu').
+    Renvoie la cible a envoyer a la lampe, ou None.
+
+    Un changement de mode blanc <-> couleur declenche un fondu : la lampe
+    passe par des couleurs intermediaires au lieu de sauter d'un mode a
+    l'autre. En regime stabile, le comportement est inchange.
+    """
+    cible, nouvel_etat = choisir_mode(lisse, st.get("mode"), luminosite, blanc_max)
+    fondu = st.get("fondu")
+    if cible is not None:
+        if fondu is not None:
+            fondu["vers"] = cible
+            fondu["etat"] = nouvel_etat
+        elif st.get("mode") and st["mode"][0] != cible[0]:
+            fondu = {"de": rgb_etat(st["mode"]), "vers": cible,
+                     "etat": nouvel_etat, "etape": 0}
+            st["fondu"] = fondu
+        else:
+            st["mode"] = nouvel_etat
+            return cible
+    if fondu is None:
+        return None
+    fondu["etape"] += 1
+    t = min(1.0, fondu["etape"] / FONDU_ETAPES)
+    de, vers = fondu["de"], rgb_cible(fondu["vers"])
+    melange = tuple(int(round(p + t * (c - p))) for c, p in zip(vers, de))
+    if fondu["etape"] >= FONDU_ETAPES:
+        st["mode"] = fondu["etat"]
+        st["fondu"] = None
+        return fondu["vers"]
+    return ('couleur', melange)
+
+
+# ---------------------------------------------------------------------
 #  Diffusion vers UNE lampe (un fil par lampe, aucune ne bloque l'autre)
 # ---------------------------------------------------------------------
 class LampeDiffusion(threading.Thread):
@@ -312,7 +376,7 @@ class AmbilightMoteur:
             dif = LampeDiffusion(lampe, d)
             dif.start()
             self.diffuseurs.append(dif)
-            self.etats[lampe["name"]] = {"precedente": None, "mode": None}
+            self.etats[lampe["name"]] = {"precedente": None, "mode": None, "fondu": None}
         self.actif = True
         if capturer:
             self._fil_capture = threading.Thread(target=self._boucle_capture, daemon=True)
@@ -342,10 +406,10 @@ class AmbilightMoteur:
                         nom = dif.lampe["name"]
                         z = placements.get(nom, "tout")
                         brut = moyenne if z == "tout" else zones_rgb[0 if z == "gauche" else 1]
-                        st = self.etats.setdefault(nom, {"precedente": None, "mode": None})
+                        st = self.etats.setdefault(nom, {"precedente": None, "mode": None, "fondu": None})
                         lisse = lisse_mesure(brut, st["precedente"], self.lissage)
                         st["precedente"] = lisse
-                        cible, st["mode"] = choisir_mode(lisse, st["mode"], self.luminosite, self.blanc_max)
+                        cible = maj_diffusion(st, lisse, self.luminosite, self.blanc_max)
                         if cible is not None:
                             dif.pousser(cible)
                     time.sleep(periode)
