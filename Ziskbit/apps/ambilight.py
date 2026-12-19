@@ -203,6 +203,8 @@ def cle_protocole(lampe: dict) -> str:
 #  Fondu entre modes blanc <-> couleur
 # ---------------------------------------------------------------------
 FONDU_ETAPES = 8  # frames de fondu (~130 ms a 60 fps) entre deux modes
+INTERVALLE_ENVOI = 0.12  # secondes mini entre deux commandes a une lampe :
+# au-dela (~20/s sur une lampe rapide), les ampoules Tuya clignotent.
 
 
 def rgb_cible(cible):
@@ -267,10 +269,12 @@ def maj_diffusion(st, lisse, luminosite, blanc_max):
 #  Diffusion vers UNE lampe (un fil par lampe, aucune ne bloque l'autre)
 # ---------------------------------------------------------------------
 class LampeDiffusion(threading.Thread):
-    def __init__(self, lampe, appareil):
+    def __init__(self, lampe, appareil, intervalle=INTERVALLE_ENVOI):
         super().__init__(daemon=True)
         self.lampe = lampe
         self.d = appareil
+        self.intervalle = intervalle
+        self._dernier_envoi = 0.0
         self.cible = None
         self.dernier_envoye = None
         self.verrou = threading.Lock()
@@ -303,10 +307,16 @@ class LampeDiffusion(threading.Thread):
                 continue
             try:
                 mode, valeur = cible
+                # Debit limite : une lampe rapide ne doit pas recevoir
+                # plus de ~8 commandes/seconde (clignotements Tuya).
+                attente = self.intervalle - (time.monotonic() - self._dernier_envoi)
+                if attente > 0:
+                    time.sleep(attente)
                 if mode == 'blanc':
                     self.d.set_white_percentage(valeur[0], valeur[1])
                 else:
                     self.d.set_colour(*valeur)
+                self._dernier_envoi = time.monotonic()
                 self.dernier_envoye = cible
                 self.erreurs = 0
             except Exception as exc:
