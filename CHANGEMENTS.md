@@ -1,5 +1,22 @@
 # Ziskbit — Journal des changements
 
+## Intégration Tuya cloud : gateway multi-mode, ampoules Zigbee et interrupteurs sans fil
+
+- **Volet Éclairage enrichi** : les ampoules Zigbee rattachées à une gateway
+  Tuya multi-mode (catégorie `dj`) sont ajoutables via **« ＋ Lumière » →
+  Ampoule Tuya (cloud)**. Nouvelle classe `CloudBulbDevice` dans `lampe.py`
+  (interface calquée sur `BulbDevice`) adossée à `tinytuya.Cloud`
+  (`sendcommand` / `getstatus`) : `switch_led` (on/off), `work_mode`,
+  `bright_value_v2`, `temp_value_v2`. Clés API lues dans
+  `%USERPROFILE%\tuya\tinytuya.json` (hors dépôt, jamais affichées).
+- **Nouveau module `tuya_buttons.py`** : surveillance des interrupteurs sans
+  fil Zigbee (catégorie `wxkg`) par polling de `Cloud.getdevicelog` avec
+  dédoublonnage par `(event_id, event_time)`. Activables depuis le bouton
+  **« ⌨ Interrupteurs »** du volet. Mapping : **clic simple** = bascule
+  l'ampoule de la même pièce (noms assortis), **double-clic** = extinction
+  générale.
+- `README.md` et `Ziskbit/docs/TUTORIELS.md` mis à jour.
+
 ## 18 décembre 2026 — Nettoyage : skin Rainmeter, installeur et updater supprimés
 
 - **Skin Rainmeter supprimé du projet** (dossier `rainmeter/`) : le panneau

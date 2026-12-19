@@ -18,6 +18,7 @@ import geometrie_volets
 import interface
 import lampe as core
 import tinytuya
+import tuya_buttons
 import ui_commun
 from ui_commun import RoundedPanel, PillButton
 from ui_commun import BG, PANEL, TEXT, MUTED, ACCENT, DANGER, LINE
@@ -64,15 +65,22 @@ class LightController:
         self.load_error = None
         self._reconstruire_items()
 
+        # Moniteur des interrupteurs sans fil Tuya (cloud).
+        self.button_monitor = None
+        self._boutons_configures = self._charger_boutons_configures()
+
         self._style()
         self._build()
         self.root.bind("<Configure>", self._on_root_resize)
         self.root.after(120, self._drain_events)
         self.root.after(160, self._adapt_layout)
         self.root.after(400, self.refresh_all)
+        self.root.after(1500, self._demarrer_button_monitor)
         geometrie_volets.restaurer(self.root, "eclairage")
         geometrie_volets.brancher_fermeture(self.root, "eclairage")
         self.root.mainloop()
+        if self.button_monitor is not None:
+            self.button_monitor.arreter()
         self.pool.shutdown(wait=False, cancel_futures=True)
 
     def _enable_aero_backdrop(self):
@@ -135,11 +143,21 @@ class LightController:
 
     @staticmethod
     def _lamp_key(lamp):
+        lamp_type = lamp.get("type")
+        if lamp_type == "cloud":
+            return "cloud|{}".format(lamp.get("device_id", "").strip())
+        if lamp_type == "openrgb":
+            return "openrgb|{}".format(lamp.get("name", "").strip())
         return "{}|{}".format(lamp.get("name", "").strip(), lamp.get("ip", "").strip())
 
     @staticmethod
     def _cle_protocole(lamp):
-        return lamp.get("ip") or "openrgb:" + lamp.get("name", "").strip()
+        lamp_type = lamp.get("type")
+        if lamp_type == "cloud":
+            return "cloud:" + lamp.get("device_id", "").strip()
+        if lamp_type == "openrgb":
+            return "openrgb:" + lamp.get("name", "").strip()
+        return lamp.get("ip") or "tuya:" + lamp.get("name", "").strip()
 
     def _lamp_display_name(self, lamp):
         return self.ui_config.get("lamp_names", {}).get(self._lamp_key(lamp), lamp["name"])
@@ -169,6 +187,19 @@ class LightController:
             lamp["name"], lamp["ip"] = name, ip
             inventory.append(lamp)
         return inventory
+
+    def _cloud_inventory(self, categories=("dj",)):
+        """Liste les ampoules Tuya cloud (category « dj » etc.).
+
+        Renvoie des dicts {"name", "device_id", "type": "cloud"} prets
+        pour lampe_lampes.json. Ne jamais afficher ni enregistrer les cles.
+        """
+        try:
+            devices = core.cloud_devices(categories)
+        except Exception:
+            return []
+        return [{"name": d["name"], "device_id": d["id"],
+                 "type": "cloud", "category": d["category"]} for d in devices]
 
     def _room_changed(self, *_):
         self._render_cards()
@@ -385,13 +416,21 @@ class LightController:
     #  Ajout / suppression de lumières
     # -----------------------------------------------------------------
     def _item_depuis_lamp(self, lamp):
-        proto = self.protocols.get(self._cle_protocole(lamp))
+        lamp_type = lamp.get("type")
         device = None
-        if proto:
+        if lamp_type in ("openrgb", "cloud"):
+            # Pas de protocole a negocier : on creer le device directement.
             try:
-                device = core.new_device(lamp, proto["version"], proto["dev_type"])
+                device = core.new_device(lamp, 0, lamp_type)
             except Exception:
                 device = None
+        else:
+            proto = self.protocols.get(self._cle_protocole(lamp))
+            if proto:
+                try:
+                    device = core.new_device(lamp, proto["version"], proto["dev_type"])
+                except Exception:
+                    device = None
         return {
             "lamp": lamp,
             "device": device,
@@ -411,7 +450,8 @@ class LightController:
             self.load_error = erreurs.court(exc)
         active_keys = {self._lamp_key(lamp) for lamp in lamps}
         enabled_keys = set(self.ui_config.get("enabled_lamps", []))
-        for candidate in self._device_inventory():
+        candidates = self._device_inventory() + self._cloud_inventory()
+        for candidate in candidates:
             key = self._lamp_key(candidate)
             if key in enabled_keys and key not in active_keys:
                 lamps.append(candidate)
@@ -473,6 +513,8 @@ class LightController:
         ttk.Radiobutton(ligne_type, text="RVB du PC (OpenRGB)", value="openrgb",
                         variable=type_var, command=lambda: bascule_section()).pack(side="left", padx=(0, 18))
         ttk.Radiobutton(ligne_type, text="Lampe Tuya (devices.json)", value="tuya",
+                        variable=type_var, command=lambda: bascule_section()).pack(side="left", padx=(0, 18))
+        ttk.Radiobutton(ligne_type, text="Ampoule Tuya (cloud)", value="cloud",
                         variable=type_var, command=lambda: bascule_section()).pack(side="left")
 
         # ---- Section OpenRGB -------------------------------------------------
@@ -553,6 +595,26 @@ class LightController:
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
         champ_tuya.columnconfigure(1, weight=1)
 
+        # ---- Section Cloud --------------------------------------------------
+        section_cloud = tk.Frame(box, bg=PANEL)
+        active_cloud_keys = {self._lamp_key(item["lamp"]) for item in self.items}
+        candidats_cloud = [d for d in self._cloud_inventory()
+                           if self._lamp_key(d) not in active_cloud_keys]
+        champ_cloud = tk.Frame(section_cloud, bg=PANEL)
+        champ_cloud.pack(fill="x", pady=(12, 0))
+        if candidats_cloud:
+            tk.Label(champ_cloud, text="Ampoule", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w", pady=3)
+            cloud_var = tk.StringVar(value=candidats_cloud[0]["name"])
+            ttk.Combobox(champ_cloud, textvariable=cloud_var, state="readonly",
+                         values=[c["name"] for c in candidats_cloud]).grid(row=0, column=1, sticky="ew", pady=3, padx=(12, 0))
+        else:
+            cloud_var = None
+            tk.Label(section_cloud, text="Toutes les ampoules cloud sont déjà affichées dans le volet.",
+                     bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=(10, 0))
+        tk.Label(section_cloud, text="Ampoules Zigbee de la gateway Tuya, pilotees via le cloud (cles dans tinytuya.json).",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=520, justify="left").pack(anchor="w", pady=(4, 0))
+        champ_cloud.columnconfigure(1, weight=1)
+
         # ---- Commun : pièce + enregistrement ---------------------------------
         ligne_piece = tk.Frame(box, bg=PANEL)
         ligne_piece.pack(fill="x", pady=(14, 0))
@@ -562,6 +624,7 @@ class LightController:
 
         def enregistrer():
             nom = ""
+            cle = ""
             if type_var.get() == "openrgb":
                 nom = nom_rgb.get().strip()
                 if not nom:
@@ -593,6 +656,23 @@ class LightController:
                 entrees = core.charger_lampes_utilisateur()
                 entrees.append(entree)
                 core.enregistrer_lampes_utilisateur(entrees)
+                cle = "openrgb|" + nom
+            elif type_var.get() == "cloud":
+                if cloud_var is None:
+                    messagebox.showinfo("Ampoule cloud", "Aucun appareil restant à ajouter.", parent=dialog)
+                    return
+                nom = cloud_var.get()
+                lamp = next((c for c in candidats_cloud if c["name"] == nom), None)
+                if not lamp:
+                    messagebox.showinfo("Ampoule cloud", "Choisis une ampoule dans la liste.", parent=dialog)
+                    return
+                # Ajouter l'entree cloud dans lampe_lampes.json
+                entree = {"name": lamp["name"], "type": "cloud", "device_id": lamp["device_id"]}
+                entrees = core.charger_lampes_utilisateur()
+                if not any(e.get("type") == "cloud" and e.get("device_id") == lamp["device_id"] for e in entrees):
+                    entrees.append(entree)
+                    core.enregistrer_lampes_utilisateur(entrees)
+                cle = self._lamp_key(lamp)
             else:
                 if tuya_var is None:
                     messagebox.showinfo("Lampe Tuya", "Aucun appareil restant à ajouter.", parent=dialog)
@@ -605,13 +685,14 @@ class LightController:
                 enabled = set(self.ui_config.get("enabled_lamps", []))
                 enabled.add(self._lamp_key(lamp))
                 self.ui_config["enabled_lamps"] = sorted(enabled)
+                cle = self._lamp_key(lamp)
 
             piece = piece_var.get().strip() or "Salon"
             if piece not in rooms:
                 rooms.append(piece)
             self.ui_config["rooms"] = sorted(set(rooms))
-            self.ui_config.setdefault("rooms_by_lamp", {})["{}|".format(nom) if type_var.get() == "openrgb" else self._lamp_key(lamp)] = piece
-            self.ui_config.setdefault("lamp_names", {})["{}|".format(nom) if type_var.get() == "openrgb" else self._lamp_key(lamp)] = nom
+            self.ui_config.setdefault("rooms_by_lamp", {})[cle] = piece
+            self.ui_config.setdefault("lamp_names", {})[cle] = nom
             self._save_ui_config()
             self._reconstruire_items()
             self.status_var.set("Lumière « {} » ajoutée.".format(nom))
@@ -623,13 +704,64 @@ class LightController:
         PillButton(actions, "Annuler", dialog.destroy, variant="quiet", width=96).pack(side="right", padx=(0, 8))
 
         def bascule_section():
+            section_rgb.pack_forget()
+            section_tuya.pack_forget()
+            section_cloud.pack_forget()
             if type_var.get() == "openrgb":
-                section_tuya.pack_forget()
                 section_rgb.pack(fill="x", before=ligne_piece)
+            elif type_var.get() == "cloud":
+                section_cloud.pack(fill="x", before=ligne_piece)
             else:
-                section_rgb.pack_forget()
                 section_tuya.pack(fill="x", before=ligne_piece)
         bascule_section()
+
+    def _gerer_boutons(self):
+        """Dialogue pour activer les interrupteurs sans fil Tuya (cloud)."""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Ziskbit · Interrupteurs sans fil")
+        dialog.configure(bg=BG)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.geometry("520x480")
+        dialog.minsize(460, 400)
+        box = tk.Frame(dialog, bg=PANEL, padx=22, pady=18, highlightthickness=1, highlightbackground=LINE)
+        box.pack(fill="both", expand=True, padx=14, pady=14)
+        tk.Label(box, text="Interrupteurs sans fil", bg=PANEL, fg=TEXT,
+                 font=("Segoe UI Semibold", 18)).pack(anchor="w")
+        tk.Label(box, text="Clic simple : allume/eteint l'ampoule de la meme piece. "
+                           "Double-clic : eteint toutes les lumieres.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=460,
+                 justify="left").pack(anchor="w", pady=(3, 14))
+
+        boutons = self._cloud_button_inventory()
+        actifs = self._charger_boutons_configures()
+        frame_list = tk.Frame(box, bg=PANEL)
+        frame_list.pack(fill="both", expand=True)
+        if not boutons:
+            tk.Label(frame_list, text="Aucun interrupteur detecte sur le cloud Tuya.",
+                     bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", pady=10)
+        variables = {}
+        for b in boutons:
+            var = tk.BooleanVar(value=b["device_id"] in actifs)
+            variables[b["device_id"]] = var
+            row = tk.Frame(frame_list, bg=PANEL)
+            row.pack(fill="x", pady=3)
+            ttk.Checkbutton(row, variable=var).pack(side="left")
+            tk.Label(row, text=b["name"], bg=PANEL, fg=TEXT,
+                     font=("Segoe UI", 10)).pack(side="left", padx=(4, 0))
+
+        def sauvegarder():
+            self.ui_config["enabled_buttons"] = sorted(
+                did for did, var in variables.items() if var.get())
+            self._boutons_configures = set(self.ui_config["enabled_buttons"])
+            self._save_ui_config()
+            self._demarrer_button_monitor()
+            dialog.destroy()
+
+        actions = tk.Frame(box, bg=PANEL)
+        actions.pack(fill="x", pady=(16, 0))
+        PillButton(actions, "Enregistrer", sauvegarder, variant="accent", width=118).pack(side="right")
+        PillButton(actions, "Annuler", dialog.destroy, variant="quiet", width=96).pack(side="right", padx=(0, 8))
 
     def supprimer_lumiere(self, index):
         """Retire une lumière du volet (fichier lampe_lampes.json + config GUI)."""
@@ -646,8 +778,14 @@ class LightController:
         def concorde(entree):
             if str(entree.get("name", "")).strip() != str(lamp.get("name", "")).strip():
                 return False
-            if entree.get("type") == "openrgb" or lamp.get("type") == "openrgb":
-                return entree.get("type") == "openrgb" and lamp.get("type") == "openrgb"
+            entree_type = entree.get("type")
+            lamp_type = lamp.get("type")
+            if entree_type in ("openrgb", "cloud") or lamp_type in ("openrgb", "cloud"):
+                if entree_type != lamp_type:
+                    return False
+                if lamp_type == "cloud":
+                    return str(entree.get("device_id", "")).strip() == str(lamp.get("device_id", "")).strip()
+                return True  # openrgb : meme nom suffit
             return str(entree.get("ip", "")).strip() == str(lamp.get("ip", "")).strip()
         core.enregistrer_lampes_utilisateur([e for e in entrees if not concorde(e)])
         enabled = self.ui_config.get("enabled_lamps", [])
@@ -717,6 +855,7 @@ class LightController:
         PillButton(tools, "⌕  Rechercher", self._scan_network, variant="quiet", width=124).pack(anchor="e", pady=(0, 8))
         PillButton(tools, "↻  Actualiser", self.refresh_all, variant="quiet", width=124).pack(anchor="e")
         self.palette_button = PillButton(tools, "◉  Palette", self._open_palette, variant="accent", width=124)
+        PillButton(tools, "⌨  Interrupteurs", self._gerer_boutons, variant="quiet", width=124).pack(anchor="e", pady=(8, 0))
 
         action_panel = RoundedPanel(hero_body, fill="#252f4c", pad=11, radius=17, shadow=False)
         action_panel.pack(fill="x", pady=(20, 0))
@@ -1044,6 +1183,11 @@ class LightController:
         if item["device"] is not None:
             return item["device"]
         lamp = item["lamp"]
+        lamp_type = lamp.get("type")
+        if lamp_type in ("openrgb", "cloud"):
+            device = core.new_device(lamp, 0, lamp_type)
+            item["device"] = device
+            return device
         device, proto = core.find_protocol(lamp)
         if not proto:
             raise RuntimeError("Lampe introuvable sur le réseau local. Vérifie le Wi-Fi et l'adresse IP.")
@@ -1093,6 +1237,9 @@ class LightController:
             return self._fade_power(device, item, True)
         elif command == "off":
             return self._fade_power(device, item, False)
+        elif command == "onoff_toggle":
+            state = self._read_state(item)
+            return self._fade_power(device, item, not state["on"])
         elif command in ("travail", "normal", "pause"):
             core.do_action(device, command, ())
         elif command == "brightness":
@@ -1303,6 +1450,69 @@ class LightController:
                     self.submit(index, "colour", self.wheel_rgb)
                     break
 
+    # -----------------------------------------------------------------
+    #  Interrupteurs sans fil Tuya (cloud, category « wxkg »)
+    # -----------------------------------------------------------------
+    def _cloud_button_inventory(self):
+        """Liste les interrupteurs Tuya cloud (category « wxkg »)."""
+        try:
+            devices = core.cloud_devices(("wxkg",))
+        except Exception:
+            return []
+        return [{"name": d["name"], "device_id": d["id"], "type": "wxkg"}
+                for d in devices]
+
+    def _charger_boutons_configures(self):
+        """Boutons actives dans la config UI (cle = device_id)."""
+        return set(self.ui_config.get("enabled_buttons", []))
+
+    @staticmethod
+    def _normaliser_piece(nom):
+        """Extrait la piece d'un nom (« interrupteur salon » -> « salon »)."""
+        import re
+        texte = nom.strip().lower()
+        for mot in ("interrupteur", "ampoule", "lumiere", "lumière", "lantern"):
+            texte = re.sub(r"\b" + mot + r"\b", "", texte)
+        return re.sub(r"\s+", " ", texte).strip()
+
+    def _demarrer_button_monitor(self):
+        boutons = [b for b in self._cloud_button_inventory()
+                   if b["device_id"] in self._boutons_configures]
+        if not boutons:
+            return
+        if self.button_monitor is not None:
+            self.button_monitor.arreter()
+        self.button_monitor = tuya_buttons.ButtonMonitor(
+            boutons,
+            on_event=lambda nom, did, action: self.events.put(("button", nom, (did, action))),
+            on_error=lambda msg: self.events.put(("button_error", -1, msg)),
+        )
+        self.button_monitor.demarrer()
+
+    def _on_button_action(self, device_id, action):
+        """Applique le mapping bouton -> ampoule (appele dans le thread UI)."""
+        if action == "double_click":
+            # Eteindre toutes les lumieres.
+            self.apply_all("off")
+            self.status_var.set("Double-clic : extinction generale.")
+            return
+        if action != "single_click":
+            return
+        # Single clic : toggle l'ampoule de la meme piece.
+        bouton = next((b for b in self._cloud_button_inventory()
+                       if b["device_id"] == device_id), None)
+        if bouton is None:
+            return
+        piece = self._normaliser_piece(bouton["name"])
+        for index, item in enumerate(self.items):
+            if item["lamp"].get("type") != "cloud":
+                continue
+            if self._normaliser_piece(item["lamp"]["name"]) == piece:
+                self.submit(index, "onoff_toggle")
+                self.status_var.set("Clic : {}".format(item["lamp"]["name"]))
+                return
+        self.status_var.set("Aucun ampoule associee a « {} ».".format(piece))
+
     def _drain_events(self):
         try:
             while True:
@@ -1333,6 +1543,11 @@ class LightController:
                 elif kind == "scan_error":
                     self.status_var.set("Recherche réseau impossible")
                     messagebox.showerror("Recherche Tuya", payload, parent=self.root)
+                elif kind == "button":
+                    nom, (device_id, action) = index, payload
+                    self._on_button_action(device_id, action)
+                elif kind == "button_error":
+                    self.status_var.set("Interrupteur : {}".format(payload))
         except queue.Empty:
             pass
         self.root.after(120, self._drain_events)
