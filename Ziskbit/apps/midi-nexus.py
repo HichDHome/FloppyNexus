@@ -5,7 +5,7 @@ Transforme les pads, faders et knobs des contrôleurs branchés en lanceurs
 physiques Ziskbit : un pad peut lancer une disquette (.cfg), un
 programme (.exe) ou un site web, avec profils par application au premier
 plan (OBS, FL Studio...), banques A/B/C/D, MIDI Learn et synchronisation
-vers le panneau Rainmeter (http://127.0.0.1:8416/rainmeter).
+vers le panneau de bureau (http://127.0.0.1:8416/panneau).
 
 Lancé par le volet « MIDI » (midi_gui.py), qui sert aussi d'éditeur.
 """
@@ -56,6 +56,65 @@ SEUIL_REVEIL_CC = 24
 # (0 et 127) passent en plus toujours, quel que soit le contrôle.
 SEUIL_GIGUE_FADER = 1
 SEUIL_REVEIL_FADER = 2
+
+# Fiabilité des knobs usés : seuils réglables et protections supplémentaires.
+# Réglages dans %LOCALAPPDATA%\Ziskbit\midi-gigue.json (écrits par le volet) :
+#   {"seuil": 10, "reveil": 24, "antiretour": true}
+# Relu à chaud (au plus toutes les 1 s), sans redémarrage du service.
+GIGUE_DEFAUT = {"seuil": SEUIL_GIGUE_CC, "reveil": SEUIL_REVEIL_CC, "antiretour": True}
+_GIGUE_CACHE = {"cfg": dict(GIGUE_DEFAUT), "quand": 0.0}
+
+
+def gigue_config() -> dict:
+    """Seuils anti-gigue courants, relu au plus toutes les 1 s (à chaud)."""
+    import os as _os
+    if time.monotonic() - _GIGUE_CACHE["quand"] > 1.0:
+        cfg = dict(GIGUE_DEFAUT)
+        try:
+            chemin = _os.path.join(
+                _os.environ.get("LOCALAPPDATA", _os.path.expanduser("~")),
+                "Ziskbit", "midi-gigue.json")
+            with open(chemin, "r", encoding="utf-8") as fichier:
+                donnees = json.load(fichier)
+            if isinstance(donnees, dict):
+                if isinstance(donnees.get("seuil"), (int, float)):
+                    cfg["seuil"] = max(2, min(60, int(donnees["seuil"])))
+                if isinstance(donnees.get("reveil"), (int, float)):
+                    cfg["reveil"] = max(4, min(80, int(donnees["reveil"])))
+                if cfg["reveil"] < cfg["seuil"] + 4:
+                    cfg["reveil"] = min(80, cfg["seuil"] + 4)
+                cfg["antiretour"] = bool(donnees.get("antiretour", True))
+        except (OSError, ValueError):
+            pass
+        _GIGUE_CACHE["cfg"] = cfg
+        _GIGUE_CACHE["quand"] = time.monotonic()
+    return _GIGUE_CACHE["cfg"]
+
+
+def gigue_config_ecrire(partiel: dict) -> dict:
+    """Fusionne et enregistre les réglages anti-gigue (appelé par le volet)."""
+    actuel = dict(gigue_config())
+    actuel.update(partiel or {})
+    if isinstance(actuel.get("seuil"), (int, float)):
+        actuel["seuil"] = max(2, min(60, int(actuel["seuil"])))
+    if isinstance(actuel.get("reveil"), (int, float)):
+        actuel["reveil"] = max(4, min(80, int(actuel["reveil"])))
+    if actuel["reveil"] < actuel["seuil"] + 4:
+        actuel["reveil"] = min(80, actuel["seuil"] + 4)
+    actuel["antiretour"] = bool(actuel.get("antiretour", True))
+    try:
+        import os as _os
+        dossier = _os.path.join(
+            _os.environ.get("LOCALAPPDATA", _os.path.expanduser("~")), "Ziskbit")
+        _os.makedirs(dossier, exist_ok=True)
+        chemin = _os.path.join(dossier, "midi-gigue.json")
+        with open(chemin, "w", encoding="utf-8") as fichier:
+            json.dump(actuel, fichier, indent=2)
+    except OSError:
+        pass
+    _GIGUE_CACHE["cfg"] = actuel
+    _GIGUE_CACHE["quand"] = time.monotonic()
+    return dict(actuel)
 
 try:
     import mido
@@ -1214,6 +1273,14 @@ class MoteurMidi:
         self.ports = {}
         self.derniere_valeur_cc = {}
         self.derniere_valeur_cc_quand = {}
+        # Anti-gigue renforcé (knobs usés) :
+        # - historique_cc : deux dernières valeurs ACCEPTÉES + instants,
+        #   pour rejeter les aller-retours parasites (A -> B -> A).
+        # - dernier_brut_cc : dernier message brut reçu + instant, pour
+        #   rejeter les pointes isolées (un message unique après un long
+        #   silence, sans geste autour).
+        self.historique_cc = {}
+        self.dernier_brut_cc = {}
         # Étendue réellement émise par le matériel, par contrôle :
         # (identifiant, control_id) -> {"min": v, "max": v}. Sert à vérifier
         # qu'un fader atteint vraiment 0 et 127 en butée.
@@ -1379,15 +1446,56 @@ class MoteurMidi:
         if msg.type == "control_change":
             cle = (port, signature)
             maintenant = time.monotonic()
-            if self.kinds.get((identifiant, control_id)) == "fader":
+            knob = self.kinds.get((identifiant, control_id)) != "fader"
+            if knob:
+                # Seuils réglables à chaud (volet MIDI) + protections renforcées
+                # contre les encodeurs usés (anti-retour, pointes isolées).
+                cfg_gigue = gigue_config()
+                seuil_gigue, seuil_reveil = cfg_gigue["seuil"], cfg_gigue["reveil"]
+                antiretour = cfg_gigue["antiretour"]
+            else:
                 # Un vrai fader ne gigue pas : zone morte quasi nulle pour
                 # préserver sa course complète (haut et bas atteignables).
                 seuil_gigue, seuil_reveil = SEUIL_GIGUE_FADER, SEUIL_REVEIL_FADER
-            else:
-                seuil_gigue, seuil_reveil = SEUIL_GIGUE_CC, SEUIL_REVEIL_CC
+                antiretour = False
+                cfg_gigue = None
             eveille = maintenant - self.derniere_valeur_cc_quand.get(cle, 0.0) < SEJOUR_EVEIL_CC
             seuil = seuil_gigue if eveille else seuil_reveil
             avant = self.derniere_valeur_cc.get(cle)
+
+            brut_precedent = self.dernier_brut_cc.get(cle)
+            self.dernier_brut_cc[cle] = (msg.value, maintenant)
+
+            if avant is None and knob:
+                # Première valeur d'un knob : on l'enregistre comme référence
+                # SANS rien exécuter. Sans elle, le premier parasite (ou la
+                # position physique du knob au démarrage du service) déclenche
+                # l'action assignée toute seule.
+                self.derniere_valeur_cc[cle] = msg.value
+                self.derniere_valeur_cc_quand[cle] = maintenant
+                return
+            if antiretour and avant is not None:
+                hist = self.historique_cc.get(cle)
+                if (hist and len(hist) >= 2 and msg.value == hist[0][0]
+                        and maintenant - hist[0][1] < 1.2):
+                    # Aller-retour parasite (A -> B -> A en moins de 1,2 s) :
+                    # un vrai geste ne revient pas exactement sur place aussi
+                    # vite ; un encodeur usé si. Rien n'est exécuté.
+                    return
+            if (knob and not eveille and avant is not None
+                    and abs(msg.value - avant) >= seuil_reveil):
+                # Pointe isolée : gros écart d'un coup, alors que le contrôle
+                # est endormi et qu'aucun autre message ne l'encadre (pas de
+                # message dans les 0,6 s précédentes, sens contraire). Un vrai
+                # geste produit un flux de messages ; un parasite, un seul.
+                # Les écarts violents (>= 48) restent admis : butée visée
+                # d'un coup de façon délibérée.
+                brut_recent = brut_precedent is not None \
+                    and (maintenant - brut_precedent[1]) < 0.6
+                meme_sens = brut_precedent is not None \
+                    and (msg.value - avant) * (avant - brut_precedent[0]) > 0
+                if not brut_recent and not meme_sens and abs(msg.value - avant) < 48:
+                    return
             if (avant is not None and abs(msg.value - avant) < seuil
                     and msg.value not in (0, 127)):
                 # Gigue / dérive de potentiomètre usé : variation trop faible
@@ -1397,6 +1505,10 @@ class MoteurMidi:
                 # passent toujours : le haut et le bas de course doivent
                 # rester atteignables malgré la zone morte.
                 return
+            hist = self.historique_cc.setdefault(cle, [])
+            hist.append((msg.value, maintenant))
+            if len(hist) > 2:
+                del hist[:-2]
             self.derniere_valeur_cc[cle] = msg.value
             self.derniere_valeur_cc_quand[cle] = maintenant
             et = self.etendues.get((identifiant, control_id))
@@ -1512,14 +1624,14 @@ class MoteurMidi:
 
 
 # ---------------------------------------------------------------------------
-# Service HTTP local (état pour la GUI + Rainmeter)
+# Service HTTP local (état pour la GUI + panneau de bureau)
 # ---------------------------------------------------------------------------
 
 moteur_global: MoteurMidi | None = None
 
 
 def _etats_appareils(deck: dict) -> dict:
-    """État actif/inactif par appareil, pour le panneau Rainmeter."""
+    """État actif/inactif par appareil, pour le panneau de bureau."""
     appareils = (deck or {}).get("appareils", {})
     return {
         identifiant: 1 if bool(appareils.get(identifiant, {}).get("actif", True)) else 0
@@ -1532,7 +1644,7 @@ MAX_PANNEAU = 4  # faders et knobs affichés sur la carte MIDI du panneau
 
 def slots_panneau(deck: dict, profil: str, moteur=None) -> tuple:
     """Faders et knobs assignés (profil actif, sinon banque courante) avec leur
-    dernière valeur connue, pour la carte MIDI du panneau Rainmeter.
+    dernière valeur connue, pour la carte MIDI du panneau de bureau.
     Les molettes (wheels, kind « fader ») sont comptées comme des knobs."""
     faders: list = []
     knobs: list = []
@@ -1572,7 +1684,7 @@ def slots_panneau(deck: dict, profil: str, moteur=None) -> tuple:
 
 
 def suffixe_panneau(faders, knobs) -> str:
-    """Champs supplémentaires du flux /rainmeter : pn (total assigné) puis
+    """Champs supplémentaires du flux /panneau : pn (total assigné) puis
     titre + valeur par slot (f1..f4 puis k1..k4), vides si non assignés.
     L'ordre DOIT rester calé sur le RegExp du panneau ZiskbitPanel.ini."""
     parties = [f"pn={len(faders) + len(knobs)}"]
@@ -1625,7 +1737,7 @@ def boutons_panneau(deck: dict, profil: str, moteur=None) -> str:
     return ";" + ";".join(parties)
 
 
-def corps_rainmeter() -> bytes:
+def corps_panneau() -> bytes:
     m = moteur_global
     if m is None:
         try:
@@ -1791,8 +1903,8 @@ class ServiceHandler(BaseHTTPRequestHandler):
         chemin = self.path.split("?")[0]
         if chemin == "/etat":
             self._envoyer(corps_etat())
-        elif chemin == "/rainmeter":
-            self._envoyer(corps_rainmeter(), "text/plain; charset=utf-8")
+        elif chemin == "/panneau":
+            self._envoyer(corps_panneau(), "text/plain; charset=utf-8")
         elif chemin == "/actualiser":
             if moteur_global:
                 moteur_global.synchro_ports()

@@ -500,6 +500,8 @@ class VoletMidi:
         ajouter_bouton(self.bouton_parametres)
         self.bouton_pastilles = PillButton(boutons, "Pastilles…", self._fenetre_pastilles, "quiet")
         ajouter_bouton(self.bouton_pastilles)
+        self.bouton_gigue = PillButton(boutons, "Fiabilité knobs…", self._fenetre_gigue, "quiet")
+        ajouter_bouton(self.bouton_gigue)
         self.bouton_learn = PillButton(boutons, "Apprendre un contrôle (MIDI Learn)", self._basculer_learn, "accent")
         ajouter_bouton(self.bouton_learn)
         note_learn = tk.Label(c, text="Touche un contrôle : il est capté au vol, puis tu choisis son action.",
@@ -1417,7 +1419,7 @@ class VoletMidi:
         self.champ_titre.bind("<FocusIn>", lambda _e: self._retire_placeholder(self.champ_titre))
         self._pose_placeholder(self.champ_titre, "(vide = nom automatique)")
 
-        tk.Label(options, text="Badge Rainmeter", bg=PANEL, fg=MUTED,
+        tk.Label(options, text="Badge du panneau", bg=PANEL, fg=MUTED,
                  font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=2)
         self.champ_badge = ttk.Entry(options)
         self.champ_badge.grid(row=1, column=1, sticky="we", padx=8, pady=2)
@@ -1598,6 +1600,72 @@ class VoletMidi:
             return
         self._rafraichir_apres_poll()
         self.statut.config(text=f"Matériel actualisé — {len(self.dernier_etat.get('ports') or [])} port(s) ouvert(s).", fg=TEAL)
+
+    def _fenetre_gigue(self):
+        """Fiabilité des knobs usés : zone morte, réveil, anti-retour."""
+        cfg = midi_nexus.gigue_config()
+        fenetre = tk.Toplevel(self.root)
+        fenetre.title("Knobs — fiabilité")
+        fenetre.configure(bg=PANEL)
+        fenetre.transient(self.root)
+        fenetre.resizable(False, False)
+
+        tk.Label(fenetre, text="Encodeurs qui se déclenchent tout seuls",
+                 bg=PANEL, fg=TEXT, font=("Segoe UI Semibold", 12)).pack(
+            anchor="w", padx=16, pady=(14, 2))
+        tk.Label(fenetre, text="Un knob usé envoie des valeurs parasites sans être touché. "
+                               "Des seuils plus raides = moins de déclenchements intempestifs, "
+                               "mais il faut tourner un peu plus franchement. Appliqué en ~1 s, "
+                               "sans redémarrage.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=420,
+                 justify="left").pack(anchor="w", padx=16)
+
+        def rangee_curseur(texte, cle, de, a, fmt):
+            rangee = tk.Frame(fenetre, bg=PANEL)
+            rangee.pack(anchor="w", padx=16, pady=(8, 0), fill="x")
+            tk.Label(rangee, text=texte, bg=PANEL, fg=TEXT,
+                     font=("Segoe UI Semibold", 9), width=26, anchor="w").pack(side="left")
+            var = tk.IntVar(value=int(cfg.get(cle, 10)))
+            etiquette = tk.Label(rangee, text=fmt(var.get()), bg=PANEL, fg=TEXT,
+                                 font=("Segoe UI", 9), width=5)
+            curseur = ttk.Scale(rangee, from_=de, to=a, variable=var, length=180,
+                                command=lambda _v: etiquette.config(text=fmt(var.get())))
+            curseur.pack(side="left")
+            etiquette.pack(side="left", padx=(8, 0))
+            return var
+
+        var_seuil = rangee_curseur("Zone morte (gigue)", "seuil", 2, 30,
+                                   lambda v: str(int(float(v))))
+        tk.Label(fenetre, text="Écart minimal accepté quand le knob est manipulé (10 = normal).",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=420,
+                 justify="left").pack(anchor="w", padx=16)
+        var_reveil = rangee_curseur("Réveil (knob au repos)", "reveil", 8, 60,
+                                    lambda v: str(int(float(v))))
+        tk.Label(fenetre, text="Écart minimal après 4 s sans mouvement (24 = normal). "
+                               "Un parasite isolé est de toute façon ignoré.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=420,
+                 justify="left").pack(anchor="w", padx=16)
+
+        var_antiretour = tk.BooleanVar(value=bool(cfg.get("antiretour", True)))
+        ttk.Checkbutton(fenetre, text="Anti-retour (un aller-retour instantané A→B→A est ignoré)",
+                        variable=var_antiretour).pack(anchor="w", padx=16, pady=(10, 0))
+
+        def enregistrer():
+            try:
+                midi_nexus.gigue_config_ecrire({
+                    "seuil": int(float(var_seuil.get())),
+                    "reveil": int(float(var_reveil.get())),
+                    "antiretour": bool(var_antiretour.get()),
+                })
+            except Exception as exc:
+                erreurs.afficher(self.root, "MIDI", exc, "l'enregistrement de la fiabilité")
+                return
+            self.statut.config(text="Fiabilité des knobs enregistrée — appliqué en ~1 s.", fg=TEAL)
+            fenetre.destroy()
+
+        boutons = tk.Frame(fenetre, bg=PANEL)
+        boutons.pack(anchor="w", padx=16, pady=(14, 16))
+        PillButton(boutons, "Enregistrer", enregistrer, "vert").pack(side="left")
 
     def _fenetre_pastilles(self):
         """Réglages des pastilles (surcouche) : activation, thème, échelle."""
@@ -2343,7 +2411,7 @@ class VoletMidi:
             args = self._valeur_champ(self.champ_args)
         if not titre:
             titre = self._titre_automatique(type_action, cible, args)
-        # Badge Rainmeter automatique : même nom que le contrôle si le champ
+        # Badge automatique du panneau : même nom que le contrôle si le champ
         # est laissé vide (le service faisait déjà ce repli, on l'explicite).
         badge = self._valeur_champ(self.champ_badge) or titre
         # Pastille : emoji choisi, ou rien (= pictogramme automatique).
