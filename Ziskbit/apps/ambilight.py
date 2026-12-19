@@ -371,6 +371,16 @@ class AmbilightMoteur:
     def demarrer(self, capturer=True):
         if self.actif:
             return
+        if self.diffuseurs:
+            # Session precedente non nettoyee (capture interrompue par une
+            # erreur) : arret des anciens diffuseurs pour ne pas doubler
+            # les commandes envoyees aux lampes.
+            for dif in self.diffuseurs:
+                dif.arreter()
+            for dif in self.diffuseurs:
+                dif.join(timeout=3.0)
+            self.diffuseurs = []
+            self.etats = {}
         if mss is None and capturer:
             raise RuntimeError("mss manquant : python -m pip install mss")
         lampes = load_lamps()
